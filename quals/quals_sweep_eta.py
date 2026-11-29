@@ -69,7 +69,11 @@ A = [chunk('aa', 4000, 4000, 0, 249, 8000, 1010.0, cpu=9.0), chunk('aa', 4000, 4
 B = [chunk('bb', 1000, 1000, 0, 249, 3000, 1020.0, cpu=5.0), chunk('bb', 1000, 1000, 250, 499, 2000, 1060.0)]
 CA = dict(digest='aa', K=4000, W=190, floor=4, curve=[[500, 0.10], [1000, 0.16], [4000, 0.30]])
 CB = dict(digest='bb', K=1000, W=190, floor=4, curve=[[250, 0.02], [500, 0.03], [1000, 0.04]])
-SPEED = dict(lo=0.8, median=1.0, hi=1.7)     # what a time to go is multiplied by (2026-11-28): a tenth of the lists' rests took under 0.8 of the time forecast, a tenth over 1.7
+# What a time to go is multiplied by.  2026-11-28, afternoon: 0.9, 1.15, 1.55, measured with the speed as the middle chunk's
+# (q_the_wait_between_two_runs_of_a_list_is_no_chunk_s_time): of 944 forecasts of the rests of 236 lists swept whole, a tenth
+# took under 0.89 of the time their speed gave, half under 1.14, a tenth over 1.54.  (That morning 0.8, 1.0, 1.7, from 43
+# lists, the speed then the latest chunks' seconds summed over their nodes; a spec change with the estimator's.)
+SPEED = dict(lo=0.9, median=1.15, hi=1.55)
 
 
 def q_the_estimate_is_the_logs_work():
@@ -234,7 +238,10 @@ F = [chunk('ff', 1000, 1000, 0, 249, 4000, 900.0, cpu=5.0), chunk('ff', 1000, 10
 CF = dict(digest='ff', K=1000, W=190, floor=4, curve=[[500, 0.02], [1000, 0.03]])
 G = [chunk('gg', 100000, 100000, 0, 49999, 600000, 900.0, cpu=50.0), chunk('gg', 100000, 100000, 50000, 99999, 400000, 950.0)]
 CG = dict(digest='gg', K=100000, W=190, floor=4, curve=[[50000, 0.2], [100000, 0.3]])
-LIST = dict(W=190, floor=4, count=1000)
+# credit (2026-11-28, morning): what the list's pass would add, in a curve's units.  nodes (that afternoon): what the planner
+# expects the list to take, its price; 0 where it states none, and the list then counts by its kind.
+LIST = dict(W=190, floor=4, count=1000, credit=0.05, nodes=0)
+PRICED = dict(lo=0.9, median=1.05, hi=1.2)   # what a price is multiplied by: of 132 lists priced so, a tenth took under 0.91 of it and a tenth over 1.18
 
 
 def q_planned_lists_count_before_they_start():
@@ -264,6 +271,63 @@ def q_planned_lists_count_before_they_start():
         sys.path.insert(0, os.path.join(d, 'searchwatch'))
         import track
         track.checked(track.lines(rec))
+    finally:
+        shutil.rmtree(d)
+
+
+def q_a_planned_list_s_credit_counts_in_finds():
+    # Replicata: the directory of the qual above (the finished list F, the list B with 500 of its 1,000 cosets swept,
+    # and a plan naming those two and two more lists with no curve yet), each planned list stating its credit, 0.05:
+    # the expected witnesses its pass would add, in a curve's units.
+    # Expectata (dreeves, 2026-11-27: "if the chance that the current search, the thing we're showing the ETA for,
+    # finds a witness is very different from that then that should also be shown on the page"; Fable 5.2, 2026-11-28:
+    # a stage of 96 lists whose launcher starts them a few at a time read 2% on the page where the stage held 13%):
+    # finds is the chance in everything the sweep is yet to take, 1 - exp(-0.9 (0.01 + 0.05 + 0.05)): B's cosets left
+    # and the two planned lists.  exists is of what is swept, as before: 1 - exp(-(2.5 - 0.9 0.06)).
+    # Resultata before: 1 - exp(-0.9 0.01), the lists begun alone; a planned list's chance joined as it began.
+    d = sandbox()
+    try:
+        plan = [dict(LIST, name='p0'), dict(LIST, name='p1'), dict(LIST, name='q0'), dict(LIST, name='q1')]
+        args, rec = lay(d, [F, B], [CF, CB], plan=plan)
+        p, ests = estimates(d, args, rec)
+        assert p.returncode == 0 and len(ests) == 1, (p.returncode, p.stderr[-2000:], ests)
+        e = ests[0]
+        assert close(e['finds'], 1 - math.exp(-0.9 * (0.01 + 0.05 + 0.05))), e
+        assert close(e['exists'], 1 - math.exp(-(2.5 - 0.9 * 0.06))), e
+        args, rec = lay(d, [F, B], [CF, CB], plan=[dict(x, credit=0.0) for x in plan])       # control: lists that add nothing
+        p, ests = estimates(d, args, rec)
+        assert p.returncode == 0 and close(ests[0]['finds'], 1 - math.exp(-0.9 * 0.01)), (p.stderr[-2000:], ests)
+    finally:
+        shutil.rmtree(d)
+
+
+def q_a_plan_that_asks_more_of_a_list_begun_counts_before_the_sweep_takes_it_up():
+    # Replicata: the estimator on a list of 4,000 cosets whose log says the sweep takes the first 1,000 and has swept
+    # them all (the list of q_a_list_swept_in_part_counts_its_part, done), with a plan whose line for that list asks
+    # for 2,000: the next stage extends the list (sweep.py: "a larger COUNT extends it"), and no chunk of the
+    # extension is written yet.
+    # Expectata (Fable 5.2, 2026-11-28, for stages that take lists further: a list extended as its launcher got to it
+    # would move the time to go at each start, the fault dreeves named in the ETA chart of 2026-11-28): a list's count
+    # is its plan's where the plan asks for more than its log.  pending the 1,000 cosets asked for and not swept;
+    # finds 1 - exp(-0.9 (0.2067 - 0.16)), the curve read at 2,000 less what is swept (0.16 at 1,000; the curve runs
+    # straight from 0.16 at 1,000 to 0.30 at 4,000); exists of what is swept, 1 - exp(-(2.5 - 0.9 0.16)); and nodes to
+    # come, where a finished list has none.
+    # Resultata before: the plan's line was read only of lists not begun: pending 0, finds 0, nothing to go.
+    d = sandbox()
+    try:
+        part = [chunk('aa', 4000, 1000, 0, 249, 8000, 1010.0, cpu=9.0), chunk('aa', 4000, 1000, 250, 499, 6000, 1030.0),
+                chunk('aa', 4000, 1000, 500, 749, 5000, 1050.0), chunk('aa', 4000, 1000, 750, 999, 4000, 1070.0)]
+        args, rec = lay(d, [part], [CA], plan=[dict(name='p0', W=190, floor=4, count=2000, credit=0.2, nodes=0)])
+        p, ests = estimates(d, args, rec)
+        assert p.returncode == 0 and len(ests) == 1, (p.returncode, p.stderr[-2000:], ests)
+        e = ests[0]
+        assert (e['finished'], e['pending']) == (1000, 1000), e
+        assert close(e['finds'], 1 - math.exp(-0.9 * (0.16 + 0.14 / 3 - 0.16))), e
+        assert close(e['exists'], 1 - math.exp(-(2.5 - 0.9 * 0.16))), e
+        assert e['total']['lo'] > e['done'] and e['to_go']['lo'] > 0, e
+        args, rec = lay(d, [part], [CA], plan=[dict(name='p0', W=190, floor=4, count=500, credit=0.1, nodes=0)])     # control: a plan that asks for less than the log's count changes nothing
+        p, ests = estimates(d, args, rec)
+        assert p.returncode == 0 and (ests[0]['pending'], ests[0]['finds']) == (0, 0), (p.stderr[-2000:], ests)
     finally:
         shutil.rmtree(d)
 
@@ -334,6 +398,78 @@ def q_a_cut_list_is_no_measure_of_its_kind():
         assert (e['done'], e['pending'], e['rate']) == (12000, 1500, 50), e
         for key, b in (('lo', 0.4), ('median', 0.3), ('hi', 0.2)):
             assert close(e['total'][key], 12000 + to_come(8.0, 375.0, 500, 1000, b) + whole), (key, e['total'], whole)
+    finally:
+        shutil.rmtree(d)
+
+
+def q_the_wait_between_two_runs_of_a_list_is_no_chunk_s_time():
+    # Replicata: a list of 100,000 cosets of which a first run swept 5,000, a chunk of 250 cosets and 2,000 nodes
+    # every 20 seconds; three hours after that run's last chunk a second run, asked for 10,000, has written its first
+    # chunk (250 cosets, 2,000 nodes).  Then the same log with that chunk 20 seconds after the one before it.
+    # Expectata (Fable 5.2, 2026-11-28, as a stage that takes 119 lists further began and the page's time to go read
+    # 588 hours): a chunk's wall seconds run from the chunk before it, so that one chunk holds the wait between the
+    # two runs; the list's speed is its chunks', 100 nodes a second, and the estimate is the one of the log without
+    # the wait: rate 100, and a time to go of the nodes to come (the latest tenth of the swept cosets is three chunks:
+    # 8 nodes a coset at position 4,875) at 0.01 seconds a node, times SPEED.
+    # Resultata before: the wait was summed into the latest chunks' seconds (20, 20 and 10,820 over 6,000 nodes), so
+    # rate read 0.55 and the time to go 181 times the list's own.
+    d = sandbox()
+    try:
+        first = [chunk('hh', 100000, 5000, 250 * i, 250 * i + 249, 2000, 1000.0 + 20 * i) for i in range(20)]
+        again = lambda wait: first + [chunk('hh', 100000, 10000, 5000, 5249, 2000, first[-1]['time'] + wait)]
+        CH = dict(digest='hh', K=100000, W=190, floor=4, curve=[[50000, 0.2], [100000, 0.3]])
+        seen = []
+        for wait in (3 * 3600 + 20, 20):
+            args, rec = lay(d, [again(wait)], [CH])
+            p, ests = estimates(d, args, rec)
+            assert p.returncode == 0 and len(ests) == 1, (wait, p.returncode, p.stderr[-2000:], ests)
+            seen.append({k: v for k, v in ests[0].items() if k != 'time'})
+        e = seen[0]
+        assert close(e['rate'], 100) and (e['finished'], e['pending']) == (5250, 4750), e
+        for key, b in (('lo', 0.4), ('median', 0.3), ('hi', 0.2)):
+            assert close(e['to_go'][key], SPEED[key] * to_come(8.0, 4875.0, 5250, 10000, b) * 0.01), (key, e['to_go'])
+        assert seen[0] == seen[1], seen
+    finally:
+        shutil.rmtree(d)
+
+
+def q_a_plan_s_price_counts_where_no_list_measures_the_kind():
+    # Replicata: the finished list F (width 190, floor 4; 10,000 nodes), the running list B, and a plan naming those
+    # two and a list of a kind the directory has none of (width 220, floor 4, 4,000 cosets), not begun, whose line
+    # states its price, 50,000 nodes; then the same with the price 0; then with a list of such a kind begun, 500 of
+    # its 100,000 cosets swept in 80,000 nodes, priced at 600,000.
+    # Expectata (Fable 5.2, 2026-11-28, before a stage of four width-220 lists at floor 4, each 5e12 to 9e12 nodes by
+    # floor 3's nodes on the same cosets times the measured ratio of the floors): the plan states what its planner
+    # expects a list to take (nodes, as it states credit), and a list not begun, or begun with under a fiftieth of
+    # its cosets swept, counts at that price, at PRICED's band: the nodes to come are B's and 0.9, 1.05 and 1.2 times
+    # 50,000; begun, the same of 600,000 less the 80,000 done.  With the price 0 the list counts by its kind, as
+    # before: here by the finished list of another kind, 10,000 at all three levels.
+    # Resultata before: the kind alone: 10,000 nodes for the list not begun, and nothing to come for the one begun
+    # (10,000 less its 80,000 done) until a fiftieth of it was swept, when its own cost took over and the time to go
+    # jumped: the fault dreeves named in the ETA chart of 2026-11-28.
+    d = sandbox()
+    try:
+        new = dict(name='q0', W=220, floor=4, count=4000, credit=0.05, nodes=50000)
+        mine = lambda b: to_come(8.0, 375.0, 500, 1000, b)
+        args, rec = lay(d, [F, B], [CF, CB], plan=[dict(LIST, name='p0'), dict(LIST, name='p1'), new])
+        p, ests = estimates(d, args, rec)
+        assert p.returncode == 0 and len(ests) == 1, (p.returncode, p.stderr[-2000:], ests)
+        e = ests[0]
+        assert (e['done'], e['pending']) == (15000, 4500), e
+        for key, b in (('lo', 0.4), ('median', 0.3), ('hi', 0.2)):
+            assert close(e['total'][key], 15000 + mine(b) + PRICED[key] * 50000), (key, e['total'], mine(b))
+        args, rec = lay(d, [F, B], [CF, CB], plan=[dict(LIST, name='p0'), dict(LIST, name='p1'), dict(new, nodes=0)])    # control: no price
+        p, ests = estimates(d, args, rec)
+        assert p.returncode == 0 and all(close(ests[0]['total'][key], 15000 + mine(b) + 10000) for key, b in (('lo', 0.4), ('median', 0.3), ('hi', 0.2))), (p.stderr[-2000:], ests)
+        J = [chunk('jj', 100000, 100000, 0, 249, 50000, 1100.0, cpu=5.0), chunk('jj', 100000, 100000, 250, 499, 30000, 1120.0)]
+        CJ = dict(digest='jj', K=100000, W=220, floor=4, curve=[[50000, 0.2], [100000, 0.3]])
+        args, rec = lay(d, [F, B, J], [CF, CB, CJ], plan=[dict(LIST, name='p0'), dict(LIST, name='p1'), dict(name='p2', W=220, floor=4, count=100000, credit=0.3, nodes=600000)])
+        p, ests = estimates(d, args, rec)
+        assert p.returncode == 0 and len(ests) == 1, (p.returncode, p.stderr[-2000:], ests)
+        e = ests[0]
+        assert (e['done'], e['pending']) == (95000, 100000), e
+        for key, b in (('lo', 0.4), ('median', 0.3), ('hi', 0.2)):
+            assert close(e['total'][key], 95000 + mine(b) + PRICED[key] * 600000 - 80000), (key, e['total'], mine(b))
     finally:
         shutil.rmtree(d)
 
