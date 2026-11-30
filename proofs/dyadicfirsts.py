@@ -33,9 +33,23 @@ def choices():
 
 @cache
 def check_witness(n,u):
+    """Check exact order from Thue–Morse, a first-half code, or a chart product."""
     if n==2**u:
         return  # Thue–Morse has exact order u.
-    h = min(codes()[n,u])
+    halves=codes().get((n,u))
+    if not halves:
+        data=chart('mstar')
+        rows=dict(enumerate(data['cols'],1)) | {k:row for k,*row in data['past']}
+        assert n in rows and rows[n][0]==u and rows[n][2][0]=='product', (n,u)
+        a,b=rows[n][2][1:]
+        assert 1<a<n and 1<b<n and a*b==n
+        # F(x)G(x^a) adds the two exact orders since x^a-1 has a simple root at 1.
+        s,t=rows[a][0],rows[b][0]
+        assert s+t==u
+        check_witness(a,s)
+        check_witness(b,t)
+        return
+    h = min(halves)
     left = [2*int(b)-1 for b in f'{int(h,16):0{4*len(h)}b}'[:n//2]]
     signs = left + [(-1)**u*x for x in reversed(left)]
     jet = coefficients(signs,u)

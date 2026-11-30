@@ -9,6 +9,31 @@ sys.path.insert(0, str(ROOT/'proofs'))
 
 
 class DyadicFirsts(unittest.TestCase):
+    def test_product_radix_has_the_sum_of_its_factors_exact_orders(self):
+        # Replicata: verify the 1920 radix, then alter its order or the 960 factor's signs.
+        # Expectata: 2:1 times 960:15 has exact order 16. Either alteration fails.
+        # Resultata: the checker looked for a separate half-code at 1920 and raised ValueError.
+        from collections import defaultdict
+        from unittest.mock import patch
+        from catalogue_cancellation import codes
+        from dyadicfirsts import check_witness
+        # Isolate the product certificate even if another exact order or code is found at 1920.
+        chart={'cols':[], 'past':[[2,1,1,['example'],None], [960,15,15,['example'],None],
+                                  [1920,16,18,['product',2,960],None]]}
+        halves=defaultdict(set,{(960,15):codes()[960,15]})
+        check_witness.cache_clear()
+        self.addCleanup(check_witness.cache_clear)
+        with patch('dyadicfirsts.chart',return_value=chart), patch('dyadicfirsts.codes',return_value=halves):
+            for n,u in ((2,1),(960,15),(1920,16)):
+                check_witness(n,u)
+            for u in (15,17):
+                with self.assertRaises(AssertionError):
+                    check_witness(1920,u)
+                self.assertNotIn((1920,u),halves)
+            check_witness.cache_clear()
+            with patch.dict(halves,{(960,15):{'0' * 120}}), self.assertRaises(AssertionError):
+                check_witness(1920,16)
+
     def test_both_prefix_layouts_expose_the_actual_signed_coefficients(self):
         from dyadicfirsts import grouped_steps, prefix_coefficients, tile_coefficients
         from symthreshold import differences
