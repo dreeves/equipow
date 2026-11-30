@@ -47,6 +47,9 @@
    Only latticeSearch and latticeSystem are exported (from the context LatticeSearch`); the helpers live in
    LatticeSearch`Private`, so they cannot clash with the names of other packages. *)
 
+(* Astra, 2026-11-30. A sign solution has squared norm h. The minimum squared norm can exceed h,
+   as at n = 8, m = 4 with symmetry, where h = 4 and the minimum squared norm is 20.
+   The doubled centered positions have maximum magnitude n - 1, just as the original positions do. *)
 BeginPackage["LatticeSearch`"];
 latticeSearch::usage = "latticeSearch[n, m, s, options] searches for sequences of n signs of order at least m, symmetric (s = 1), antisymmetric (s = -1) or either (s = 0); see the comment at the top of lattice_search.wl.";
 latticeSystem::usage = "latticeSystem[n, m, s] gives the lattice latticeSearch searches: <|\"P\", \"B\", \"t\", \"R2\"|>, or Missing[\"NoIntegerSolution\"].";
@@ -69,9 +72,9 @@ integerSolve[M_, b_] := Module[{u, hm, rk, z},
    {u, hm} = HermiteDecomposition[Transpose[M]];
    rk = Count[hm, row_ /; AnyTrue[row, # != 0 &]];
    check[hm[[rk + 1 ;;]] == 0 hm[[rk + 1 ;;]], "the zero rows of the Hermite form come last"];
-   z = LinearSolve[Transpose[hm[[1 ;; rk]]], b];
-   check[Transpose[hm[[1 ;; rk]]] . z == b, "the equations have a rational solution"];
-   If[VectorQ[z, IntegerQ], {z . u[[1 ;; rk]], u[[rk + 1 ;;]]}, Missing["NoIntegerSolution"]]];
+   z = LinearSolve[Transpose[hm], b];
+   check[Transpose[hm] . z == b, "the equations have a rational solution"];
+   If[VectorQ[z, IntegerQ], {z . u, u[[rk + 1 ;;]]}, Missing["NoIntegerSolution"]]];
 
 (* The lattice of the search: P maps the h free signs a to the sequence f = P.a; the reduced basis B (rows) of 2K;
    the short coset representative t; and R2, the squared length of the part inside the span of B that every vector of

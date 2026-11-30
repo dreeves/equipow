@@ -14,3 +14,5 @@ The three data files that [index.html](../index.html) loads, and one that feeds 
 | [progress-earlier.json](progress-earlier.json) | the 26 searches of before 2026-11-11 that ran an hour or more, in the same form, frozen; the page does not load it: the watcher adds its entries to progress.js | made once, from the last data file of the watcher before watch.py |
 
 Each writer states its file's format in its docstring.
+
+Astra: “The [first-exponent table](pow2-firsts.txt) lists each excess `d` and its first catalogue exponent `k`, through excess 686. Running [firstdensity.py](../proofs/firstdensity.py) reproduces it on standard output.”

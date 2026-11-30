@@ -352,9 +352,12 @@ def q_every_construction_of_the_appendix_derives_its_claim():
     # Resultata before: a click on 356's construction, p_8 ∨ p_348, threw ['356:3','348',['join',8,340]]: codes.js
     # could only cite an example for a part with no code, and 348's lower bound is a join.
     got = appendix_derivations()
-    cols, pcols = qi.mstar_data()['cols'], qi.pow2_data()['cols']
-    want = ([f'{n}:{c[0]}' for n, c in enumerate(cols, 1) if c[2][0] in ('join', 'product') and n % 4 == 0]
-            + [f'{2 ** k}:{c[0]}' for k, c in enumerate(pcols, 1) if 2 ** k > qi.DATA_NMAX and c[2][0] == 'joins'])
+    # 2026-11-30: include the appendix's first four past product rows too.
+    # A power of two past the cap takes its Figure 2 construction on overlap.
+    data = qi.mstar_data()
+    rows = qi.mstar_rows(data)
+    rows.update({2**k: row for k, row in enumerate(qi.pow2_data()['cols'], 1) if 2**k > data['nmax']})
+    want = [f'{n}:{row[0]}' for n, row in rows.items() if n % 4 == 0 and row[2][0] in ('join', 'product', 'joins')]
     assert got['errs'] == [] and sorted(c for c, _, _ in got['out']) == sorted(want), (got['errs'][:3], len(got['out']), len(want))   # (an entry by hand of several lengths holds their facts at its first)
     # (the box's data-n and data-m since 2026-11-18, when its bound under the steps went: until then that bound's text)
     bad = [(c, b) for c, b, _ in got['out'] if b != c]

@@ -8,6 +8,55 @@ import quals_index as qi
 
 
 class ClassBoundsPageQuals(unittest.TestCase):
+    def test_2288_prime_profiles_follow_from_the_exception_budget(self):
+        # Replicata: derive the class divisors from the folded binomial
+        # coefficients and count the balanced profiles within the flip budget.
+        # Expectata: the page gives the resulting mod-5 pair and both mod-7
+        # counts. Resultata before: only the consequences of a witness appeared.
+        from itertools import product
+        from math import gcd
+        n, m = 2288, 13
+        def divisor(p):
+            return gcd(*(sum((-1)**(m-i)*comb(m, i) for i in range(r, m+1, p))
+                         for r in range(p)))
+        def candidates(size, bound, step):
+            return [x for x in range(-bound, bound+1) if x % step == 0 and (x-size) % 2 == 0]
+        size = [len(range(r, n, 3)) for r in range(3)]
+        triples = {a for a in product(*(candidates(h, h, divisor(3)) for h in size)) if sum(a) == 0}
+        self.assertEqual(triples, {(729, -729, 0), (-729, 729, 0)})
+        flips = (size[0] - max(a[0] for a in triples))//2
+        profiles = {}
+        bounds = {}
+        for p in (5, 7):
+            allowed = []
+            caps = []
+            for r in range(p):
+                row = list(range(r, n, p))
+                counts = [sum(i % 3 == s for i in row) for s in range(3)]
+                cap = abs(counts[0]-counts[1]) + 2*flips + counts[2]
+                caps.append(cap)
+                allowed.append(candidates(len(row), cap, divisor(p)))
+            bounds[p] = max(caps)
+            profiles[p] = {a for a in product(*allowed) if sum(a) == 0}
+        pair = (0, 0, 0, 125, -125)
+        self.assertEqual(profiles[5], {pair, tuple(-a for a in pair)})
+        antisymmetric = {a for a in profiles[7] if all(x == -a[(n-1-r) % 7] for r,x in enumerate(a))}
+        self.assertEqual((len(profiles[7]), len(antisymmetric)), (50, 8))
+        section, = re.findall(r'<p id="class2288-profiles">(.*?)<p id="excess-three-pair">', qi.page(), re.S)
+        for result in (rf'/2={flips}',rf'={bounds[5]}',rf'={bounds[7]}',
+                       r'\pm(0,0,0,125,-125)',rf'={len(profiles[7])}',rf'2^3={len(antisymmetric)}'):
+            self.assertIn(result, section)
+        folded = [sum((-1)**(m-i)*comb(m, i) for i in range(r, m+1, 9)) for r in range(9)]
+        coarse = [sum(folded[r::3]) for r in range(3)]
+        self.assertEqual(coarse, [-729, 729, 0])
+        self.assertTrue(all((v + 3*(coarse[r%3]//729)) % 9 == 0 for r,v in enumerate(folded)))
+        for s in (0, 1):
+            sizes = [len(range(r,n,9)) for r in range(s,9,3)]
+            distributions = {a for a in product(range(flips+1), repeat=3)
+                             if sum(a) == flips and all((h-2*c+3) % 9 == 0 for h,c in zip(sizes,a))}
+            self.assertEqual(distributions, {(3, 7, 7)})
+        self.assertIn(r'(3,7,7)', section)
+
     def test_528_alternating_moment_tracks_the_second_residue_sum(self):
         # Replicata: apply the symmetric mod-8 formula to all known words of
         # order 12 at odd multiples of 16 whose four-class projection is zero.
@@ -71,12 +120,15 @@ class ClassBoundsPageQuals(unittest.TestCase):
             f = half+half[::-1]
             self.assertEqual(([sum(f[r::8]) for r in range(8)], derivative(f)), (profile, X))
             self.assertEqual((X-derivative(poly)) % modulus, 0)
-        # The named code uses its usual KaTeX link. The other word has no
-        # p_N name. Its ordinary link lands on the line containing that code.
-        self.assertIn(r'\href{#624:12}{p_{624}}', fold)
-        self.assertIn('href="#word-1104-12"', fold)
-        line, = re.findall(r'<p id="word-1104-12">(.*?)</p>', page, re.S)
-        self.assertIn('<code id="1104:12">', line)
+        # The two orders at 624 share a name. For both controls check exactly
+        # which code the linked line holds, even when a lower-order code
+        # precedes it in the same appendix entry.
+        for n in (624, 1104):
+            target = f'word-{n}-12'
+            self.assertIn(f'href="#{target}"', fold)
+            line, = [p for p in re.findall(r'<p\b[^>]*>(?:(?!</p>).)*</p>', page, re.S)
+                     if f'id="{target}"' in p]
+            self.assertEqual(re.findall(r'<code id="([^"]+)">', line), [f'{n}:12'])
 
     def test_3360_modulo_eight_profile_counts(self):
         # Replicata: reduce the product G and (x-1)^3 G modulo x^4+1 and 256.
@@ -278,6 +330,69 @@ class ClassBoundsPageQuals(unittest.TestCase):
         self.assertEqual((k, delta), (758, 127))
         self.assertLess(2**(15*(k-1)), 7360**(k-1+delta))
         self.assertIn(rf'K_{{{delta}}}={k}', fold)
+        from math import prod
+        from sys import path
+        path.insert(0, str(Path(qi.HERE) / 'proofs'))
+        from pow2rate import first_at_bound
+        parts = first_at_bound(k, t, 7360)
+        allowed = {960, 1632, 1728, 7360, 7712, 7744, 7840}
+        self.assertTrue(all(c > 0 and len(word) == t and set(word) <= allowed for c, word in parts))
+        self.assertEqual(sum(c*prod(word) for c, word in parts), 2**k)
+
+    def test_frequency_of_earliest_catalogue_firsts(self):
+        # Replicata: read the four lengths and their residue offsets from the
+        # density proof, and expand one join using each length. Expectata: all
+        # four achieve the earliest possible exponent and their disjoint
+        # intervals give the stated density. Resultata before: the page gave
+        # infinitude with one worked example.
+        from fractions import Fraction
+        from math import log2, prod
+        from sys import path
+        path.insert(0, str(Path(qi.HERE) / 'proofs'))
+        page = qi.page()
+        proof, = re.findall(r'<p id="first-density">(.*?)</p>', page, re.S)
+        heads, offsets = [tuple(map(int, row.split(','))) for row in re.search(
+            r'B=\\\{([0-9,]+)\\\}.*?\(c_b\)=\(([0-9,]+)\)', proof, re.S).groups()]
+        self.assertEqual(len(set(offsets)), 4)
+        self.assertEqual(len(heads), len(offsets))
+        from pow2rate import first_at_bound
+        cases = [(758, 59, 7), (591, 46, 12), (2672, 208, 11), (1092, 85, 22)]
+        for b, offset, (k, t, copies) in zip(heads, offsets, cases):
+            self.assertEqual((7360*2**offset-b) % 9, 0)
+            parts = first_at_bound(k, t, b)
+            self.assertIn((copies, [1728]*t), parts)
+            self.assertTrue(all(c > 0 and len(word) == t and
+                                set(word) <= {960, 1632, 1728, *heads} for c, word in parts))
+            self.assertEqual(sum(c*prod(word) for c, word in parts), 2**k)
+            self.assertLess(2**(15*(k-1)), 7360**(15*t-1))
+        for k, t, _ in cases:
+            self.assertIn(rf'K_{{{15*t-k}}}={k}', page)
+        self.assertIn(r'\frac{\sum_{b\in B}(u-A_b)}{6(15-L)}', proof)
+        denom = 25*7360**2
+        nums = [25*b*7360 + 29*960**2 for b in heads]
+        self.assertTrue(all(n**15*7360 < 2**15*denom**15 for n in nums))
+        length_log = log2(7360)
+        density = sum(1-length_log/15-log2(n/denom) for n in nums)/(6*(15-length_log))
+        shown, = re.findall(r'\\approx(0\.\d+)', proof)
+        self.assertEqual(shown, f'{density:.{len(shown)-2}f}')
+        percent, = re.findall(r'([\d.]+)\\%', proof)
+        self.assertEqual(Fraction(percent)/100, Fraction(9, 500))
+        # The displayed density exceeds 9/500, after multiplying through by
+        # 6(15-L) and exponentiating base two to clear all logarithms.
+        self.assertLess(prod(nums)**750*7360**119, 2**1785*denom**3000)
+
+    def test_power_chart_links_to_the_firsts_beyond_its_last_column(self):
+        # Replicata: follow the continuation from Figure 2's section.
+        # Expectata: its target starts at the excess after the chart's last
+        # one. Resultata before: the two lists had no link between them.
+        page = qi.page()
+        section, = re.findall(r'<section class="pow2"[^>]*>(.*?)</section>', page, re.S)
+        self.assertIn('href="#catalogue-firsts"', section)
+        self.assertIn('href="#first-density"', section)
+        target, = re.findall(r'<p id="catalogue-firsts">(.*?)</p>', page, re.S)
+        cols = qi.pow2_data()['cols']
+        next_excess = 1+max(r[0]-k for k, r in enumerate(cols, 1))
+        self.assertEqual(re.findall(r'\\\((\d+)\\\)', target)[0], str(next_excess))
 
     def test_two_open_lengths_would_advance_the_first_excess_three(self):
         # Replicata: substitute the two proposed orders into the displayed sum.

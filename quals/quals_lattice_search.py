@@ -147,6 +147,35 @@ def q_section_links_the_wl():
     assert os.path.isfile(WL)
 
 
+def q_lattice_radius_distinguishes_an_empty_sign_search():
+    # Replicata: recover the odd vector and the claimed minimum from the page, then check the symmetric
+    # order-4 moment equations for every odd vector that could attain that minimum or improve on it.
+    # Expectata: the published vector is shortest; no sign vector qualifies. At length 16 the same
+    # equations do admit signs with squared norm h, including both orientations of Thue–Morse.
+    from math import isqrt
+    example = re.search(r'<div[^>]* id="lattice-radius"[^>]*>(.*?)</div>', section(), re.S)
+    assert example, 'Missing the counterexample to unrestricted shortest-vector recovery.'
+    example = example.group(1)
+    n, m = (int(re.search(rf'\\\({key}=(\d+)\\\)', example).group(1)) for key in ('n', 'm'))
+    vector = tuple(map(int, re.search(r'\\\(a=\(([-\d, ]+)\)\\\)', example).group(1).split(',')))
+    minimum = int(re.search(r'\\\(\\lVert a\\rVert\^2=(\d+)\\\)', example).group(1))
+
+    def moments(half):
+        word = half + half[::-1]
+        return [sum(sign * i**k for i, sign in enumerate(word)) for k in range(m)]
+
+    h = n // 2
+    assert (n, m) == (8, 4) and len(vector) == h and moments(vector) == [0] * m, vector
+    bound = isqrt(minimum)
+    odds = [i for i in range(-bound, bound + 1) if i % 2]
+    shortest = min(sum(a*a for a in v) for v in itertools.product(odds, repeat=h) if not any(moments(v)))
+    assert sum(a*a for a in vector) == shortest == minimum and minimum > h, (vector, minimum, shortest)
+    assert all(any(moments(v)) for v in itertools.product((-1, 1), repeat=h))
+    half = tuple((-1)**bin(i).count('1') for i in range(8))
+    for control in (half, tuple(-v for v in half)):
+        assert moments(control) == [0] * m and sum(a*a for a in control) == len(control), control
+
+
 def call_items():
     """{call: what its item says after it} for the items of the section's list of calls (<ul class="calls">), each
     starting with its call in <code>, in the list's order."""
@@ -189,6 +218,19 @@ def q_section_states_the_dimensions():
         assert d == count, (n, d, count)
         mine = [it for it in items if it.startswith(f'<b>{n}</b>')]
         assert len(mine) == 1 and f'\\(d = {d}\\)' in mine[0], (n, d, mine)
+
+
+def q_order_one_returns_every_antisymmetric_word():
+    # Replicata: request every order-1 antisymmetric word at lengths 2 and 4. The moment rows vanish
+    # identically on this symmetry, so the integer kernel has full dimension.
+    # Expectata: each possible first half occurs exactly once, and both enumerations finish.
+    code = ('Print[ExportString[Table[CheckAbort[With[{r=latticeSearch[n,1,-1,"Want"->Infinity]},'
+            '{r["solutions"],r["complete"]}],"aborted"],{n,{2,4}}],"JSON","Compact"->True]]')
+    results = run(code)
+    assert len(results) == 2, results
+    for n, actual in zip((2, 4), results):
+        words = [list(v) + [-a for a in reversed(v)] for v in itertools.product((-1, 1), repeat=n//2)]
+        assert actual == [sorted(words), True], (n, actual)
 
 
 def q_cut_off_search_is_not_complete():

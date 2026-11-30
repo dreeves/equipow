@@ -4,9 +4,14 @@
 Two order-15 sequences give products of length 64**t * 115**j * 27**(t-j)
 and order 15*t. Sum their lengths to 2**k and concatenate the products.
 The page gives the proof for every sufficiently large k. This program checks
-the words, the finite constructions at exponents 347 and 3034, and the
-modulo-27 certificate for the construction rules through exponent 347.
+the words, the finite example at exponent 3034, and the explicit joins
+and modulo-27 exclusions for all catalogue firsts through excess 58. It
+also expands joins attaining the earliest possible catalogue exponent and
+checks the constants in their density bound.
 """
+from collections import deque
+from heapq import heappop, heappush
+from itertools import count, islice
 from math import gcd, inf, prod
 from pathlib import Path
 import json
@@ -59,7 +64,7 @@ def join347():
     return join
 
 
-def shortest_products(blocks, modulus, order):
+def product_rows(blocks, modulus):
     """P[m][s]: least product of guaranteed order >= m congruent to s.
 
     Zero-order factors of every positive length are admitted. For m > 0,
@@ -71,16 +76,30 @@ def shortest_products(blocks, modulus, order):
         assert n > 0 and m >= 0
         key = n % modulus, m
         least[key] = min(n, least.get(key, n))
-    choices = [[] for _ in range(modulus)]
-    for (s,m),n in least.items():
+    choices = {}
+    for (s, m), n in least.items():
         if m > 0:
-            for r in range(modulus):
-                choices[s*r % modulus].append((n,m,r))
-    products = [[modulus, *range(1, modulus)]]
-    for m in range(1, order+1):
-        products.append([min((n*products[max(0,m-j)][r] for n,j,r in choices[s]), default=inf)
-                         for s in range(modulus)])
-    return products
+            choices.setdefault(m, []).append((s, n))
+    row = [modulus, *range(1, modulus)]
+    recent = deque([row], maxlen=max(choices, default=1))
+    yield row
+    for m in count(1):
+        row = [inf]*modulus
+        for order, atoms in choices.items():
+            previous = recent[-min(order, m)]
+            for s, n in atoms:
+                target = 0
+                for length in previous:
+                    candidate = n*length
+                    if candidate < row[target]:
+                        row[target] = candidate
+                    target = (target+s) % modulus
+        recent.append(row)
+        yield row
+
+
+def shortest_products(blocks, modulus, order):
+    return list(islice(product_rows(blocks, modulus), order+1))
 
 
 def shortest_joins(products):
@@ -91,9 +110,16 @@ def shortest_joins(products):
     """
     q = len(products)
     lengths = [0] + [inf]*(q-1)
-    for _ in range(q-1):
-        lengths = [min(lengths[r], min(n + lengths[(r-s) % q]
-                                       for s,n in enumerate(products))) for r in range(q)]
+    queue = [(0, 0)]
+    edges = [(s, n) for s, n in enumerate(products) if s and n < inf]
+    while queue:
+        cost, r = heappop(queue)
+        if cost == lengths[r]:
+            for s, n in edges:
+                target = (r+s) % q
+                if cost+n < lengths[target]:
+                    lengths[target] = cost+n
+                    heappush(queue, (cost+n, target))
     return lengths
 
 
@@ -121,12 +147,15 @@ def rate_gcds(blocks, n, m):
             gcd(*(length for length,delta in compared if delta >= 0)))
 
 
+MOD9_PAIRS = [(230,230), (241,230), (242,230), (245,230),
+              (241,242), (241,245), (30,230), (30,241)]
+
+
 def heads_mod9(t):
     """Zero and eight t-factor products giving every residue modulo 9."""
     assert t >= 2
     a = 230
-    return [a**(t-2)*v for v in (0, a*a, 241*a, 242*a, 245*a,
-                                  241*242, 241*245, 30*a, 30*241)]
+    return [0] + [a**(t-2)*prod(pair) for pair in MOD9_PAIRS]
 
 
 def check_uniform_bound():
@@ -184,6 +213,101 @@ def check_columns():
             if shortest_joins(products[m])[(1 << k) % 27] <= 1 << k]
 
 
+def six_word_join(t, length):
+    """Expand the six-word threshold construction into (count, factor lengths)."""
+    r, rem = divmod(length, 32**t)
+    assert rem == 0 and t >= 6 and 25*r >= 29*230**t
+    parts = []
+    for j in range(t, 1, -2):
+        heads = heads_mod9(j)
+        i, = [i for i,h in enumerate(heads) if h%9 == r%9]
+        prefix = [960]*(t-j)
+        if i:
+            parts.append((1, prefix + [7360]*(j-2) + [32*x for x in MOD9_PAIRS[i-1]]))
+        e = (r-heads[i])*pow(51**j, -1, 100) % 100
+        parts.append((e, prefix + [1632]*j))
+        r, rem = divmod(r-heads[i]-e*51**j, 900)
+        assert rem == 0 and r >= 0
+    if t%2:
+        e = r%30
+        parts.append((e, [960]*(t-1) + [7712]))
+        r, rem = divmod(r-e*241, 30)
+        assert rem == 0 and r >= 0
+    parts.append((r, [960]*t))
+    return [(count,word) for count,word in parts if count]
+
+
+def first_at_bound(k, t, b):
+    """Expand a join of order 15t whose excess is impossible before exponent k."""
+    assert t >= 8 and k > 0 and b in (7360, 7712, 7744, 7840)
+    head = [b] + [7360]*(t-1)
+    remaining = 2**k - prod(head)
+    copies = remaining*pow(1728**t, -1, 25) % 25
+    q, remainder = divmod(remaining - copies*1728**t, 960**2)
+    assert remainder == 0
+    parts = [(1, head), (copies, [1728]*t)]
+    parts.extend((c, [960, 960] + word) for c, word in six_word_join(t-2, q))
+    assert sum(c*prod(word) for c, word in parts) == 2**k
+    assert 2**(15*(k-1)) < 7360**(15*t-1)
+    return [(c, word) for c, word in parts if c]
+
+
+def first_joins():
+    """The seven new joins used by the firsts, expanded entirely into known blocks.
+
+    Each row specifies k,j,t,h and product lengths to subtract from 2^k.
+    Then subtract e copies of 2^j·1728^t, with e chosen mod 5^h. The
+    remaining length is 2^j·960^h times a six-word length of depth t-h.
+    """
+    cases = [
+        (261,4,20,3, [[1504,7712]+[2368]*4+[7360]*15]),
+        (270,0,21,0, []),
+        (283,0,22,0, []),
+        (289,7,22,4, [[2528]+[2368]*3+[7360]*19]),
+        (294,12,22,3, [[2432]+[960]*2+[7360]*20, [2368,7840]+[7360]*21]),
+        (318,10,24,3, [[7744]+[2368]*2+[7360]*22, [2368,2432]+[960]*2+[7360]*21]),
+        (342,9,26,3, [[2368]*3+[7360]*24, [2432]+[2368]*2+[960]*2+[7360]*22]),
+    ]
+    joins = {}
+    for k,j,t,h,heads in cases:
+        remaining = (1<<k) - sum(prod(word) for word in heads)
+        correction = [1<<j]+[1728]*t
+        e = remaining*pow(prod(correction), -1, 5**h) % (5**h)
+        fixed = [1<<j]+[960]*h
+        length, rem = divmod(remaining-e*prod(correction), prod(fixed))
+        assert rem == 0
+        parts = [(1,word) for word in heads] + [(e,correction)]
+        parts.extend((c, fixed+word) for c,word in six_word_join(t-h,length))
+        joins[k] = [(c,word) for c,word in parts if c]
+        assert sum(c*prod(word) for c,word in joins[k]) == 1<<k
+    return joins
+
+
+def first_exponents():
+    """Witness and exclude the predecessor of each catalogue first for excesses 43..58."""
+    blocks = catalogue()
+    order = {}
+    for n,m in blocks:
+        order[n] = max(m, order.get(n,0))
+    joins = first_joins()
+    joins[347] = join347()
+    lower = [0]+[col[0] for col in chart('pow2')['cols']]
+    start = len(lower)
+    lower.extend([0]*(max(joins)+1-start))
+    for k,parts in joins.items():
+        lower[k] = min(sum(order[n] for n in word) for _,word in parts)
+    for k in range(start,len(lower)):
+        lower[k] = max(lower[k], max(lower[j]+lower[k-j] for j in range(1,k//2+1)))
+    excesses = range(43,59)
+    firsts = [next(k for k,m in enumerate(lower) if m-k>=d) for d in excesses]
+    targets = [k-1+d for k,d in zip(firsts,excesses)]
+    products = shortest_products(blocks, 27, max(targets))
+    for k,m in zip(firsts,targets):
+        n = 1<<(k-1)
+        assert shortest_joins(products[m])[n%27] > n
+    return firsts
+
+
 def check():
     root = Path(__file__).resolve().parents[1]
     page = (root/'index.html').read_text()
@@ -211,8 +335,19 @@ def check():
     check_uniform_bound()
     check_sharpness()
     check_approximation()
+    heads = (7360, 7712, 7744, 7840)
+    for b, offset, (k, t) in zip(heads, (0, 5, 4, 2), ((758,59), (591,46), (2672,208), (1092,85))):
+        assert (7360*2**offset-b) % 9 == 0
+        assert all(len(word) == t for _, word in first_at_bound(k, t, b))
+    # In the density formula, 2**A_b is nums[b]/denom.  All intervals
+    # A_b < x < u are nonempty, and the resulting lower bound exceeds 9/500.
+    denom = 25*7360**2
+    nums = [25*b*7360 + 29*960**2 for b in heads]
+    assert all(n**15*7360 < 2**15*denom**15 for n in nums)
+    assert prod(nums)**750*7360**119 < 2**1785*denom**3000
 
 
 if __name__ == '__main__':
     check()
     assert check_columns() == [347]
+    first_exponents()

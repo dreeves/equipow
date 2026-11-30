@@ -32,6 +32,7 @@ The Python programs above use the standard library only, except proof752.py, whi
 ## Constructions for powers of 2
 
 - [pow2rate.py](pow2rate.py) checks the witnesses, finite joins, and residue certificates for the asymptotic rate in the page’s Asymptotics section.
+- Astra: “[firstdensity.py](firstdensity.py) encloses the proportion of catalogue excesses that attain their earliest allowed exponent and prints the [686 certified first exponents](../pagedata/pow2-firsts.txt).”
 
 - [certificate_2^17.wl](certificate_2^17.wl), [certificate_2^18.wl](certificate_2^18.wl) and [certificate_2^24.wl](certificate_2^24.wl): Mathematica scripts. Each builds a partition of {0, …, 2^k − 1} into two parts whose power sums agree for the exponents 0, …, k, one more than Thue–Morse reaches, from sequences on the page, and checks it directly.
 - [X_order25_2^24.txt.gz](X_order25_2^24.txt.gz): the part of the last of those partitions that contains 0: 8,388,608 numbers, one a line.
@@ -45,5 +46,6 @@ The Python programs above use the standard library only, except proof752.py, whi
   Astra added the [published constructions](sym15.json) on 2026-11-26. The same program reconstructs each one, including the shorter length 535440, and checks all 16 coefficients through degree 15.
 - [symtransport.py](symtransport.py) implements the finite-difference construction in the page's symmetry proof. It checks the signs of short sequences directly and prints the lengths of the much larger seeds without allocating them. It uses [symlarge.py](symlarge.py) for the integral moment basis.
 - [symcenters.py](symcenters.py), [symcenters.json](symcenters.json) — 338784:17, 362784:17, 1208928:18, 2186400:19 (2026-11-30).
+- Astra: “[symrays.py](symrays.py) checks the exact-order constructions used in the proof for doubling rays.”
 - [lattice_search.wl](lattice_search.wl): the lattice method behind Claude's examples, cut down to what runs in plain Mathematica. Written for Stan Wagon on 2026-10-14.
 - [mma240.wl](mma240.wl): an early Mathematica search for a sequence of length 240 and order 11. Its header says that Claude wrote it without a Mathematica to test it on.

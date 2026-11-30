@@ -184,6 +184,38 @@ class PowerOfTwoRate(unittest.TestCase):
         body = (ROOT/'index.html').read_text().split('id="pow2-rate">')[1].split('</blockquote>')[0]
         self.assertIn(r'H_t=(b-1)a^t+bH_{t-1}', re.sub(r'<!--.*?-->', '', body, flags=re.S))
 
+    def test_next_sixteen_catalogue_firsts_have_both_bounds(self):
+        # Replicata: construct orders after the chart and exclude the same
+        # excess immediately before each first. Expectata: the sixteen
+        # exponents printed in their order agree with the two certificates.
+        # Resultata before: just the firsts at 270 and 347 were reported.
+        from pow2rate import first_exponents
+        page = (ROOT/'index.html').read_text()
+        paragraph, = re.findall(r'<p id="catalogue-firsts">(.*?)</p>', page, re.S)
+        printed, = re.findall(r'\\\((261,.*?)\\\)', paragraph)
+        exponents = list(map(int, re.findall(r'\d+', printed)))
+        self.assertEqual(len(exponents), 16)
+        self.assertEqual(first_exponents(), exponents)
+
+    def test_new_joins_sum_to_their_power_with_verified_factor_orders(self):
+        # Replicata: evaluate every product of the seven new joins using
+        # factor orders from the two chart datasets, then concatenate them.
+        # Expectata: exact powers of two with the asserted excesses.
+        # Resultata before: the five mixed-order joins had no certificate.
+        from math import prod
+        from pow2rate import chart, first_joins
+        data = chart('mstar')
+        orders = {n:row[0] for n,row in enumerate(data['cols'],1)}
+        orders.update((n,m) for n,m,*_ in data['past'])
+        orders.update((1<<k,row[0]) for k,row in enumerate(chart('pow2')['cols'],1))
+        expected = {261:43, 270:45, 283:47, 289:48, 294:49, 318:53, 342:57}
+        joins = first_joins()
+        self.assertEqual(set(joins), set(expected))
+        for k,parts in joins.items():
+            self.assertTrue(all(count > 0 for count,word in parts))
+            self.assertEqual(sum(count*prod(word) for count,word in parts), 1<<k)
+            self.assertEqual(min(sum(orders[n] for n in word) for _,word in parts), k+expected[k])
+
     def test_alphabet_with_no_coprime_pair(self):
         # Replicata: take 6,10,15 and all its t-factor products. Enumerate
         # sums through one full period above the inductive threshold.

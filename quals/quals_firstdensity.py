@@ -1,0 +1,114 @@
+"""Independent arithmetic and page quals for the density of earliest firsts."""
+from fractions import Fraction
+from pathlib import Path
+import re
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'proofs'))
+
+
+class FirstDensity(unittest.TestCase):
+    def test_product_period_predicts_future_residue_sums(self):
+        # Replicata: certify a period in an alphabet with a cheap late factor;
+        # continue the original finite convolution independently afterwards.
+        # Expectata: every predicted residue sum equals its finite optimum.
+        # Resultata before: the site knew just a lower density.
+        from firstdensity import stationary_sums
+        from math import inf
+        q = 9
+        blocks = [(2, 1), (7360, 15), (1728, 15), (3*7360**4, 93)]
+        rows, end = stationary_sums(blocks, q)
+        finite = [[q, *range(1, q)]]
+        for m in range(1, end+31):
+            row = [inf]*q
+            for n, u in blocks:
+                for r, cost in enumerate(finite[max(0, m-u)]):
+                    row[n*r % q] = min(row[n*r % q], n*cost)
+            finite.append(row)
+            if m >= end:
+                sums = [0]+[inf]*(q-1)
+                for _ in range(q-1):
+                    sums = [min(sums[r], *(row[s]+sums[(r-s) % q] for s in range(q))) for r in range(q)]
+                t, j = divmod(m, 15)
+                self.assertEqual([rows[j][r]*7360**t for r in range(q)],
+                                 [sums[r*pow(7360, t, q) % q] for r in range(q)])
+
+    def test_composite_atoms_do_not_change_residue_sums(self):
+        # Replicata: admit every chart row as an atom, then expand the derived
+        # ones. Expectata: their shortest modular joins agree at every order.
+        from firstdensity import base_words
+        from pow2rate import catalogue, shortest_products, shortest_joins
+        def profile(words):
+            return [shortest_joins(r) for r in shortest_products(words, 9, 93)]
+        self.assertEqual(profile(base_words()), profile(catalogue()))
+
+    def test_period_requires_a_power_of_three(self):
+        # Replicata: request a period at a modulus outside the proof.
+        # Expectata: reject it before searching. Resultata before: the
+        # checker attempted a recurrence whose termination was unproved.
+        from firstdensity import stationary_sums
+        with self.assertRaises(AssertionError):
+            stationary_sums([(2, 1), (7360, 15)], 7)
+
+    def test_rational_logarithm_interval(self):
+        # Replicata: compare the enclosure with rational powers on both sides
+        # of one, including powers of two. Expectata: integer exponentiation
+        # verifies both rounded endpoints.
+        from firstdensity import log_interval
+        for x in (Fraction(1, 3), Fraction(1, 4), Fraction(1), Fraction(7, 3), Fraction(7360)):
+            lo, hi = log_interval(x)
+            self.assertLess(hi-lo, Fraction(1, 10**9))
+            scale = 2048
+            self.assertLessEqual(Fraction(2)**(lo*scale//1), x**scale)
+            self.assertLessEqual(x**scale, Fraction(2)**(-(-hi*scale//1)))
+
+    def test_published_density_encloses_the_exact_bounds(self):
+        # Replicata: read the stated modulus and decimal endpoints, then
+        # recompute from the catalogue using rational interval arithmetic.
+        # Expectata: both progressions enclose the same density and the finer
+        # one supports the digits on the page. Resultata before: only the
+        # elementary 1.8 percent lower bound was known.
+        from firstdensity import base_words, density_bounds
+        page = (ROOT/'index.html').read_text()
+        proof, = re.findall(r'<p id="first-frequency">(.*?)</p>', page, re.S)
+        lo, hi = map(Fraction, re.search(r'([\d.]+)\\%\\lt D\\lt([\d.]+)\\%', proof).groups())
+        h = int(re.search(r'q=3\^\{?(\d+)\}?', proof)[1])
+        words = base_words()
+        early = density_bounds(words, 2)
+        a, b = density_bounds(words, h)
+        self.assertLess(early[0], a)
+        self.assertLess(b, early[1])
+        self.assertLess(lo/100, a)
+        self.assertLess(a, b)
+        self.assertLess(b, hi/100)
+        self.assertLess(hi-lo, Fraction(1, 10000))
+
+    def test_every_new_first_has_its_witness_and_predecessor(self):
+        # Replicata: determine which order of the one-order interval occurs
+        # in each column, and obtain the record sequence by first occurrence.
+        # Expectata: all published rows equal that independent scan, with
+        # the earlier sixteen agreeing with their direct joins. Resultata
+        # before: consecutive firsts were certified only through excess 58.
+        from firstdensity import finite_orders
+        from pow2rate import first_exponents, chart
+        page = (ROOT/'index.html').read_text()
+        proof, = re.findall(r'<p id="catalogue-prefix">(.*?)</p>', page, re.S)
+        path, = re.findall(r'href="(pagedata/[^"]+)"', proof)
+        last = int(re.search(r'k\\le(\d+)', proof)[1])
+        orders = finite_orders(last)
+        chart_orders = [r[0] for r in chart('pow2')['cols']]
+        self.assertEqual(orders[:len(chart_orders)+1], [0]+chart_orders)
+        firsts = {}
+        for k, m in enumerate(orders):
+            for d in range(1+len(firsts), 1+m-k):
+                firsts[d] = k
+        table = [tuple(map(int, line.split())) for line in (ROOT/path).read_text().splitlines()[1:]]
+        self.assertEqual(table, list(firsts.items()))
+        self.assertEqual([firsts[d] for d in range(43,59)], first_exponents())
+        self.assertIn(rf'K_{{{max(firsts)}}}={firsts[max(firsts)]}', proof)
+
+
+if __name__ == '__main__':
+    unittest.main()
