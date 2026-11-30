@@ -738,7 +738,7 @@ function gridChart({cv, ro, panel, zoomIn, zoomOut, caps, last, columns, rowsOf,
   const cssH = TOP + PLOT + AXIS;
   const ringed = () => assert(RINGS.every(({key, r}) => NS.includes(key) && r <= nrow), RINGS);   // no ringed column is left out
   ringed();
-  // The steps of the column labels: 1, 5, 10, 25, 50, 125, 250 and 500 times the least key all of whose multiples up to
+  // The steps of the column labels: 1, 5, 10, 25, 50, 125, 250, 500, 1000 and 2500 times the least key all of whose multiples up to
   // the last column are columns (up to the cap until caps became views of every column, 2026-11-23; 1 in Figure 2; in
   // Figure 1, 4 for n = 2 and the multiples of 4, 16 for the columns as the page
   // loads), those of them that label a column (4, 20, 40, 100, 200, 500 and 1000 there, up to 1024; 16, 80, 160, 400,
@@ -748,12 +748,14 @@ function gridChart({cv, ro, panel, zoomIn, zoomOut, caps, last, columns, rowsOf,
   // step 40 has the one).  Until 2026-11-10 Figure 1's steps were 1 to 125 times the spacing of the last two columns: with
   // every n a column none of them left room for its labels on a phone, and where few multiples of a step were columns the
   // labels were few (400 and 800 alone, 1280 px wide, with the odd n shown and the other three boxes checked); Figure 2
-  // labeled every tenth k until 2026-11-23.
+  // labeled every tenth k until 2026-11-23.  1000 and 2500 since 2026-11-29 (Opus 5.5; dreeves, of a cap at 4096: "worth it"): on a phone, with every n a
+  // column of 4096, a step of 500 leaves 35 CSS px between labels, and no step before it 48.
+  const STEPS = [1, 5, 10, 25, 50, 125, 250, 500, 1000, 2500];
   const ladder = () => {
     const shown = new Set(NS);
     const base = NS.find(b => Array.from({length: Math.floor(NS.at(-1) / b)}, (_, i) => (i + 1) * b).every(n => shown.has(n)));
     assert(base, NS.length);
-    return [1, 5, 10, 25, 50, 125, 250, 500].map(x => {
+    return STEPS.map(x => {
       const at = NS.flatMap((n, c) => n % (x * base) === 0 ? [c] : []);
       return {step: x * base, at, gap: Math.min(...at.slice(1).map((c, i) => c - at[i]))};
     }).filter(r => r.at.length > 0);
@@ -858,7 +860,7 @@ function gridChart({cv, ro, panel, zoomIn, zoomOut, caps, last, columns, rowsOf,
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     const digit = ctx.measureText('0'), ink = digit.actualBoundingBoxAscent + digit.actualBoundingBoxDescent, room = ink + 2 * dpr;
-    const every = [1, 5, 10, 25, 50, 125, 250, 500].find(s => s * tall / rows >= room);
+    const every = STEPS.find(s => s * tall / rows >= room);
     // the row read out, tagged over its label's place (below): its box's height and its middle
     const pitch = Math.round(ROW * dpr);
     const tagged = picked.map(([, m]) => m).filter(m => Number.isInteger(m) && m <= rows).map(m => {

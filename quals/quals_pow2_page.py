@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Quals for index.html's chart of the bounds on m*(2^k) - k, the excess over Thue-Morse at the powers of 2, for k up
-to pow2.js's kmax (72 until 2026-11-23, 128 since): the section "pow2" right after the m*(n) chart, drawn from pow2.js.  Run: python3 -B quals/quals_pow2_page.py
+to pow2.js's kmax (72 until 2026-11-23, 128 until 2026-11-29, 256 since): the section "pow2" right after the m*(n) chart, drawn from pow2.js.  Run: python3 -B quals/quals_pow2_page.py
 [name ...]   (no arguments: all quals).
 
 Each qual is a function q_*: a passing qual returns, a failing one raises.  Each qual's comment gives its replicata (the
@@ -65,7 +65,9 @@ NMAX = int(re.search(r'"nmax": (\d+)', open(MSTAR, encoding='utf-8').read()).gro
 # The m*(n) chart's columns' n as the page loads, quals_index's statement of them (since 2026-11-12, when dreeves asked
 # for every box checked and the cap 2^11 then; until then n = 2 and the multiples of 4 up to the cap pressed, 1024,
 # since 2026-10-29, and every even n before).
-MSTAR_COLUMNS = qi.COLUMNS
+# The m*(n) chart's columns on this suite's page: those it opens with (its cap 2^11), not every column of the data (Spec change, Opus 5.5, 2026-11-29; dreeves,
+# of a cap at 4096: "worth it": qi.COLUMNS is every column, and the page's m*(n) chart opens at its cap, LOAD_COLUMNS, which were the same until then).
+MSTAR_COLUMNS = qi.LOAD_COLUMNS
 RUNS = {}                                     # DRIVER's reports by configuration name, made once per process (see run)
 
 
@@ -353,7 +355,9 @@ const C = JSON.parse(readFileSync(0, 'utf8'));
 const chrome = spawn(C.chrome, [...C.headless, '--remote-debugging-port=0', `--user-data-dir=${C.dir}/profile`,
   '--hide-scrollbars', '--disable-ipc-flooding-protection', 'about:blank'],
   {stdio: 'ignore', detached: true});
-const watchdog = setTimeout(() => { groupSignal(chrome.pid, 'SIGTERM'); process.exit(3); }, 400000);
+// (1,500 s since 2026-11-29, 400 s until then: a harness change, not a spec one: the chart's data are 256 columns by 66 rows since 2^256, four times the cells, each read by a real
+// move or tap of its own, and the Mac was running some 25 busy processes besides; the subprocess's limit below went up with it)
+const watchdog = setTimeout(() => { groupSignal(chrome.pid, 'SIGTERM'); process.exit(3); }, 1500000);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // In the page.  TEXT: an element's text, each <sup> written ^(…) and each <sub> _(…).
@@ -840,7 +844,7 @@ async function main() {
       await ev(FRAMES);
       await ev(() => [...document.querySelectorAll('#pow2-caps button')].at(-1).click());   // every column, its largest cap (its ↺ until 2026-11-23)
       const G = await ev(GEOMETRY), [L, T, W] = G.plot, [k, e] = C.outline, [, top, bottom] = G.rows.find(r => r[0] === e);
-      const x = L + (k - 0.5) * W / C.K, y = (top + bottom - C.GAP) / 2;
+      const x = L + (k - 0.5) * W / C.N, y = (top + bottom - C.GAP) / 2;   // (every column in view, C.N: C.K, until 2026-11-29, is the view's as the page loads)
       for (const type of ['mousePressed', 'mouseReleased']) {
         await send('Input.dispatchMouseEvent', {type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1});
       }
@@ -866,7 +870,7 @@ async function main() {
       R.panels = [];
       R.derived = [];
       await ev(() => history.replaceState(null, '', location.pathname));
-      for (let k = 1; k <= C.K; k++) {
+      for (let k = 1; k <= C.N; k++) {
         await ev(HASHED, `#k${k}`);
         R.panels.push({k, ...await ev(PANEL)});
         R.derived.push({k, derived: await ev(DERIVED)});    // since 2026-11-04: each column's construction, derived
@@ -920,7 +924,7 @@ CONFIGS = {
     'light': DESKTOP | dict(data=['real'], dpr=2, theme='light', drawn=True, hover=True, tap=False, mstar=True, zoom=True,
                             panels=True),
     'phone': PHONE | dict(data=['real'], dpr=3, theme='light', drawn=True, hover=False, tap=True, mstar=False, zoom=False,
-                          panels=True),
+                          panels=True, as_is=True),
     'kinds': DESKTOP | dict(data=['kinds'], dpr=1, theme='light', drawn=True, hover=True, tap=False, mstar=False, zoom=False,
                             panels=True),
     'missing': DESKTOP | dict(data=[None], dpr=1, theme='light', drawn=False, hover=False, tap=False, mstar=False, zoom=False),
@@ -930,6 +934,33 @@ CONFIGS = {
                                zoom=False, fragment='#k30'),
 }
 DRAWN = ('light', 'phone')                                   # the configurations on the real data
+
+
+def open_on_every_column(path):
+    """The copy of the page at path opening with every column of its chart of powers of 2 in view: its largest cap pressed in place of 2^128's, so that the
+    harness's geometry is of a view of every column, as the page's was until 2^256 (Opus 5.5, 2026-11-29; dreeves, of a cap at 2^256: "worth it", the caps
+    options, the opening view the page's own, 2^128's still).  q_the_page_opens_at_2_to_the_128 holds the page's own opening view.  The phone's run opens at that
+    view (as_is): a tap on a cell opens its box, and taps on the 256 by 66 cells of every column ran past 1,500 s on that day's Mac."""
+    s = open(path, encoding='utf-8').read()
+    m = re.search(r'<span class="caps" id="pow2-caps">.*?</span>', s, re.S)
+    assert m and m.group(0).count('aria-pressed="true"') == 1, m
+    block = m.group(0).replace('aria-pressed="true"', 'aria-pressed="false"')
+    i = block.rindex('aria-pressed="false"')
+    block = block[:i] + 'aria-pressed="true"' + block[i + len('aria-pressed="false"'):]
+    open(path, 'w', encoding='utf-8').write(s[:m.start()] + block + s[m.end():])
+
+
+def opening_cap():
+    """The last column of the view that the page's chart of powers of 2 opens with: the k of its pressed cap."""
+    caps = re.search(r'<span class="caps" id="pow2-caps">.*?</span>', page(), re.S).group(0)
+    [k] = re.findall(r'data-cap="(\d+)" aria-pressed="true"', caps)
+    return int(k)
+
+
+def in_view(data, k):
+    """data cut to columns 1 to k, the view of a cap: its kmax, its columns and its rows, one more than the largest excess their upper bounds allow, as the page's
+    rows follow the view (the whole data's own when k is its kmax)."""
+    return data | {'kmax': k, 'cols': data['cols'][:k], 'etop': 1 + max(c[1] - j for j, c in enumerate(data['cols'][:k], 1))}
 
 
 def run(name):
@@ -947,13 +978,16 @@ def run(name):
             for f in (INDEX,) + tuple(os.path.join(HERE, icon) for icon in ICONS): shutil.copy(f, p)
             shutil.copy(MSTAR, qi.data_file(p, 'mstar.js'))
             qi.copy_page_dir(p)
+            if not c.get('as_is', False): open_on_every_column(os.path.join(p, 'index.html'))
             # a progress.js with no runs (2026-11-04): an open cell's box loads it to show the searches at its cell
             open(qi.data_file(p, 'progress.js'), 'w', encoding='utf-8').write('progressData(' + json.dumps(NO_RUNS) + ');\n')
             js = SOURCES[source]() if source else None
             if js: open(qi.data_file(p, 'pow2.js'), 'w', encoding='utf-8').write(js)
             urls.append('file://' + os.path.join(p, 'index.html') + c.get('fragment', ''))
             datas.append(pow2_of(js) if c['drawn'] else None)
-        data = datas[0]
+        full = datas[0]                                         # every column; data is the view the configuration opens on, whose geometry the drawn configurations' quals read (2026-11-29)
+        views = [None if dd is None else in_view(dd, opening_cap() if c.get('as_is', False) else len(dd['cols'])) for dd in datas]
+        data = views[0]
         # the cells (2^k, hi + 1) of the m*(n) chart to read out, for the k whose hiWhy is ["mstar", why]
         mstar = [[k, data['cols'][k - 1][1] + 1] for k in range(1, K + 1)
                  if 2 ** k <= NMAX and c['mstar'] and data['cols'][k - 1][3][0] == 'mstar']
@@ -961,18 +995,18 @@ def run(name):
         cfg = {k: c[k] for k in ('width', 'height', 'dpr', 'mobile', 'theme', 'drawn', 'hover', 'tap', 'swipe', 'zoom')} | dict(
             panels=c.get('panels', False), fragment=c.get('fragment', ''), boxes=BOX_TARGETS,
             zoomView=zoom_views(len(data['cols']) if data else K)[0][6],
-            chrome=CHROME, headless=qi.HEADLESS, dir=d, urls=urls, K=len(data['cols']) if data else K, E=data['etop'] if data else 0, GAP=gap(c['dpr']), outline=OUTLINE,
+            chrome=CHROME, headless=qi.HEADLESS, dir=d, urls=urls, K=len(data['cols']) if data else K, N=len(full['cols']) if full else K, E=data['etop'] if data else 0, GAP=gap(c['dpr']), outline=OUTLINE,
             swipeFrom=SWIPE, shots=shots, mstarCells=mstar, mstarLayout=MSTAR_LAYOUT, mstarCols=MSTAR_COLUMNS)
         try:
             p = subprocess.run(['node', '--input-type=module', '-e', DRIVER], input=json.dumps(cfg),
-                               capture_output=True, text=True, timeout=600)
+                               capture_output=True, text=True, timeout=1600)
             path = os.path.join(d, 'report.json')
             report = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {'error': p.stderr[-4000:]}
             assert p.returncode == 0 and 'pages' in report, (name, p.returncode, report.get('error'))
             pages = report['pages']
             assert len(pages) == len(urls), (name, len(pages))
-            for R, dd in zip(pages, datas):
-                R['data'] = dd
+            for R, dd, vv in zip(pages, datas, views):
+                R['full'], R['data'] = dd, vv
                 if c['drawn']: R['images'] = [Image.open(s).convert('RGB') for s in shots]
         finally:
             shutil.rmtree(d)
@@ -1241,7 +1275,9 @@ def q_long_blocks_are_the_remarks_examples():
     # then, the Symmetry section's codes longer than NMAX (whose orders quals_mstar holds), as the joins at 2^22 and up use those at
     # 2096, 2528 and 2608; the remarks still have no example longer than NMAX (LONG was [] until then).
     assert long_blocks() == [[n, m] for n, m, *_ in qi.mstar_data()['past']] and [[n, m] for n, m, _ in long] == [], (long_blocks(), long)
-    assert NMAX == 2048 and [n for n, *_ in codes].count('1024') == 1, (NMAX, [n for n, *_ in codes])
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the m*(n) chart's data reach 4096, 2048 until then, so those of the Symmetry section's codes
+    # past 4096 alone are long: 7360, 7712, 7744, 7840, 7936 and 8192.)
+    assert NMAX == 4096 and [n for n, *_ in codes].count('1024') == 1, (NMAX, [n for n, *_ in codes])
     for n, m, h in long:
         left = [2 * int(b) - 1 for b in bin(int(h, 16))[2:].zfill(4 * len(h))]
         c, k = left + [(-1) ** m * s for s in reversed(left)], 0
@@ -1331,8 +1367,11 @@ def q_hover_reads_out_every_cell():
 
 def q_tap_reads_out_every_cell():
     # Replicata: the 390 px light configuration (a phone: touch emulation, 3 device px per CSS px): a real touch tap at
-    # the middle of every cell, column by column.
+    # the middle of every cell, column by column, of the view that the page opens with, that of the cap 2^128.
     # Expectata: after each, the readout is that cell's, as in q_hover_reads_out_every_cell.
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 2^256: "worth it": the page's chart runs to 2^256 and opens at 2^128, whose view this run taps, every cell of it, as it
+    # tapped every cell of the chart to 2^128 until then; a tap opens the cell's box, and the 16,896 cells of the whole chart took past 1,500 s on that day's Mac.  The light run's mouse moves
+    # over every cell of the whole chart.)
     R = valid('phone')
     check_readouts(R['data'], R['taps'])
 
@@ -1479,6 +1518,31 @@ def check_tags(R, read, plot, rows, view, k, e):
     return in_view
 
 
+def q_the_page_opens_at_2_to_the_128():
+    # 2026-11-29 (Opus 5.5; dreeves, of caps at 4096 and 2^256: "worth it"; the caps are options and the opening views stay).
+    # Replicata: the page, 1280 px wide, as it loads, and after a click on the largest cap of its chart of powers of 2: the caps pressed, whether the zoom-out
+    # button is disabled, and the k read out just inside the plot's right edge, over row 1; and pow2.js's kmax.
+    # Expectata: it opens at cap 2^128, that cap alone pressed, its last column k = 128, the zoom-out button live, since the data goes on; and the largest cap is
+    # the data's last column, kmax, and on it every column is in view: the cap pressed, k = kmax at the right edge, the zoom-out button disabled.
+    # Resultata before: no cap past 2^128, where the data ended, and the zoom-out button disabled as the page loaded.
+    got = qi.framed(1280, """
+  const errors = []; addEventListener('error', e => errors.push(String(e.message)));
+  const cv = document.getElementById('pow2-chart'), ro = document.getElementById('pow2-readout'), out = document.getElementById('pow2-zoom-out');
+  const caps = [...document.querySelectorAll('#pow2-caps button')];
+  const pressed = () => caps.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => +b.dataset.cap);
+  const last = () => { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent('pointermove',
+    {clientX: r.right - 16 - 1, clientY: r.top + 2 + 224 - 3, pointerId: 1, pointerType: 'mouse', buttons: 0, bubbles: true, cancelable: true}));
+    const m = ro.textContent.match(/^k = (\\d+)/); return m ? +m[1] : null; };
+  const R = {errors, load: {pressed: pressed(), out: out.disabled, last: last()}, kmax: POW2.kmax, caps: caps.map(b => +b.dataset.cap)};
+  caps.at(-1).click();
+  R.largest = {pressed: pressed(), out: out.disabled, last: last()};
+  parent.postMessage(JSON.stringify(R), '*');""")
+    assert got['errors'] == [], got['errors']
+    assert got['caps'][-1] == got['kmax'] == 256 and got['caps'] == sorted(got['caps']), got
+    assert got['load'] == {'pressed': [128], 'out': False, 'last': 128}, got['load']
+    assert got['largest'] == {'pressed': [256], 'out': True, 'last': 256}, got['largest']
+
+
 def q_axes_tag_the_cell_read_out():
     # Replicata: the drawn configurations: the chart at load; then after the mouse move to every cell (1280 px) or the
     # tap on every cell (390 px), column by column, its four corners among them; in the 1280 px configuration, after
@@ -1592,7 +1656,9 @@ def q_gold_trim_rings_the_smallest_cells():
         R = valid(name)
         cols, tok, painted, dots = R['data']['cols'], R['load']['tokens'], R['geo']['rings'], R['geo']['dots']
         rings = ring_cells(R['data'])
-        assert sorted((k, e) for k, e, role in rings if role & 1) == theorem_cells(), (name, rings)
+        # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 2^256: "worth it": the theorem's cells among the columns of the view, every column until the phone's run came to open at the
+        # page's own view, as its 1,500 s of taps on every cell of 2^256 called for.)
+        assert sorted((k, e) for k, e, role in rings if role & 1) == [t for t in theorem_cells() if t[0] <= len(cols)], (name, rings)
         assert len(painted) == len(rings), (name, len(painted), rings)
         w = band(R, R['geo'])
         for (k, e, role), (box, width, rest) in zip(rings, painted):
@@ -1637,8 +1703,10 @@ def q_zoom_controls_zoom_their_own_chart():
     ks = [(floor(u0 + 0.5 * t / s['pow2Plot'][2]) + 1, floor(u0 + (s['pow2Plot'][2] - 0.5) * t / s['pow2Plot'][2]) + 1)
           for (u0, t), s in zip(views, Z['steps'])]
     ns = [(2, 2048)] * 2 + [(176, 1680)] * 6 + [(2, 2048)]      # (2, 1024) and (168, 856) until 2026-11-12, with 257 columns
-    disabled = [[False, True, False, True], [False, False, False, True]] + [[False] * 4] * 4 + [
-        [True, False, False, False], [False, True, False, False], [False, True, False, True]]
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the m*(n) chart's own opening cap, 2^11, shows less than its data, so its −
+    # is live at its load view and after its cap: the fourth of each row, true in the first, second and last rows until then.)
+    disabled = [[False, True, False, False], [False, False, False, False]] + [[False] * 4] * 4 + [
+        [True, False, False, False], [False, True, False, False], [False, True, False, False]]
     got = [(s['name'], tuple(int(re.match(r'k = (\d+),', t)[1]) for t in s['pow2']),
             tuple(int(re.match(r'n = (\d+),', t)[1]) for t in s['mstar']), s['disabled']) for s in Z['steps']]
     assert got == list(zip(names, ks, ns, disabled)), got
@@ -2000,7 +2068,7 @@ def q_panels_fit_a_phone():
     # width is compared with the window's, PHONE's 390 px, as q_phone_has_no_sideways_scroll compares it.)
     R = valid('phone')
     wide = [(P['k'], P['scrollW']) for P in R['panels'] if P['scrollW'] > PHONE['width']]
-    assert len(R['panels']) == len(R['data']['cols']) and wide == [], wide[:5]
+    assert len(R['panels']) == len(R['full']['cols']) and wide == [], wide[:5]   # (R['full'] is R['data'] until 2026-11-29, when the view came to have fewer columns)
 
 
 def q_made_up_panels_use_every_kind():

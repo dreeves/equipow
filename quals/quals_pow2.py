@@ -157,6 +157,25 @@ def q_every_lo_recomputes():
             assert lo == min(sum(block_order(b) for b in p) for p in ps), (k, lw)
 
 
+def q_each_construction_is_the_first_of_the_best():
+    # 2026-11-29 (Opus 5.5; dreeves, the day before, of new quals: "always add as many new quals as possible").
+    # Replicata: pow2.columns(), and for each k up to 64 every candidate construction, built whole: Thue-Morse's, each base of BASES lifted to k, and the product of
+    # every two lower columns' joins, in that order, each one's order by join_lo.
+    # Expectata: the construction that columns() gives a column is the first of the candidates of the greatest order.  columns() has only the orders of the
+    # candidates and builds the chosen one alone (since that day, when the chart came to reach 2^256 with joins of 30 to 50 products, which made building
+    # every candidate slow), so this is what holds it to the candidates it skips building.
+    # Resultata before: the generator built every candidate, with no qual of which it chose.
+    cs = pow2.columns()
+    join = lambda c, a: [[[2 ** a, a]]] if c[2][0] == 'thue-morse' else c[2][1]
+    for k in range(1, 65):
+        cands = ([['thue-morse']] + [['joins', pow2.lifted(ps, k - K0)] for K0, ps in pow2.BASES.items() if K0 <= k]
+                 + [['joins', sorted((pow2.times(p, q) for p in join(cs[a - 1], a) for q in join(cs[k - a - 1], k - a)), key=lambda r: -length(r))]
+                    for a in range(1, k // 2 + 1)])
+        orders = [k if c[0] == 'thue-morse' else pow2.join_lo(k, c[1]) for c in cands]
+        best = max(orders)
+        assert cs[k - 1][0] == best and cs[k - 1][2] == cands[orders.index(best)], (k, cs[k - 1][0], best, orders.index(best))
+
+
 def q_lo_at_least_thue_morse():
     # Replicata: every column of pow2.js.
     # Expectata: lo >= k (Thue-Morse); where loWhy is "thue-morse", lo is exactly k, and a join wins only when it is
@@ -390,7 +409,8 @@ def q_base_blocks_and_their_sources():
     # Spec change (Fable 5.2, 2026-11-21; dreeves, of replacing the pins of each day's firsts by quals that hold the page to the generated data: "that's fine, i think, if it's as much of a no-brainer question as it sounds like"; quals_index's q_powers_of_2_on_the_page_follow_pow2_js): every long block of a base is one of the page's long examples, whichever they are
     # (until then both sets as literals: the bases' long blocks {(2096, 12), (2480, 13), (2512, 13), (2528, 13), (2608, 13)} and the page's nine long examples).
     assert set().union(*blocks.values()) - set().union(*short.values()) <= long_examples(), blocks
-    assert (1024, 11) in short[10] and mstar.NMAX == 2048
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": NMAX is 4096 since then; 2048 until then.)
+    assert (1024, 11) in short[10] and mstar.NMAX == 4096
     assert {(n, m) for n, m in pow2.blocks() if n > mstar.NMAX and n != 2 ** m} == long_examples()
     cited = {K0: {(n, m) for n, m in bs if mstar_disk()[n - 1][2] == ['page', 'BGPW']} for K0, bs in short.items()}
     assert cited == {K0: set() for K0 in pow2.BASES}, cited
@@ -408,7 +428,9 @@ def q_small_k_agree_with_mstar():
     # Since 2026-11-10 the m*(n) chart reaches 2048 ([BOU]): k = 1..11, and at 2^11 lo = hi = 12 as pow2.js had them,
     # its hiWhy now mstar.js's, the residue condition mod 3 (pow2.py's own claim there until then).
     ks = [k for k in range(1, KMAX + 1) if 2 ** k <= mstar.NMAX]
-    assert ks == list(range(1, 12)), ks
+    # Since 2026-11-29 the m*(n) chart reaches 4096 (dreeves, of a cap at 4096: "worth it"): k = 1..12, and 2^12's lo = hi = 13 is a join of 1024 and 4,
+    # its hiWhy mstar.js's (pow2.py's own residue claim there until then).
+    assert ks == list(range(1, 13)), ks
     for k in ks:
         lo, hi, lw, hw = mstar_disk()[2 ** k - 1]
         assert cols()[k - 1][:2] == [lo, hi] and cols()[k - 1][3] == ['mstar', hw], (k, cols()[k - 1], mstar_disk()[2 ** k - 1])
@@ -417,6 +439,7 @@ def q_small_k_agree_with_mstar():
     # since that day; ['mstar', ['norm', 3]] until then)
     assert cols()[9] == [11, 11, ['joins', [[[1024, 11]]]], ['mstar', ['residue', 3]]], cols()[9]
     assert cols()[10] == [12, 12, ['joins', [[[1024, 11], [2, 1]]]], ['mstar', ['residue', 3]]], cols()[10]
+    assert cols()[11] == [13, 13, ['joins', [[[1024, 11], [4, 2]]]], ['mstar', ['residue', 3]]], cols()[11]
 
 
 # ---------- the upper bounds ----------

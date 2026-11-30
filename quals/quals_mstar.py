@@ -437,7 +437,7 @@ def q_schema():
     assert json.loads(body[len('const MSTAR = '):-2]) == got['m'] and got['keys'] == [], got['keys']
     M = got['m']
     # nmax: 2048 since 2026-11-10 ([BOU]), 1024 from 2026-10-27 until then
-    assert list(M) == ['nmax', 'mtop', 'mtopAt', 'past', 'ifsym', 'examples', 'cols'] and M['nmax'] == 2048 == mstar.NMAX and len(M['cols']) == 2048
+    assert list(M) == ['nmax', 'mtop', 'mtopAt', 'past', 'ifsym', 'examples', 'cols'] and M['nmax'] == 4096 == mstar.NMAX and len(M['cols']) == 4096
     assert all(type(n) is int and 2 <= n <= M['nmax'] and n % 2 == 0 and type(hi) is int and M['cols'][n - 1][0] <= hi < M['cols'][n - 1][1]
                and re.fullmatch(r'proofs/[\w.]+\.py', file) and os.path.isfile(os.path.join(HERE, file)) for n, hi, file in M['ifsym']), M['ifsym']
     assert [n for n, _, _ in M['ifsym']] == sorted({n for n, _, _ in M['ifsym']}), M['ifsym']
@@ -744,7 +744,10 @@ def q_known_shape():
         elif n % 4 == 2: assert lo == hi == 1, n
         elif n % 8 == 4: assert lo == hi == (2 if n == 4 else 3), n
         elif n % 16 == 8: assert lo == hi and (n < 200 or lo == 7), n
-        else: assert lo == hi or n in USER_GRAY + PAST_GRAY, n
+        # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": past 2048 no list: the open columns are multiples of 16, as before; which
+        # of them they are is what quals_lo_reasons, q_hi_reasons and q_columns_rebuilt re-derive, and dreeves cut the list kept by hand of those up to 1024 and 2048
+        # (q_gray_columns, 2026-11-22: it went red at every settled cell).)
+        else: assert lo == hi or n in USER_GRAY + PAST_GRAY or (n > 2048 and n % 16 == 0), n
 
 
 # q_gray_columns, cut on 2026-11-22 (Opus 5.5; dreeves, when it went red only because 1104 was settled at 14: "what was ever
@@ -1100,7 +1103,9 @@ def q_proposition_44_keeps_odd_multiples_of_16_at_14_or_less():
     odd16 = range(16, mstar.NMAX + 1, 32)
     assert all(cols[n - 1][1] <= 14 for n in odd16), [(n, cols[n - 1]) for n in odd16 if cols[n - 1][1] > 14]
     by = [n for n, c in enumerate(cols, 1) if c[3] == ['prop44']]
-    assert by == [1200, 1392, 1488, 1680, 1872, 1968] and all(cols[n - 1][1] == 14 for n in by), by
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": those six are the ones up to 2048, the first of the chart's, which goes on to 4096; what else has the
+    # reason is an odd multiple of 16 with hi 14 too, and q_hi_reasons holds each column's reason to the first of the tests that gives its bound.  The six were the whole list until then.)
+    assert by[:6] == [1200, 1392, 1488, 1680, 1872, 1968] and all(n % 32 == 16 and cols[n - 1][1] == 14 for n in by), by
     seen = set()
     for (n, label), a in mstar.explicit().items():
         t = n & -n
@@ -1283,7 +1288,9 @@ def q_mtop_is_open_first_at_1440_past_the_chart():
     # does, and mtop is 19, the order that no n up to 2048 allows, first left open at 2400, past the chart, as
     # mtop_at(19) finds it (mtop_at searches past NMAX, so no longer from 1026).
     assert max(c[1] for c in M['cols'][:1439]) == 15 and M['cols'][1439][1] >= 16, M['cols'][1439]
-    assert M['mtop'] == 19 and M['mtopAt'] == [2400] == [mstar.mtop_at(19)], (M['mtop'], M['mtopAt'])
+    # Since 2026-11-29 the chart reaches 4096 (dreeves, of a cap at 4096: "worth it"): mtop is 25, the order that no n up to 4096 allows, 3360's upper bound 24
+    # being the most (the residue condition mod 11), first left open at 6720, past the chart (Spec change, Opus 5.5; 19 and 2400 until then).
+    assert M['mtop'] == 25 and M['mtopAt'] == [6720] == [mstar.mtop_at(25)], (M['mtop'], M['mtopAt'])
     tests = lambda n: min([mstar.two(n)] + [mstar.norm(n, p) for p in mstar.PRIMES if n % p])
     assert [mstar.norm(n, 5) for n in (1056, 1152, 1248)] == [15, 15, 15]
     assert tests(1344) >= 16 and mstar.chain_none(1344, 16, (5,), 'digits', mstar.MTOP_CAP)
@@ -1302,7 +1309,8 @@ def q_order_17_is_open_first_at_1440():
     M = got['m']
     # Since 2026-11-10 the chart reaches 2048 ([BOU]), so order 17 is one of its rows: no column before 1440 allows
     # order 16, and so none order 17, and 1440's upper bound is 17 (order 18 falls to the residue condition mod 7).
-    assert mstar.MMAX == 17 and M['mtop'] == 19, (mstar.MMAX, M['mtop'])
+    # (Spec change, Opus 5.5, 2026-11-29: mtop 25, the chart reaching 4096; 19 until then.)
+    assert mstar.MMAX == 17 and M['mtop'] == 25, (mstar.MMAX, M['mtop'])
     assert max(c[1] for c in M['cols'][:1439]) == 15 and M['cols'][1439][1] == 17, M['cols'][1439]
     assert min([mstar.two(1440)] + [mstar.norm(1440, p) for p in mstar.PRIMES if 1440 % p]) >= 17
 

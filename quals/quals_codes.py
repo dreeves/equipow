@@ -110,7 +110,9 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 const C = JSON.parse(readFileSync(0, 'utf8'));
 const chrome = spawn(C.chrome, [...C.headless, '--remote-debugging-port=0', `--user-data-dir=${C.dir}/profile`,
   '--hide-scrollbars', 'about:blank'], {stdio: 'ignore', detached: true});
-const watchdog = setTimeout(() => { groupSignal(chrome.pid, 'SIGTERM'); process.exit(3); }, 500000);
+// (1,500 s since 2026-11-29, 500 s until then, the subprocess's limit below with it: a harness change, not a spec one: the light run opens every code of the page, in 290 s that day on a
+// Mac with some 25 busy processes, and once ran past 500)
+const watchdog = setTimeout(() => { groupSignal(chrome.pid, 'SIGTERM'); process.exit(3); }, 1500000);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // In the page.
@@ -379,7 +381,7 @@ def drive(viewport, steps, text=None, items=CODES_AND_JOINS):
         cfg = viewport | dict(chrome=qi.CHROME, headless=qi.HEADLESS, dir=d, url='file://' + os.path.join(d, 'index.html'),
                               steps=steps, items=items)
         p = subprocess.run(['node', '--input-type=module', '-e', DRIVER], input=json.dumps(cfg), capture_output=True,
-                           text=True, timeout=600)
+                           text=True, timeout=1600)
         path = os.path.join(d, 'report.json')
         report = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {'error': p.stderr[-4000:]}
         assert p.returncode == 0 and 'error' not in report, (p.returncode, report.get('error'), report.get('errors'))

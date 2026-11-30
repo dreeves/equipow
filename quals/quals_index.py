@@ -61,8 +61,9 @@ TOKENS = ('--exists', '--open', '--impossible')                    # the chart's
 PROVENANCE = ('--claude', '--stan')
 NMAX, MIN_SPAN = 1024, 12                     # 1000 until 2026-10-27, when the chart reached 1024; the tables' last n, and
                                               # from 2026-11-10 to 2026-11-12 the cap pressed as the page loads (CAP since)
-DATA_NMAX = 2048                              # mstar.js's last n since 2026-11-10 (dreeves's README: "[BOU] Let's try
-                                              # having Figure 1 go up to 2048"), the largest of the chart's caps
+DATA_NMAX = 4096                              # mstar.js's last n, the largest of the chart's caps: 2048 from 2026-11-10 (dreeves's README: "[BOU] Let's try
+                                              # having Figure 1 go up to 2048"), 4096 since 2026-11-29 (Spec change, Opus 5.5; dreeves, of a cap at 4096 and
+                                              # one at 2^256: "worth it").  CAP below stays the cap the page opens with, so the opening view is narrower than the data
 CAP = 2048                                    # the cap pressed as the page loads, the chart's last n then (dreeves,
                                               # 2026-11-12: "let's default to all checkboxes checked and cap=2^11 for
                                               # figure 1"; NMAX, 1024, from 2026-11-10 until then)
@@ -71,17 +72,24 @@ CAP = 2048                                    # the cap pressed as the page load
 # partition at any m, every other n = 2 mod 4 has m*(n) = 1 (the two lemma), every other odd multiple of 4 has 3, and
 # every odd multiple of 8 from 200 on has 7, so those are left out.  (Every even n until 2026-10-29; then n = 2 and the
 # multiples of 4 up to 1024, dreeves: "can we make my "odd multiple of 2" bullet point be true?", until 2026-11-12.)
-COLUMNS = [2, 4] + list(range(8, 200, 8)) + list(range(208, CAP + 1, 16))
+# LOAD_COLUMNS is those of the cap CAP that the page opens with; COLUMNS, NCOL of them, every column of the data, the view that the harness opens the chart on
+# (NOW and BEFORE press the largest cap, FULL's, as of 2026-11-29: Spec change, Opus 5.5; dreeves, of a cap at 4096: "worth it", the page itself opening at
+# CAP's view, which is narrower than the data since then and is held by q_caps_follow_the_zoom_buttons, q_caps_change_the_columns and q_omit_boxes_change_the_columns; until
+# then COLUMNS was LOAD_COLUMNS, its 142 columns the chart's own as it loaded).
+FULL = DATA_NMAX
+LOAD_COLUMNS = [2, 4] + list(range(8, 200, 8)) + list(range(208, CAP + 1, 16))
+NLOAD = len(LOAD_COLUMNS)
+COLUMNS = [2, 4] + list(range(8, 200, 8)) + list(range(208, FULL + 1, 16))
 NCOL = len(COLUMNS)
 
 
 def ladder(columns, cap):
     """The steps of the m*(n) chart's n labels for the columns `columns` under the cap `cap`, as page/mstar-section.js
-    states them (since 2026-11-10, [COM]): 1, 5, 10, 25, 50, 125, 250 and 500 times the least column all of whose
+    states them (since 2026-11-10, [COM]): 1, 5, 10, 25, 50, 125, 250 and 500 (and since 2026-11-29 1000 and 2500: page/shared.js) times the least column all of whose
     multiples up to the cap are columns, those that label a column; each (step, the indices of its columns, the least
     number of columns between two of them next to each other, or infinity for a step with one label)."""
     base = next(b for b in columns if all(n in columns for n in range(b, cap + 1, b)))
-    rungs = [(x * base, [c for c, n in enumerate(columns) if n % (x * base) == 0]) for x in (1, 5, 10, 25, 50, 125, 250, 500)]
+    rungs = [(x * base, [c for c, n in enumerate(columns) if n % (x * base) == 0]) for x in (1, 5, 10, 25, 50, 125, 250, 500, 1000, 2500)]
     return [(s, at, min((b - a for a, b in zip(at, at[1:])), default=math.inf)) for s, at in rungs if at]
 RUNS = {}                                     # browser runs by configuration name, made once per process (see run)
 
@@ -485,24 +493,26 @@ for (const k of ['error', 'warn']) {
 // of its own by the same code since then, and its texts are its own)
 const __fillText = CanvasRenderingContext2D.prototype.fillText;
 CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...rest) {
-  if (this.canvas.id === 'mstar-chart' && this.textAlign === 'right' && /^\d+$/.test(t)) __rows.push(y);
   if (this.canvas.id === 'mstar-chart') { __texts.push(String(t)); __fills.push([String(t), x, y, this.fillStyle]); }
   return __fillText.call(this, t, x, y, ...rest); };
 // The rows of the m*(n) chart as its last draw left them.  Since 2026-11-10 they follow the view (dreeves: "however the
 // chart is zoomed, make there always be exactly one fully pink row, ie, zoom in the y direction automatically as a
 // function of the x zoom"): rows 1 to one more than the largest upper bound among the columns in view, sharing the
-// plot's 224 CSS px under its top 2.  A draw fills the whole canvas with paper and then labels its rows from 1 up,
-// right-aligned (__rows: the labels' y).  T is their number, and rows their device px as the harnesses measured them
-// at load while they were fixed: rows[T - m] = [row m's first device px, the device px of paper under it].
+// plot's 224 CSS px under its top 2.  A draw fills the whole canvas with paper and then draws a strip for each row, from row 1 up, its
+// bottom device px paper (__rows: each strip's [first device px, the device px of paper under it]; the labels' y from 2026-11-10 until
+// 2026-11-29 (Spec change, Opus 5.5; dreeves, of a cap at 4096: "worth it"), whose steps leave rows out at 25 rows).  T is their number, and rows them from the
+// top: rows[T - m] is row m's.
 window.__rows = [];
+const __drawImage = CanvasRenderingContext2D.prototype.drawImage;
+CanvasRenderingContext2D.prototype.drawImage = function (...a) {
+  if (this.canvas.id === 'mstar-chart' && a.length === 9 && a[4] === 1) __rows.push([a[6], a[6] + a[8] - 1]);
+  return __drawImage.apply(this, a); };
 const __fillRect = CanvasRenderingContext2D.prototype.fillRect;
 CanvasRenderingContext2D.prototype.fillRect = function (x, y, w, h) {
   if (this.canvas.id === 'mstar-chart' && x === 0 && y === 0 && w === this.canvas.width && h === this.canvas.height) __rows.length = 0;
   return __fillRect.call(this, x, y, w, h); };
 Object.defineProperty(window, 'T', {get: () => __rows.length});
-Object.defineProperty(window, 'rows', {get: () => { const dpr = devicePixelRatio, T = __rows.length, top = Math.round(2 * dpr),
-  tall = Math.round(224 * dpr), Y = m => top + Math.round((T - m) * tall / T);
-  return Array.from({length: T}, (_, i) => [Y(T - i), Y(T - i - 1) - 1]); }});
+Object.defineProperty(window, 'rows', {get: () => { const T = __rows.length; return Array.from({length: T}, (_, i) => __rows[T - 1 - i]); }});
 Element.prototype.setPointerCapture = function () {};     // synthetic pointers are never active, so capture would throw
 </script>
 """
@@ -640,6 +650,9 @@ function battery(R) {
     left: inkBox(PL - 26 * dpr, PL - 3 * dpr, 0, axisTop), below: inkBox(PL - 25 * dpr, cv.width, axisTop + 2 * dpr, cv.height)}; };
   R.axisTop = axisTop;
   R.tags0 = tags();
+  // A label's room, device px: a digit's height and 2 CSS px, which no row's tag is shorter than (2026-11-23; the page's own rule, read here by the same measure).
+  ctx.save(); ctx.font = `${12 * dpr}px ${getComputedStyle(cv).getPropertyValue('--serif')}`;
+  const digit0 = ctx.measureText('0'); R.room = digit0.actualBoundingBoxAscent + digit0.actualBoundingBoxDescent + 2 * dpr; ctx.restore();
   const L = PL / dpr, W = (PR - PL) / dpr, yProbe = rowY(1) / dpr;      // CSS px
   const ptr = (type, x, y, o) => { const r = rect(), e = new PointerEvent(type, {clientX: r.left + x, clientY: r.top + y,
     pointerId: 1, pointerType: 'mouse', buttons: 0, bubbles: true, cancelable: true, ...o}); cv.dispatchEvent(e); return e; };
@@ -913,19 +926,20 @@ function battery(R) {
   } catch (e) { R.buttonsError = String(e && e.stack || e); }
   // The tags (q_axes_tag_the_cell_read_out), each from the draw of a hover, with the view and the readout then: in the
   // full view, its four corners (its first and last columns, in rows 1 and T) and a cell in the middle; in a view
-  // zoomed in 3 steps and panned right three eighths of it, the same at the plot's very ends, where its columns are cut
+  // zoomed in 7 steps and panned right ten eighths of it, the same at the plot's very ends, where its columns are cut
   // (the first's middle out of view, the last's in), then its first whole column in row 2; then (tagAway) that view
   // panned right by a whole view with the keys alone, from the draw of the last press.  (5 steps and an eighth until
   // 2026-11-12, when the chart came to open with 142 columns: that view's first column showed a hundredth of itself,
-  // under a device px on a phone, and 3 steps and three eighths cut it at 0.74 and the last at 0.82.)
+  // under a device px on a phone, and 3 steps and three eighths cut it at 0.74 and the last at 0.82; 7 steps and ten eighths
+  // since 2026-11-29, with the 270 columns of the cap of 4096: 3 steps make 80 of them, whole at both ends, and these cut the first at 0.85 and the last at 0.65.)
   R.tagHovers = [];
   const tagHover = (v, x, m) => { __fills.length = 0; const text = hover(x, rowY(m) / dpr); R.tagHovers.push({v, text, rows, ...tags()}); };
   const tagCorners = v => [[L + 0.25, 1], [L + 0.25, T], [L + W - 0.25, T], [L + W - 0.25, 1], [L + W / 2, 3]]
     .forEach(([x, m]) => tagHover(v, x, m));
   reset.click();
   tagCorners(view());
-  for (let i = 0; i < 3; i++) key('+');
-  for (let i = 0; i < 3; i++) key('ArrowRight');
+  for (let i = 0; i < 7; i++) key('+');
+  for (let i = 0; i < 10; i++) key('ArrowRight');
   {
     const v = view();
     tagCorners(v);
@@ -1396,9 +1410,16 @@ VIOLATIONS = {   # name: (a change that breaks the contract, what the page's err
 # third box leaves out.  (Its cap was 1024 until 2026-11-23, when caps became views of every column, Opus 5.5, a harness
 # fix: a page that loads under a lower cap opens with that cap's view of columns up to 2048, which the harness's columns,
 # the chart's, would not match; BEFORE's columns are so every n up to 2048 that its two boxes leave in.)
-NOW = (CAP, COLUMNS, ())
-BEFORE = (CAP, [2] + list(range(4, CAP + 1, 4)), (
-    (' data-order="3" checked>', ' data-order="3">'), (' data-order="7" checked>', ' data-order="7">')))
+# (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": both open on every column of the data, the largest cap pressed by an edit to the copy of the
+# page: the page itself opens at CAP, 2048, which shows less.  Until then the page's own opening view was every column, NOW's cap CAP and no edit.)
+PRESS_FULL = ((f'data-cap="{CAP}" aria-pressed="true"', f'data-cap="{CAP}" aria-pressed="false"'),
+              (f'data-cap="{FULL}" aria-pressed="false"', f'data-cap="{FULL}" aria-pressed="true"'))
+NOW = (FULL, COLUMNS, PRESS_FULL)
+BEFORE = (FULL, [2] + list(range(4, FULL + 1, 4)), (
+    (' data-order="3" checked>', ' data-order="3">'), (' data-order="7" checked>', ' data-order="7">')) + PRESS_FULL)
+# BOXED is BEFORE at the page's own cap, 2048: the boxes' runs click cells, and read the pixels at their middles, where cells are 1.4 CSS px wide, as they were until 2026-11-29; the
+# 1,025 columns of the cap of 4096 are half that, under a device px or two on either window, and the band of a ring or an outline lies on the middle of the cells beside its own.
+BOXED = (CAP, [2] + list(range(4, CAP + 1, 4)), BEFORE[2][:2])
 CONFIGS = {   # name: (mstar.js, window width, device pixel ratio, theme, hover every this many columns, state)
     'light': ('real', 1280, 2, None, 1, NOW),
     'phone': ('real', 390, 3, None, 5, NOW),
@@ -1409,8 +1430,8 @@ CONFIGS = {   # name: (mstar.js, window width, device pixel ratio, theme, hover 
     'panels': ('real', 1280, 2, None, 1, NOW),
     'phone panels': ('real', 390, 3, None, 5, NOW),
     'kinds panels': ('kinds', 1280, 2, None, 1, BEFORE),
-    'boxes': ('real', 1280, 2, None, 1, BEFORE),
-    'phone boxes': ('real', 390, 3, None, 5, BEFORE),
+    'boxes': ('real', 1280, 2, None, 1, BOXED),
+    'phone boxes': ('real', 390, 3, None, 5, BOXED),
     'box fragment': ('real', 1280, 2, None, 1, NOW),
 } | {f'violates {v}': (v, 1280, 1, None, 1, BEFORE) for v in VIOLATIONS}
 
@@ -2653,7 +2674,9 @@ def q_1024_doubled_settles_2_11_and_2_12():
     # upper bound from there, the same bound by the same residue condition: ["mstar", ["residue", 3]].
     cols, text = pow2_data()['cols'], page()
     assert cols[10] == [12, 12, ['joins', [[[1024, 11], [2, 1]]]], ['mstar', ['residue', 3]]], cols[10]
-    assert cols[11] == [13, 13, ['joins', [[[1024, 11], [4, 2]]]], ['residue', [3]]], cols[11]
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the m*(n) chart's data reach 4096, so 2^12 is one of its columns too, and pow2.js takes its
+    # upper bound from there, the same bound by the same condition: ["mstar", ["residue", 3]]; ["residue", [3]] until then.)
+    assert cols[11] == [13, 13, ['joins', [[[1024, 11], [4, 2]]]], ['mstar', ['residue', 3]]], cols[11]
     row = re.search(r'<td title=\'[^\']*\'>\\\(2\^3\\\)</td>.*?</tr>\s*<tr class="vals">.*?</tr>',
                     text, re.S).group(0)
     ns = re.findall(r'<td([^>]*)>\\\(2\^\{?(\d+)\}?\\\)</td>', row)
@@ -2994,7 +3017,9 @@ def first_entry(cols, text, k, lo, hi):
     def factors(p):
         runs = [(n, len(list(g))) for n, g in itertools.groupby(n for n, m in p)]
         power = {2 ** m: m for n, m in p if n == 2 ** m}
-        return '\\cdot '.join(('2' if power[n] == 1 else f'2^{power[n]}') if n in power else f'{n}' if c == 1 else f'{n}^{c}' for n, c in runs)
+        # (Spec change, Opus 5.5, 2026-11-29: an exponent of two digits is braced, as TeX needs: until the firsts past 2^128 none had one.)
+        tex = lambda n, c: f'{n}^{{{c}}}' if c > 9 else f'{n}^{c}'
+        return '\\cdot '.join(('2' if power[n] == 1 else tex(2, power[n])) if n in power else f'{n}' if c == 1 else tex(n, c) for n, c in runs)
     assert f'\\(2^{{{k}}} = ' + ' + '.join(factors(p) for p in products) + '\\)' in li, li
     orders = [sum(m for n, m in p) for p in products]
     said = re.sub(r'<!--.*?-->|<[^>]+>', ' ', li, flags=re.S)                # the entry's text: "of orders 33, 31 and 31."
@@ -3067,6 +3092,18 @@ ENTRIES_FROM = 21      # the entries of the powers of 2 past 2^20 follow the sch
 def pow2_entries(text):
     """The k of the remarks' entries of 2^k that follow the scheme, rising."""
     return sorted(k for k in map(int, re.findall(r'<p class="entry">\\\(n = 2\^\{(\d+)\}\\\)', text)) if k >= ENTRIES_FROM)
+
+
+def q_exponents_of_two_digits_are_braced():
+    # 2026-11-29 (Opus 5.5; a TeX slip of that day's new entries of the powers of 2: "7360^10", which sets as 7360 to the first, then a 0).
+    # Replicata: the page's math, its comments left out: every \\( ... \\) and \\[ ... \\].
+    # Expectata: none has an exponent or subscript of two or more digits with no braces, as "7360^10" or "x_12", which KaTeX sets as the first digit alone.  Controls: two
+    # made-up formulas, the one with a bare two-digit exponent refused, the one with braces not.
+    # Resultata before: 17 of the entries of 2^135 to 2^254 had such exponents, and no qual saw them.
+    bare = lambda f: re.findall(r'[0-9A-Za-z})]\^[0-9]{2,}|_[0-9]{2,}', f)
+    found = [(f[:60], bare(f)) for f in re.findall(r'\\\((.*?)\\\)|\\\[(.*?)\\\]', re.sub(r'<!--.*?-->', '', page(), flags=re.S), re.S) for f in f if bare(f)]
+    assert not found, found[:5]
+    assert bare('7360^10 + 1') and bare('x_12') and not bare('7360^{10} + x_{12} + 2^9')
 
 
 def q_powers_of_2_on_the_page_follow_pow2_js():
@@ -3800,8 +3837,8 @@ def q_mstar_leaves_out_odd_multiples_of_2():
     # n = 2's column, the ring of row 2 and its gold dot (since 2026-10-30: (4, 2) is proven the least) and the zones of
     # the column lines (rowTwoSkips), at most a fifth of the pixels.
     cols = mstar_data()['cols']
-    assert all(cols[n - 1][:2] == [1, 1] for n in range(2, CAP + 1, 4)) and all(cols[n - 1][0] >= 2 for n in COLUMNS[1:])
-    assert COLUMNS[:4] == [2, 4, 8, 16] and NCOL == 142
+    assert all(cols[n - 1][:2] == [1, 1] for n in range(2, FULL + 1, 4)) and all(cols[n - 1][0] >= 2 for n in COLUMNS[1:])
+    assert COLUMNS[:4] == LOAD_COLUMNS[:4] == [2, 4, 8, 16] and NLOAD == 142
     for name in ('light', 'phone'):
         R = valid_run(name)
         assert R['rowTwoBad'] == [], (name, len(R['rowTwoBad']), R['rowTwoBad'][:10])
@@ -3835,9 +3872,9 @@ def q_omit_boxes_state_what_the_data_holds():
     boxes, cols = omit_boxes(), mstar_data()['cols']
     left_out = lambda n, box: n >= box[1] and n % (2 * box[0]) == box[0]
     for box in boxes:
-        ns = [n for n in range(1, CAP + 1) if left_out(n, box)]
+        ns = [n for n in range(1, FULL + 1) if left_out(n, box)]
         assert ns and all(cols[n - 1][:2] == [box[2], box[2]] for n in ns), (box, [n for n in ns if cols[n - 1][:2] != [box[2], box[2]]][:5])
-    shown = [n for n in range(1, CAP + 1) if not any(b[3] and left_out(n, b) for b in boxes)]
+    shown = [n for n in range(1, FULL + 1) if not any(b[3] and left_out(n, b) for b in boxes)]
     assert shown == COLUMNS, (len(shown), shown[:6])
 
 
@@ -3864,7 +3901,8 @@ def q_caps_follow_the_zoom_buttons():
     zin = re.search(r'<button type="button" id="mstar-zoom-in"[^>]*>[^<]*</button>', s)
     group = re.search(r'<span class="caps" id="mstar-caps">', s)
     assert zin and group and re.fullmatch(r'(?:\s|<!--.*?-->)*', s[zin.end():group.start()], re.S), s[zin.end():zin.end() + 300]
-    assert [c for c, _, _ in caps()] == [2 ** k for k in range(6, 12)] and all(c == 2 ** k for c, k, _ in caps()), caps()
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": seven buttons, to 4096, where the data ends; six, to 2048, until then.)
+    assert [c for c, _, _ in caps()] == [2 ** k for k in range(6, 13)] and all(c == 2 ** k for c, k, _ in caps()), caps()
     assert [c for c, _, on in caps() if on] == [CAP], caps()
     assert max(c for c, _, _ in caps()) == mstar_data()['nmax'] == len(mstar_data()['cols']), mstar_data()['nmax']
     assert 'mstar-reset' not in page()
@@ -3905,6 +3943,8 @@ def columns_follow_the_controls(width, order):
     {clientX: r.left + x, clientY: r.top + y, pointerId: 1, pointerType: 'mouse', buttons: 0, bubbles: true, cancelable: true})); };
   const nAt = x => { ptr('pointermove', x, y1); const m = ro.textContent.match(/^n = (\\d+), m = (\\d+)/); return m ? +m[1] : null; };
   const place = (E, c) => LEFT + (c + 0.5) * (cv.getBoundingClientRect().width - LEFT - RIGHT) / E.length;
+  // the top row of the view, which is the rows: read out at the plot's top, since rows that are short are labeled by steps (2026-11-29)
+  const topAt = x => { ptr('pointermove', x, TOP + 1); const m = ro.textContent.match(/m = (\\d+)/); return m ? +m[1] : null; };
   function look() {
     const E = expected(), dpr = devicePixelRatio, base = (TOP + PLOT) * dpr;
     const probes = [...new Set([0, 1, 2, E.length - 3, E.length - 2, E.length - 1,
@@ -3914,7 +3954,7 @@ def columns_follow_the_controls(width, order):
     nAt(place(E, 0));                                         // a change of the cell read out draws the chart again
     const labels = fills.filter(([t, x, y]) => /^\\d+$/.test(t) && Math.abs(y - (base + 7 * dpr)) < 1).map(([t, x]) => [+t, x / dpr]);
     R.states.push({caps: pressed().map(b => +b.dataset.cap), checked: boxes.map(b => b.checked), ncol: E.length, bad,
-      rows: fills.filter(([t, , , align]) => align === 'right').map(([t]) => +t),
+      rows: fills.filter(([t, , , align]) => align === 'right').map(([t]) => +t), top: topAt(place(E, 0)),
       out: out.disabled, zin: zin.disabled, height: cv.getBoundingClientRect().height, labels, strangers: labels.filter(([n]) => !E.includes(n))});
   }
   const set = want => boxes.forEach((b, i) => { if (b.checked !== want[i]) b.click(); });
@@ -3950,7 +3990,7 @@ def columns_follow_the_controls(width, order):
   // the n read out just inside the plot's two edges, and the rows that the draw labelled.
   const W = cv.getBoundingClientRect().width - LEFT - RIGHT;
   const seen = () => { const ends = [nAt(LEFT + 0.01), nAt(LEFT + W - 0.01)]; fills.length = 0; nAt(LEFT + W / 2);
-    R.views.push({ends, rows: fills.filter(([t, , , align]) => align === 'right').map(([t]) => +t)}); };
+    R.views.push({ends, rows: fills.filter(([t, , , align]) => align === 'right').map(([t]) => +t), top: topAt(LEFT + W / 2)}); };
   R.views = [];
   for (let i = 0; i < 8; i++) { zin.click(); seen(); }
   for (const [key, times] of [['ArrowLeft', 40], ['ArrowRight', 80]]) for (let i = 0; i < times; i++) {
@@ -3959,6 +3999,12 @@ def columns_follow_the_controls(width, order):
   parent.postMessage(JSON.stringify(R), '*');""".replace('ORDER', json.dumps(order)).replace('GRAY', json.dumps(GRAY)))
     assert got['errors'] == [], (width, got['errors'][:3])
     return got
+
+
+def labels_step(labels, top):
+    """Are labels the multiples of their first, 1 or 5 or 10 ..., up to top (the rows from 1 to top, every labels[0]th labeled), the last label at
+    most a step below the top?"""
+    return labels[:1] != [0] and labels == list(range(labels[0], top + 1, labels[0])) and top - labels[-1] < labels[0] and labels[0] in (1, 5, 10, 25, 50)
 
 
 def columns_as_stated(got, width, order, least):
@@ -3981,9 +4027,14 @@ def columns_as_stated(got, width, order, least):
         [cap] = s['caps']
         every = [n for n in range(1, DATA_NMAX + 1) if not any(c and n >= b[1] and n % (2 * b[0]) == b[0] for b, c in zip(boxes, s['checked']))]
         want = every[:max(len([n for n in every if n <= cap]), MIN_SPAN)]
-        assert s['ncol'] == len(want) and s['bad'] == [] and s['out'] == (cap == max(order)) and s['zin'] == (len(want) <= MIN_SPAN), (
+        # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the chart opens at a cap below the data's end, so − is disabled where
+        # the view is every column the boxes leave in (as "until you're already seeing the full x-range" has it), not at the largest cap of those clicked:
+        # the same thing at the cap that is the data's last column.)
+        assert s['ncol'] == len(want) and s['bad'] == [] and s['out'] == (len(want) == len(every)) and s['zin'] == (len(want) <= MIN_SPAN), (
             width, cap, s['checked'], s['ncol'], len(want), s['bad'][:5], s['out'], s['zin'])
-        assert s['rows'] == list(range(1, max(cols[n - 1][1] for n in want) + 2)), (width, cap, s['checked'], s['rows'])
+        # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the rows are read off the top of the plot, since the labels step
+        # where rows are short, every fifth at 25 rows; the labels are then all the multiples of their step up to the top row.)
+        assert s['top'] == max(cols[n - 1][1] for n in want) + 1 and labels_step(s['rows'], s['top']), (width, cap, s['checked'], s['top'], s['rows'])
         ns, xs = [n for n, _ in s['labels']], [x for _, x in s['labels']]
         assert len(ns) >= least and ns == list(range(ns[0], want[-1] + 1, ns[0])), (width, cap, s['checked'], ns)
         assert s['strangers'] == [] and all(b - a >= 48 for a, b in zip(xs, xs[1:])), (width, cap, s['checked'], s['labels'])
@@ -4008,7 +4059,7 @@ def q_omit_boxes_change_the_columns():
     for width, least in ((1280, 3), (390, 2)):
         got = columns_follow_the_controls(width, [CAP])
         ncol = columns_as_stated(got, width, [CAP], least)
-        assert ncol[CAP, tuple(b[3] for b in omit_boxes())] == NCOL and ncol[CAP, (False,) * 4] == CAP, ncol
+        assert ncol[CAP, tuple(b[3] for b in omit_boxes())] == NLOAD and ncol[CAP, (False,) * 4] == CAP, ncol
         assert got['odd'] == 7 and got['opened'] and got['closed'] and got['focus'], (got['odd'], got['opened'], got['closed'], got['focus'])
 
 
@@ -4025,11 +4076,14 @@ def q_rows_follow_the_view():
     # Resultata before: 16 rows in every view (19 with mstar.js to 2048), most of them impossible in every column of
     # a view of small n.
     got, cols = columns_follow_the_controls(1280, [CAP]), mstar_data()['cols']
+    ALL = [2, 4] + list(range(8, 200, 8)) + list(range(208, DATA_NMAX + 1, 16))          # every column that the boxes as loaded leave in, to the data's end
     assert len(got['views']) == 128, len(got['views'])
     for v in got['views']:
         a, b = v['ends']
-        assert v['rows'] == list(range(1, max(cols[n - 1][1] for n in COLUMNS if a <= n <= b) + 2)), v
-    assert len({len(v['rows']) for v in got['views']}) >= 5, sorted({len(v['rows']) for v in got['views']})
+        # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the views reach past CAP, so the columns are all of the data's that the
+        # boxes leave in, the first box's and the others' as loaded, not CAP's COLUMNS.)
+        assert v['top'] == max(cols[n - 1][1] for n in ALL if a <= n <= b) + 1 and labels_step(v['rows'], v['top']), v
+    assert len({v['top'] for v in got['views']}) >= 5, sorted({v['top'] for v in got['views']})
 
 
 def q_caps_change_the_columns():
@@ -4049,7 +4103,7 @@ def q_caps_change_the_columns():
     # every column, none once + zooms in (Spec change, Opus 5.5, 2026-11-23; dreeves: "if you zoom with the + button, the cap buttons should all become unselected": the cap clicked last stayed pressed until then); and no script error
     # anywhere.
     # Resultata before: no caps: the chart ended at 1024 and a reset button showed every column.
-    order = [64, 128, 256, 512, 1024, 2048]               # the one pressed as the page loads last: 1024 until 2026-11-12
+    order = [64, 128, 256, 512, 1024, 4096, 2048]         # the one pressed as the page loads last: 1024 until 2026-11-12; 4096 since 2026-11-29 (dreeves, of it: "worth it")
     assert sorted(order) == [c for c, _, _ in caps()] and order[-1] == CAP, caps()
     for width, least in ((1280, 3), (390, 1)):
         got = columns_follow_the_controls(width, order)
@@ -4057,7 +4111,9 @@ def q_caps_change_the_columns():
         assert all(ncol[cap, (False,) * 4] == cap for cap in order), ncol
         assert got['capOpened'] and not got['capClosed'] and got['capFocus'] and got['zoomed'] and got['reset'], (
             got['capOpened'], got['capClosed'], got['capFocus'], got['zoomed'], got['reset'])
-        assert (got['zoomedCaps'], got['resetCaps']) == (0, [CAP]), (got['zoomedCaps'], got['resetCaps'])
+        # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": with no box checked the view is every column, so the cap pressed, and the
+        # one that resets a zoom, is the largest, the data's end: CAP, 2048, until then, which was the same.)
+        assert (got['zoomedCaps'], got['resetCaps']) == (0, [DATA_NMAX]), (got['zoomedCaps'], got['resetCaps'])
 
 
 def q_a_box_whose_statement_fails_says_so():
@@ -4116,7 +4172,7 @@ def q_chart_rings_the_smallest_lengths_in_gold():
     # and every one is checked; at its middle a proven one is gold, a dot (Claude's proposal for when the two coincide),
     # and the others keep their cell's color.  (Their readouts' notes: q_hover_reads_out_cells.)
     # Resultata before: only the 11 proven cells were ringed.
-    cols = mstar_data()['cols'][:CAP]             # the chart as it loads, up to its cap (1024 until 2026-11-12)
+    cols = mstar_data()['cols'][:FULL]            # the chart as the harness opens it, up to its cap (1024 until 2026-11-12, 2048 until 2026-11-29)
     want = smallest_rings(cols)
     assert [c for c, role in want.items() if role == 3] == a323395_cells(cols) == PROVEN_CELLS, want
     for name in ('light', 'phone'):
@@ -4145,7 +4201,7 @@ def q_n_labels_are_round_multiples_of_4():
     # column in view; in the light and phone runs.
     # Expectata: the n labels, and then (since 2026-11-02, dreeves's README: "[HOV] ...") the tag of the cell read out,
     # the n of that first column, centered on its middle to within a device px (q_axes_tag_the_cell_read_out).  The
-    # labels are the multiples of one step s of ladder(COLUMNS, CAP) (so every label is an n with a column), whose
+    # labels are the multiples of one step s of ladder(COLUMNS, FULL) (so every label is an n with a column), whose
     # columns' middles are in view, in order, each centered on its column's middle to within a device px; s is the
     # first of those steps that puts any two of its columns next to each other at least 48 CSS px apart.  (Until
     # 2026-10-29 the steps were 2, 10, 20, 50, ... and every even n had a column; then 4, 20, 40, 100, 200, 500 with
@@ -4157,7 +4213,7 @@ def q_n_labels_are_round_multiples_of_4():
         assert len(R['labelDraws']) == len(R['views']) + 1, (name, len(R['labelDraws']))
         for d in R['labelDraws']:
             v, (*got, tag) = d['v'], d['labels']
-            s, at = next((s, at) for s, at, gap in ladder(COLUMNS, CAP) if gap * (PR - PL) / dpr / v['span'] >= 48)
+            s, at = next((s, at) for s, at, gap in ladder(COLUMNS, FULL) if gap * (PR - PL) / dpr / v['span'] >= 48)
             want = [COLUMNS[c] for c in at if v['u0'] - 1e-6 <= c + 0.5 <= v['u0'] + v['span'] + 1e-6]
             assert [t for t, _ in got] == [str(n) for n in want], (name, v, s, got)
             for t, x in got:
@@ -4236,8 +4292,8 @@ def q_zoom_buttons_zoom_about_the_middle():
     # full view, clicks of + until it is disabled and then of − until it is disabled, the view measured after each; and
     # the buttons after every interaction step (keys, wheels, drags, pinches, gestures, reset).
     # Expectata: + zooms in by 1.5 and − out by 1.5 about the middle (the u at the middle stays), as the + and − keys do,
-    # stopping at 12 and NCOL columns: 7 clicks each way with the 142 columns as the page loads since 2026-11-12 (8 with
-    # 257 before, 10 with 512 before 2026-10-29).  + is disabled
+    # stopping at 12 and NCOL columns: 8 clicks each way with the 270 columns of the cap of 4096, which the light run presses since 2026-11-29 (7 with the 142 as the page loads, 2026-11-12
+    # to then; 8 with 257 before, 10 with 512 before 2026-10-29).  + is disabled
     # exactly when the view is 12 columns and − exactly when it is all NCOL: at load (− only), after every click and after every step (so − after the reset
     # button).  A disabled button is grayed out, not hidden: opacity at most 0.5 but displayed, visible and as big as
     # the other, whose opacity is 1.
@@ -4249,7 +4305,8 @@ def q_zoom_buttons_zoom_about_the_middle():
         assert close(b['span'], a['span'] * f, 1e-3) and close(b['u0'] + b['span'] / 2, a['u0'] + a['span'] / 2, 1e-3), (name, S[name])
     clicks = R['clicks']
     zooms = math.ceil(math.log(NCOL / MIN_SPAN, 1.5))           # the clicks from all the columns to 12 of them
-    assert zooms == 7 and [k for k, *_ in clicks] == ['start'] + ['in'] * zooms + ['out'] * zooms, [k for k, *_ in clicks]
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": 8 clicks, 7 until then; NOW's note.)
+    assert zooms == 8 and [k for k, *_ in clicks] == ['start'] + ['in'] * zooms + ['out'] * zooms, [k for k, *_ in clicks]
     for (_, a, _), (kind, b, _) in zip(clicks, clicks[1:]):
         want = min(max(a['span'] * (1 / 1.5 if kind == 'in' else 1.5), MIN_SPAN), NCOL)
         assert close(b['span'], want, 1e-3) and close(b['u0'] + b['span'] / 2, a['u0'] + a['span'] / 2, 1e-3), (a, kind, b)
@@ -4317,7 +4374,7 @@ def q_hover_swatch_matches_gold_trim():
     # persist after leaving one.
     # Resultata: each assertion reports the hovered cell and its expected and computed CSS values.
     rgb = lambda h: 'rgb(' + ', '.join(str(int(h[i:i + 2], 16)) for i in (1, 3, 5)) + ')'
-    assert a323395_cells(mstar_data()['cols'][:CAP]) == PROVEN_CELLS        # the chart as it loads, up to its cap
+    assert a323395_cells(mstar_data()['cols'][:FULL]) == PROVEN_CELLS        # the chart as the harness opens it, up to its cap
     for name in ('light', 'kinds'):
         R = valid_run(name)
         cols = json.loads(kinds_data()[len('const MSTAR = '):-2])['cols'] if name == 'kinds' else mstar_data()['cols']
@@ -4454,9 +4511,9 @@ def q_tap_and_outline():
 
 def q_axes_tag_the_cell_read_out():
     # Replicata: the light and phone runs: the canvas at load; then hovers, each with the draw it makes: in the full
-    # view, its four corners (n = 2 and 2048, in rows 1 and T; 1024 until 2026-11-12) and a cell in the middle; in a
-    # view zoomed in 3 steps and panned right three eighths of it (5 steps and an eighth until 2026-11-12, as the
-    # harness says), its corners at the plot's very ends, where its columns are cut (the first's middle
+    # view, its four corners (n = 2 and 4096, in rows 1 and T; 2048 until 2026-11-29, 1024 until 2026-11-12) and a cell in the middle; in a
+    # view zoomed in 7 steps and panned right ten eighths of it (3 steps and three eighths until 2026-11-29, 5 steps and
+    # an eighth until 2026-11-12, as the harness says), its corners at the plot's very ends, where its columns are cut (the first's middle
     # out of view, the last's in), a cell in the middle and its first whole column in row 2; then that view panned
     # right by a whole view with the keys alone, the last press's draw.
     # Expectata (dreeves's README, 2026-11-02: "[HOV] When hovering/clicking on cells in the charts it'd be nice to
@@ -4487,16 +4544,21 @@ def q_axes_tag_the_cell_read_out():
             # tall as its row, whatever the view, until 2026-11-10; then 14 CSS px tall whatever its row, until
             # 2026-11-12, when the chart came to open with 19 rows, under 14 CSS px each, and the tag of row 1 reached
             # past the plot's bottom).
+            # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": a view of the 4096 data may hold 26 rows, 8.6 CSS px each, under a label's room, which the tag is as
+            # tall as since 2026-11-23 at least; Figure 2's rows were that short then, Figure 1's not.  Where its box would reach past the plot's top or bottom it is moved in; a box of no
+            # whole number of device px ends in a part of one, which is not ink alone.  Until then: as tall as its row's colored part or a 14 px row's, whichever is shorter, on its middle.)
             top, bottom = s['rows'][len(s['rows']) - m]
-            tall = min(math.floor(14 * dpr + 0.5) - 1, bottom - top)
-            first = math.floor((top + bottom) / 2 - tall / 2 + 0.5)
+            plot_top, plot_bottom = s['rows'][0][0], s['rows'][-1][1] + 1
+            tall = min(math.floor(14 * dpr + 0.5), max(bottom + 1 - top, R['room'])) - 1
+            center = min(max((top + bottom) / 2, plot_top + tall / 2), plot_bottom - tall / 2)
+            first = math.floor(center - tall / 2 + 0.5)
             ms = [(t, x, y) for t, x, y in s['paper'] if y < R['axisTop']]
             ns = [(t, x, y) for t, x, y in s['paper'] if y >= R['axisTop']]
-            assert [t for t, _, _ in ms] == [str(m)] and ms[0][1] < PL and close(ms[0][2], (top + bottom) / 2, 1), (name, n, m, s['paper'])
+            assert [t for t, _, _ in ms] == [str(m)] and ms[0][1] < PL and close(ms[0][2], center, 1), (name, n, m, s['paper'])
             assert [t for t, _, _ in ns] == [str(n)] * shown and all(close(x, mid, 1) for _, x, _ in ns), (name, n, m, mid, s['paper'])
             assert s['left'] is not None, (name, n, m, s['left'])
             X0, X1, Y0, Y1 = s['left']
-            assert (Y0, Y1 + 1) == (first, first + tall) and PL - 7 * dpr <= X1, (name, n, m, s['left'], top, bottom)
+            assert (Y0, Y1 + 1) == (first, math.floor(first + tall)) and PL - 7 * dpr <= X1, (name, n, m, s['left'], top, bottom)
             assert (s['below'] is not None) == shown, (name, n, m, shown, s['below'])
             assert not shown or close((s['below'][0] + s['below'][1] + 1) / 2, mid, 2), (name, n, m, mid, s['below'])
         T = len(R['rows'])                                         # the full view's rows
@@ -5879,7 +5941,9 @@ def q_row_box_is_its_row_of_the_smallest_lengths():
         assert figures(said['row-symmetry']) == figures(f'{m}, \\(n \\ge\\) {five[1]}.'), (m, said['row-symmetry'], five)   # M, then n >= N, N Table 5's
         assert P['links'] == ['https://oeis.org/A323395', '#symmetry-title', f'#{proof}'] + [f'#n{n}m{m}' for n in opened], (m, P['links'])
         assert [(cls.split()[1], href) for cls, href in P['cells']] == [(kind_of(cols, n, m, data['ifsym']), f'#n{n}m{m}') for n in opened], (m, P['cells'])
-    assert [n for n in range(1, DATA_NMAX + 1) if cols[n - 1][0] < 13 <= cols[n - 1][1]] == [480, 864], 'the open cells of row 13'
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the row's open cells go on past 2048, so the first of them alone, 480, is held here, which the next line
+    # needs; until then they were the two, 480 and 864, that the columns up to 2048 had.  The loop above holds the box's list to the chart's.)
+    assert next(n for n in range(1, DATA_NMAX + 1) if cols[n - 1][0] < 13 <= cols[n - 1][1]) == 480, 'the first open cell of row 13'
     assert B[(None, 13)]['cells'][0] == [B[(480, 13)]['swatch']['cls'], '#n480m13'] and B[(480, 13)]['swatch']['cls'] == 'swatch ifsym record', B[(None, 13)]['cells']
 
 
@@ -6540,8 +6604,10 @@ def q_smallest_lengths_go_past_the_chart():
     # ruled out first at 720, so 720 <= a(13) <= 960 in OEIS A323395 (480 until then).
     rows = smallest_table()
     assert all(re.fullmatch(r'\d+', r[2]) for r in rows), rows
-    assert rows[13:] == [['14', '720', '960', ''], ['15', '960', '960', '✓'], ['16', '1440', '1440', '✓'],
-                         ['17', '1440', '2880', ''], ['18', '1920', '5760', ''], ['19', '2400', '11520', '']], rows[13:]
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the chart's columns reach 4096, and the table the orders 20 to 25 that they allow,
+    # which q_smallest_table_matches_mstar holds to the data, so this keeps the orders 14 to 19 as they were, the rest not pinned.)
+    assert rows[13:19] == [['14', '720', '960', ''], ['15', '960', '960', '✓'], ['16', '1440', '1440', '✓'],
+                           ['17', '1440', '2880', ''], ['18', '1920', '5760', ''], ['19', '2400', '11520', '']], rows[13:]
 
 
 def q_smallest_known_is_the_least_product_of_the_chart_s_lengths():

@@ -6,8 +6,8 @@ The three data files that [index.html](../index.html) loads, and one that feeds 
 
 | file | what it holds | written by |
 |---|---|---|
-| [mstar.js](mstar.js) | `MSTAR`: for each n up to 2048, the lower and the upper bound on m\*(n) and the reason for each | [../pagegen/mstar.py](../pagegen/mstar.py) |
-| [pow2.js](pow2.js) | `POW2`: the same for the powers of 2, n = 2^k for k up to 72 | [../pagegen/pow2.py](../pagegen/pow2.py) |
+| [mstar.js](mstar.js) | `MSTAR`: for each n up to 4096, the lower and the upper bound on m\*(n) and the reason for each | [../pagegen/mstar.py](../pagegen/mstar.py) |
+| [pow2.js](pow2.js) | `POW2`: the same for the powers of 2, n = 2^k for k up to 256 | [../pagegen/pow2.py](../pagegen/pow2.py) |
 | [progress.js](progress.js) | the state of every search, for the section "Search progress" | [../searchwatch/watch.py](../searchwatch/watch.py), whose watcher rewrites it when a search's entry changes |
 | [795280.hex](795280.hex) | The left half of the antisymmetric length-795280 witness of exact order 15, in BGPW’s hex notation | [../pagegen/mstar.py](../pagegen/mstar.py) from [../proofs/sym15.py](../proofs/sym15.py) |
 | `N.hex`, e.g. [535440.hex](535440.hex) | The left half of each subsequent order-15 sequence of length N, in the same notation | [../pagegen/mstar.py](../pagegen/mstar.py) from the [published constructions](../proofs/sym15.json) |
