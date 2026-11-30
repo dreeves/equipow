@@ -91,6 +91,11 @@ def check(psi=PSI):
     return tuple(check_profile(*certificate) for certificate in certificates)
 
 
+def bounds():
+    check(PSI)
+    return {(N, M-1)}
+
+
 if __name__ == '__main__':
     check()
     # TODO: Report the verified upper bound, without assuming symmetry.

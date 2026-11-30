@@ -327,7 +327,7 @@ const COMBINE = {'∨': (f, g) => [...f, ...g], '#': (f, g) => g.flatMap(t => f.
 // Each column's once.
 const SIGNED = new Map();
 const columnSigns = N => {
-  const [lo, , why] = MSTAR.cols[N - 1];
+  const [lo, , why] = MSTAR.cols[N - 1] ?? MSTAR.past.find(([n]) => n === N).slice(1);
   const RULE = {none: () => Array(N).fill(1), example: () => decode(MSTAR.examples.find(([n]) => n === N)[1], lo, N),
                 join: (...parts) => parts.map(columnSigns).reduce(COMBINE['∨']), product: (a, b) => COMBINE['#'](columnSigns(a), columnSigns(b))};
   if (!SIGNED.has(N)) SIGNED.set(N, RULE[why[0]](...why.slice(1)));
@@ -377,8 +377,15 @@ const phrase = (name, values) => [...filled(name, values).childNodes];
 // and his words added, besides this table's.  Each gives its box's parts, a list.
 const RESIDUE_PART = {3: (n, name, hi) => (stanHolds(n, hi + 1) ? stanPart : closedPart)(n, name, hi)};
 const residueSlots = (name, hi, moduli) => ({bound: bound(name, 'le', hi), M: `\\(M = ${moduli.join(', ')}\\)`, m: `\\(m = ${hi + 1}\\)`});
-const searchedPart = (n, name, hi, source, moduli) => [filled('proof-residue', {...residueSlots(name, hi, moduli), sizes: '', closed: '',
-  check: phrase('check-search', {source: repoFile(source)})})];
+// A proof on the page links back to its chart cell or to its checker. The same
+// displayed bound links to the exposition whenever that citation exists.
+const citedBound = (limit, citation) => citation ? linked('#' + citation.closest('.proof-body').id, limit) : limit;
+const searchedPart = (n, name, hi, source, moduli) => {
+  const slots = residueSlots(name, hi, moduli);
+  const citation = document.querySelector(`a[data-residue="${hi + 1}"][href="#entry-${n}"]`);
+  return [filled('proof-residue', {...slots, bound: citedBound(slots.bound, citation), sizes: '', closed: '',
+    check: phrase('check-search', {source: repoFile(source)})})];
+};
 const closedPart = (n, name, hi) => {
   const m = hi + 1, a = Math.floor(m / 2), b = Math.floor((m - 1) / 2), sizes = classSizes(n, 3);
   const part = filled('proof-residue', {...residueSlots(name, hi, [3]),
@@ -449,7 +456,12 @@ const PROOF = {
       pm: `\\(p^m = ${p}^{${m}} =\\)`, pmv: bigNum(P ** BigInt(m)), cap: bigNum((P * squares) ** h / (P - 1n) ** h)})]);
   },
   residue: (n, name, hi, source, ...moduli) => shown((RESIDUE_PART[moduli.join()] ?? searchedPart)(n, name, hi, source, moduli)),
-  file: (n, name, hi, path) => shown([filled('proof-file', {bound: bound(name, 'le', hi), file: repoFile(path)})]),
+  file: (n, name, hi, path) => {
+    const limit = bound(name, 'le', hi);
+    const checker = document.querySelector('a[data-checker][href="' + repoURL(path) + '"]');
+    const cited = citedBound(limit, checker);
+    return shown([filled('proof-file', {bound: cited, file: repoFile(path)})]);
+  },
   // BGPW's Proposition 4.4 (2026-11-11), for the length n = 2^t u, u odd, below 2^(2^t - 1): order m = 2^t - 1, which is
   // hi + 1, would make |f(-1)|, the alternating sum's absolute value, at least 2^m, which is more than n, and |f(-1)| is
   // at most n; the box shows n so factored and that chain of inequalities, the math alone

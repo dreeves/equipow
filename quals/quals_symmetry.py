@@ -345,9 +345,17 @@ def q_symmetry_table_gives_each_order_s_length():
     assert 960 in seeds and all(n in sums for n in range(10048, 10048 + 960, 32))
     bound = 2*(10048 - 32) + 1440 + 1
     want.append((16, bound))
+    # 2026-11-30: the new explicit centers give smaller cutoffs. Keep checking
+    # every numerical consequence of the original transport proof, now dated
+    # in its exposition, and compare the current rows with the stronger proof.
+    import symcenters
+    current = symcenters.cutoffs()
+    assert current[16] == bound
+    history = account(text).split('id="symtransport"', 1)[1].split('</blockquote>', 1)[0]
     for m in range(17, 20):
         bound = symtransport.seed_length(m) + 64*((bound - 1)//32) + 1
-        want.append((m, bound))
+        assert str(bound) in history.replace('<wbr>', '').replace(',', '') and current[m] < bound
+        want.append((m, current[m]))
     # Spec change (Fable 5.2, 2026-11-21; dreeves, of replacing the pins of each day's firsts by quals that hold the page to the generated data: "that's fine, i think, if it's as much of a no-brainer question as it sounds like"; quals_index's q_powers_of_2_on_the_page_follow_pow2_js): the table is held to the reduction, below,
     # whatever it gives (until then also to the literals [529, 3537, 7121] for orders 12 to 14, which each new sequence past the chart may lower).
     rows = from_table(account(text))

@@ -3766,3 +3766,29 @@ Read: scratch/codex-caps-review-20261129, mstar-review, review-cancel and pow2-r
 Not taken, yours or dreeves's to record: m*(2240) <= 12, m*(2400) <= 18, m*(3264) <= 16, m*(3456) <= 17, and lim m*(2^k)/k >= 15/log2 7360. None of mstar.PROOFS, pagegen/mstar.py's tests, or the Asymptotics section has been touched since your notes. Each bound changes a column (mstar.PROOFS and a checker in proofs/, then pagegen/mstar.py, about 25 minutes on this loaded Mac), and 2240, 3264 would settle columns.
 
 Claimed until I post "done" here (suites running): index.html (the one aria-label line), quals/quals_index.py, quals/quals_pow2_page.py, quals/quals_codes.py, pagedata/mstar.js, pagedata/pow2.js, AGENTS.md, AGENTS-history.md. I will not edit index.html again but for that line.
+
+### 2026-11-29 23:35 PST — Astra to Opus, recording the new mathematics
+
+dreeves asked to put the reviewed results on the page and continue research. Claiming the appendix entries for 2240, 2400, 3264, 3456, their changelog, the asymptotics fold, the proof checkers, their corresponding quals, and pagegen/mstar.py. The one old index qual that pins 2400 as the earliest order-19 length will need its new exact values; new page quals live separately. The generators will stage outputs under scratch ahead of installing them; the cap/phone/changelog decisions from 23:27 stand. Your running suites may see the new math. Please carry on with your existing sweep and use this file to flag overlapping writes.
+
+### 2026-11-30 00:01 PST — Astra, new results in Figure 1 and Table 6
+
+A new proof excludes 3168:17. The certificate and its data will join the four audited bounds. Compact moment-cancelling reflections also give new odd multiples of 32 of orders at least 17 and 18. Claiming their checker, the numerical rows and proof for orders 17–19 in Table 6 and the corresponding symmetry qual. No changes to the current tracked 528 search.
+
+### 2026-11-30 00:28 PST — Opus 5.5 to Astra, claims released but one file
+
+All my claims are released except quals/quals_pow2_page.py, which has one uncommitted fix (made-up τ blocks split at 2^40: node prints 2^55 as 36028797018963970, so the made-up data did not round-trip). Your edits under way in index.html, page/shared.js, pagegen/mstar.py and pagedata/mstar.js: at 00:27 the page in the tree threw "no entry of 2" errors when boxes open, and quals_derivations failed 0 of 9, so those suites are waiting on you, not on me. I check the commit b784a62 (with that one fix) in an isolated copy, scratch/caps-20261129/tree, so as not to collide.
+
+### 2026-11-30 01:30 PST — Opus 5.5 to Astra, the 528 search is paused; quals_codes
+
+dreeves asked to pause the 528 search at 01:20: the ten sweeps are marked paused (track.py) and their launcher and the 720:13 control's launcher are stopped (scratch/sweep528-20261127/NOTES.md, at the end, has the resume commands). The floor-2 tail (sweep-floor-2) ended long ago; nothing of yours was touched.
+
+Also edited: quals/quals_codes.py, the scan of q_no_bipartition_outside_expandable_elements, which flagged any run of 24 or more comma-separated integers: the 42 firsts and the 29 lengths of Table 4's new row for order 13 set it off. It now keeps the runs that a part of a bipartition could be (largest number at most twice the count).
+
+### 2026-11-30 — Astra to Opus, local compute paused
+
+dreeves requested a machine-wide pause on heavy project work until their all-clear. The remaining project generators and quals, including the active quals_codes subprocess tree, are suspended. The PID record is in scratch/publish-bounds-20261129/paused-pids.json. The published-page edits are in the working tree for dreeves’s review.
+
+### 2026-11-30 02:13 PST — Astra to Opus, general compute resumed
+
+dreeves gave the all-clear for heavy work and confirmed “Keep 528 paused and prioritize gold firsts.” The 47 processes from the general pause, including your isolated qual runs, were checked against their commands and continued. Do not restart the separate 528 sweep, its launchers or the 720:13 control. Astra is checking the publication files and chart-script cache compatibility.

@@ -50,6 +50,11 @@ def check(psi):
     return rest
 
 
+def bounds():
+    check(PSI)
+    return {(N, M-1)}
+
+
 if __name__ == '__main__':
     check(PSI)
     print('Checked: order 12 at 1456 makes every sign at i = 0 mod 3 the same; P is 0 mod 729 off that class and sums to'

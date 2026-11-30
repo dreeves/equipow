@@ -51,6 +51,13 @@ USER_GRAY = (240, 288, 384, 432, 480) + tuple(range(528, 993, 16)) + (1008,)
 # (proofs/proof1248.py: q_1248_is_settled_by_its_proof).  Four are left.
 PAST_GRAY = (1056, 1104, 1440, 1920)
 
+# Beyond the chart, two exact order-14 products and their order-15 doubles.
+PAST_PRODUCTS = [[n, m, m, ['product', 2, n//2], ['proof', 'proofs/primepower.py']]
+                 for n, m in ((6560, 14), (6592, 14), (13120, 15), (13184, 15))]
+CENTER_ROWS = [[n, m, hi, ['file', 'proofs/symcenters.py', f'pagedata/{n}.hex'], reason]
+               for n, m, hi, reason in ((338784, 17, 28, ['residue', 5]), (362784, 17, 28, ['residue', 5]),
+                                         (1208928, 18, 30, ['prop44']), (2186400, 19, 30, ['prop44']))]
+
 
 @lru_cache(maxsize=None)
 def cols():
@@ -1050,6 +1057,52 @@ def q_1248_is_settled_by_its_proof():
         raise AssertionError((n, hi))
 
 
+def q_residue_proofs_close_seven_cells_above_2048():
+    # Replicata: the four lengths with new residue proofs on 2026-11-29.
+    # Expectata: the chart uses the verified bound at each length, links its
+    # checker and retains its lower construction. A stronger claim fails.
+    # Resultata before: 2240, 2400, 3264 and 3456 had upper bounds 13, 21, 18, 18.
+    _, got = disk()
+    cases = ((2240, 12, 12, 'proof2240.py'), (2400, 15, 18, 'proof2400.py'),
+             (3264, 16, 16, 'proof3264_3456.py'), (3456, 16, 17, 'proof3264_3456.py'))
+    for n, lower, hi, name in cases:
+        file = 'proofs/' + name
+        assert mstar.PROOFS.get(n) == (hi, file), (n, mstar.PROOFS.get(n))
+        lo, upper, _, why = got['m']['cols'][n-1]
+        assert (lo, upper, why) == (lower, hi, ['proof', file]), (n, lo, upper, why)
+        mstar.proved(n, hi, file)
+        expect_assertion(lambda: mstar.proved(n, hi-1, file))
+
+
+def q_four_exceptions_at_3168_rule_out_order_17():
+    # Replicata: column 3168 after discovering the four-exception proof.
+    # Expectata: its upper bound is 16 and the checker supplies the reason.
+    # Resultata before: its upper bound was 17.
+    file = 'proofs/proof3168.py'
+    assert mstar.PROOFS.get(3168) == (16, file)
+    _, got = disk()
+    _, hi, _, why = got['m']['cols'][3167]
+    assert (hi, why) == (16, ['proof', file])
+    mstar.proved(3168, 16, file)
+    expect_assertion(lambda: mstar.proved(3168, 15, file))
+
+
+def q_both_long_order_14_products_double_to_exact_order_15():
+    # Replicata: reconstruct the two long products from their published
+    # chart factors, verifying each successive doubling by synthetic division.
+    # Expectata: the products carry the upper certificates at all four lengths.
+    # Resultata before: the doubles and their proofs had no appendix rows.
+    _, got = disk()
+    past = {r[0]: r for r in got['m']['past']}
+    for row in PAST_PRODUCTS:
+        n, m, _, _, _ = row
+        assert past.get(n) == row, (n, past.get(n))
+        signs = mstar.build(n//2)
+        product = [s*v for s in signs for v in (1, -1)]
+        assert len(product) == n and exact_order_div(product) == m
+        assert product == mstar.build(n) or [-v for v in product] == mstar.build(n)
+
+
 def q_kept_form_trees_bound_the_chart():
     # 2026-11-17 (Opus 5.5; the unconditional form tree at 480:14 closed that evening, 253,906 tasks with no open node
     # and none refused, and is kept as searches/formtree/cells/480_14 by scratch/cell48014-20261117/manifest.py).
@@ -1175,7 +1228,10 @@ def q_past_lists_the_example_of_order_16_at_1440():
     far = {key: a for key, a in mstar.explicit().items() if key[0] > mstar.NMAX}
     # (sorted since 2026-11-21, Fable 5.2: past rises in n, and the page's codes past the chart no longer do, 2480 and 2512 coming after 2992)
     # 2026-11-26: 795280:15 is stored separately from the page's inline examples.
+    # 2026-11-30: also list the proved products and the four Table 6 centers.
     assert sorted([[n, mstar.order(a), label] for (n, label), a in far.items()]
+                  + [[n, lo, lw[1]] for n, lo, _, lw, _ in PAST_PRODUCTS]
+                  + [[n, lo, lw[1]] for n, lo, _, lw, _ in CENTER_ROWS]
                   + [[n, 15, 'proofs/sym15.py'] for n in published_lengths()]) == listed, list(far)
     at = [a for (n, label), a in mstar.explicit().items() if (n, label) == (1440, 'equipow p1440')]
     assert len(at) == 1 and all(mstar.order(a) == 16 and len(a) == 1440 and a == a[::-1] for a in at), len(at)
@@ -1202,8 +1258,11 @@ def q_large_witness_has_a_downloadable_code():
     from runpy import run_path
     _, got = disk()
     rows = [r for r in got['m']['past'] if r[3][0] == 'file']
-    assert [r[0] for r in rows] == published_lengths()
-    for n, m, hi, (kind, source, path), hw in rows:
+    # 2026-11-30: the Table 6 centers also use file downloads. Each new
+    # row and its complete signed word have their own independent check below.
+    old = published_lengths()
+    assert [r[0] for r in rows] == sorted(old + [r[0] for r in CENTER_ROWS])
+    for n, m, hi, (kind, source, path), hw in (r for r in rows if r[0] in old):
         assert (m, hi, source, path, hw) == (15, mstar.two(n), 'proofs/sym15.py', f'pagedata/{n}.hex', ['two'])
         proof = run_path(os.path.join(HERE, source))
         with open(os.path.join(HERE, path), encoding='ascii') as f:
@@ -1214,6 +1273,47 @@ def q_large_witness_has_a_downloadable_code():
         assert n not in {k for k, _, _ in got['m']['examples']}
     with open(os.path.join(HERE, 'pagedata', '795280.hex'), 'rb') as f:
         assert hashlib.sha256(f.read()).hexdigest() == 'ac1faac4a4a149dab255db00a4fd9a6bb1da2f6e66a8e069d0b1d75b60d47f59'
+
+
+def q_table_6_centers_have_complete_downloads_and_upper_bounds():
+    # Replicata: decode the four downloads and reconstruct the centers from the page's source words.
+    # Expectata: the signs agree at every position, with the published order and the best upper bound.
+    # Resultata before: the four centers had no rows or downloads.
+    from pathlib import Path
+    from runpy import run_path
+    proof = run_path(os.path.join(HERE, 'proofs/symcenters.py'))
+    _, got = disk()
+    past = {r[0]: r for r in got['m']['past']}
+    assert proof['ORDERS'] == {r[0]: r[1] for r in CENTER_ROWS}
+    for row in CENTER_ROWS:
+        n, m, hi, (_, _, path), _ = row
+        assert past.get(n) == row, (n, past.get(n))
+        assert hi == min([mstar.two(n), mstar.prop44(n)]
+                         + [mstar.norm(n, p) for p in mstar.PRIMES if n % p]
+                         + [m-1 for length, (m, _, _) in mstar.RESIDUE.items() if length == n])
+        code = (Path(HERE)/path).read_text(encoding='ascii')
+        assert re.fullmatch(r'[89A-F][0-9A-F]*\n', code) and len(code)-1 == n//8
+        word = mstar.from_rp(code[:-1], m, n)
+        assert word == proof['witness'](n) and proof['check'](n, word)
+
+
+def q_order_29_fails_in_an_odd_mod_5_class_of_either_center():
+    # Replicata: at order 29 each mod-5 sum is divisible by 5^7. Check the
+    # cyclic coefficients directly; no class of odd size can accommodate it.
+    # Expectata: both rows use the resulting upper bound 28. Order 28 itself
+    # passes this congruence test, by an explicit feasible mod-5 profile.
+    # Resultata before: the norm bounds were 29 and 30.
+    _, got = disk()
+    rows = {n: (hi, hw) for n, _, hi, _, hw in got['m']['past']}
+    coeff = [sum((-1)**(29-j)*math.comb(29, j) for j in range(r, 30, 5)) for r in range(5)]
+    assert math.gcd(*coeff) == 5**7
+    for n in (338784, 362784):
+        assert rows[n] == (28, ['residue', 5]), (n, rows[n])
+        sizes = [len(range(r, n, 5)) for r in range(5)]
+        assert sizes[0] % 2 == 1 and sizes[0] < 5**7
+        solution = [15625]*4 + [-62500]
+        assert sum(solution) == 0 and len({v % 5**7 for v in solution}) == 1
+        assert all(abs(v) <= h and (v-h) % 2 == 0 for v, h in zip(solution, sizes))
 
 
 def q_lengths_past_the_chart_have_rows():
@@ -1245,7 +1345,8 @@ def q_lengths_past_the_chart_have_rows():
         hi, hw = min(tests(n), key=lambda t: t[0])
         rows.append([n, exact_order_div(a), hi, ['example', label], hw])
     # 2026-11-26: the file-backed example has a separate hex download, checked sign by sign above.
-    assert M['past'] == rows + [[n, 15, 15, ['file', 'proofs/sym15.py', f'pagedata/{n}.hex'], ['two']] for n in published_lengths()], M['past']
+    # 2026-11-30: retain the exact product and certificate as well as every previous row.
+    assert M['past'] == sorted(rows + PAST_PRODUCTS + CENTER_ROWS + [[n, 15, 15, ['file', 'proofs/sym15.py', f'pagedata/{n}.hex'], ['two']] for n in published_lengths()]), M['past']
     # (Fable 5.2, 2026-11-21: and m*(n) = 13 at 2480 and 2512, whose sequences the Symmetry section has since then.)
     # Spec change (Fable 5.2, 2026-11-21; dreeves, of replacing the pins of each day's firsts by quals that hold the page to the generated data: "that's fine, i think, if it's as much of a no-brainer question as it sounds like"; quals_index's q_powers_of_2_on_the_page_follow_pow2_js): the rows are held to the page's sequences and
     # the chart's tests, above, whichever they are (until then also to a literal list of the nine of that day, each upper bound the residue condition's).

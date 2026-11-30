@@ -18,6 +18,11 @@ A *sequence* is n signs, +1 or −1. It *has order m* when its power sums vanish
 | [proof752.py](proof752.py) | m\*(752) ≤ 10 (2026-10-25). |
 | [proof1248.py](proof1248.py) | Codex: m\*(1248) ≤ 13, so m\*(1248) = 13, with no symmetry assumption (2026-11-11). |
 | [proof1456.py](proof1456.py) | m\*(1456) ≤ 11, so m\*(1456) = 11 (2026-11-07). |
+| [proof2240.py](proof2240.py) | m\*(2240) ≤ 12 (2026-11-29). |
+| [proof2400.py](proof2400.py) | m\*(2400) ≤ 18 (2026-11-29). |
+| [proof3168.py](proof3168.py) | m\*(3168) ≤ 16 (2026-11-30). |
+| [proof3264_3456.py](proof3264_3456.py) | m\*(3264) ≤ 16, m\*(3456) ≤ 17 (2026-11-29). |
+| [primepower.py](primepower.py) | m\*(6560) ≤ 14, m\*(6592) ≤ 14, m\*(13120) ≤ 15, m\*(13184) ≤ 15 (2026-11-30). |
 
     python3 -B proofs/proof288.py
     python3 -B -I -S proofs/pintree.py proofs/pintree_432_12.json.gz
@@ -25,6 +30,8 @@ A *sequence* is n signs, +1 or −1. It *has order m* when its power sums vanish
 The Python programs above use the standard library only, except proof752.py, which also needs numpy.
 
 ## Constructions for powers of 2
+
+- [pow2rate.py](pow2rate.py) checks the witnesses, finite joins, and residue certificates for the asymptotic rate in the page’s Asymptotics section.
 
 - [certificate_2^17.wl](certificate_2^17.wl), [certificate_2^18.wl](certificate_2^18.wl) and [certificate_2^24.wl](certificate_2^24.wl): Mathematica scripts. Each builds a partition of {0, …, 2^k − 1} into two parts whose power sums agree for the exponents 0, …, k, one more than Thue–Morse reaches, from sequences on the page, and checks it directly.
 - [X_order25_2^24.txt.gz](X_order25_2^24.txt.gz): the part of the last of those partitions that contains 0: 8,388,608 numbers, one a line.
@@ -37,5 +44,6 @@ The Python programs above use the standard library only, except proof752.py, whi
 - [sym15.py](sym15.py) builds the antisymmetric sign sequence of length 795280 from the page's order-13 examples and checks its exact order by synthetic division. [quals_sym15.py](../quals/quals_sym15.py) also builds each of the 60 shorter side lengths used in the order-15 tail.
   Astra added the [published constructions](sym15.json) on 2026-11-26. The same program reconstructs each one, including the shorter length 535440, and checks all 16 coefficients through degree 15.
 - [symtransport.py](symtransport.py) implements the finite-difference construction in the page's symmetry proof. It checks the signs of short sequences directly and prints the lengths of the much larger seeds without allocating them. It uses [symlarge.py](symlarge.py) for the integral moment basis.
+- [symcenters.py](symcenters.py), [symcenters.json](symcenters.json) — 338784:17, 362784:17, 1208928:18, 2186400:19 (2026-11-30).
 - [lattice_search.wl](lattice_search.wl): the lattice method behind Claude's examples, cut down to what runs in plain Mathematica. Written for Stan Wagon on 2026-10-14.
 - [mma240.wl](mma240.wl): an early Mathematica search for a sequence of length 240 and order 11. Its header says that Claude wrote it without a Mathematica to test it on.

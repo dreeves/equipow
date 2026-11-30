@@ -1315,10 +1315,8 @@ def real_past():
     return json.loads(s[s.index('{'):s.rindex('}') + 1])['past']
 
 
-def kinds_data(violation=None):
-    """Made-up data that follows the contract and uses every kind of reason: odd columns are ["none"] and ["odd"]; an even
-    n has lo = 1 from an example and hi = 2^v - 1 ("two") if that is at most 7, else 7 by the residue condition mod 3;
-    a few columns use the other kinds.  violation, if given, names the change in VIOLATIONS that breaks it."""
+def kinds_columns():
+    """The in-chart rows of the made-up chart."""
     cols = []
     for n in range(1, DATA_NMAX + 1):
         two = (n & -n) - 1
@@ -1331,6 +1329,26 @@ def kinds_data(violation=None):
                  (32, [5, 7, ['example', 'a made-up label'], ['norm', 5]]), (48, [6, 7, ['table2'], ['norm', 7]]),
                  (40, [1, 6, ['example', 'a made-up label'], ['prop44']])):   # prop44: since 2026-11-11 (40 = 2^3 · 5 < 2^7)
         cols[n - 1] = c
+    return cols
+
+
+def kinds_past(cols):
+    """Transport the real past constructions to the orders of their made-up factors."""
+    rows = real_past()
+    orders = {n: c[0] for n, c in enumerate(cols, 1)}
+    for row in rows:
+        n, _, _, reason, _ = row
+        if reason[0] == 'product':
+            row[1] = sum(orders[k] for k in reason[1:])
+        orders[n] = row[1]
+    return rows
+
+
+def kinds_data(violation=None):
+    """Made-up data that follows the contract and uses every kind of reason: odd columns are ["none"] and ["odd"]; an even
+    n has lo = 1 from an example and hi = 2^v - 1 ("two") if that is at most 7, else 7 by the residue condition mod 3;
+    a few columns use the other kinds.  violation, if given, names the change in VIOLATIONS that breaks it."""
+    cols = kinds_columns()
     # ifsym (2026-11-11, [SYC]): the columns 24 and 48 each have their top open cell red if the Symmetry Conjecture
     # holds: (24, 5), which is ringed (24 is the least n whose upper bound allows 5), and (48, 7), which is not
     # (Since 2026-11-18, when the chart's joins came to be of three parts and the page to require a join's or a
@@ -1341,7 +1359,7 @@ def kinds_data(violation=None):
     # (past: the real one since 2026-11-19, real_past(); [] until then.  Its rows' examples have codes of that form too,
     # since that day's rows, [n, lo, hi, loWhy, hiWhy], each of a column's form, whose examples examples lists: past's
     # loWhy is an example at each of its lengths)
-    past = real_past()
+    past = kinds_past(cols)
     data = {'nmax': DATA_NMAX, 'mtop': max(c[1] for c in cols) + 1, 'mtopAt': [DATA_NMAX + 2], 'past': past,
             'ifsym': [[24, 4, IFSYM_FILE], [48, 6, IFSYM_FILE]],
             'examples': [[n, f"{int('1' * (n // 2) + '0' * (-(n // 2) % 4), 2):0{-(-n // 8)}X}", 'https://oeis.org/A010060']
@@ -1390,7 +1408,7 @@ VIOLATIONS = {   # name: (a change that breaks the contract, what the page's err
     # a row of a column's form since that day (Opus 5.5; dreeves: "yes, full anti-magic, add the new entries"), [n, m,
     # label] until then
     'past': (lambda data: data.update(past=data['past'] + [[NMAX, 3, 3, ['example', 'x'], ['residue', 3]]]),
-             '[' + json.dumps(real_past() + [[NMAX, 3, 3, ['example', 'x'], ['residue', 3]]], separators=(',', ':')).replace('"', "'") + ']'),
+             '[' + json.dumps(kinds_past(kinds_columns()) + [[NMAX, 3, 3, ['example', 'x'], ['residue', 3]]], separators=(',', ':')).replace('"', "'") + ']'),
     # ifsym (since 2026-11-11, [SYC]): the key missing; a bound not below the column's own (48: 6 to 7); one below its
     # lower bound; a file that is no program of proofs/; and the columns not rising
     'ifsym missing': (lambda data: data.pop('ifsym'), "['ifsym',null]"),
@@ -3446,7 +3464,15 @@ def q_example_at_1440_settles_a_15():
     # Since 2026-11-11 past is not empty: the Symmetry section has symmetric sequences of order 12 at 2096, 2128 and
     # 2192, longer than the chart (quals_mstar's q_past_lists_the_example_of_order_16_at_1440 holds the list).  What
     # this qual needs of past is that none of them reaches order 16, so that 1440 stays the least length known there.
-    assert all(m < 16 for _, m, *_ in mstar_data()['past']), mstar_data()['past']   # (past's rows, [n, lo, ...], since 2026-11-19)
+    # 2026-11-30: the four new centers reach 17, 18 and 19 beyond the chart.
+    # Retain the check for every other past row and verify the proof of least
+    # length using all rows, including those new witnesses and the 1440 column.
+    rows = mstar_rows(mstar_data())
+    higher = {n: m for n, m, *_ in mstar_data()['past'] if m >= 16}
+    with open(os.path.join(HERE, 'proofs', 'symcenters.json'), encoding='utf-8') as src:
+        centers = json.load(src)
+    assert higher == {int(n): c['order'] for n, c in centers.items()}, higher
+    assert min(n for n, c in rows.items() if c[0] >= 16) == min(n for n, c in rows.items() if c[1] >= 16) == 1440
     assert any(d == '2026-11-04' and '\\(a(15) = 1440\\)' in rest for d, rest in changelog()), changelog()[:3]
     # Spec change (2026-11-07; dreeves, of quals that failed on his rewrite of the OEIS notes: "if i wrote something, that
     # shouldn't make a qual fail, right?"): this qual no longer asks the OEIS note on A323395 to state a(15) = 1440.
@@ -5950,7 +5976,7 @@ def q_row_box_is_its_row_of_the_smallest_lengths():
     assert firsts[0] == 1 and firsts == sorted(set(firsts)), firsts         # the orders of Table 5's rows, from 1 up
     # each row's proof: the first quote of the Symmetry section through order 14, Fable 5.2's proof from 15 (2026-11-18)
     # The constructive thresholds (2026-11-26, dreeves: "get all that on the page") have their own linked proofs.
-    proofs = dict.fromkeys(range(1, 15), 'symsmall') | dict.fromkeys((15, 16), 'sym15') | dict.fromkeys(range(17, 21), 'symtransport')
+    proofs = dict.fromkeys(range(1, 15), 'symsmall') | dict.fromkeys((15, 16), 'sym15') | dict.fromkeys((17, 18, 19), 'symcenters') | {20: 'symtransport'}
     assert R['table5proofs'] == [proofs[first] for first in firsts], R['table5proofs']
     for m, term, ifterm in ((12, '\\(a(11) = 480\\)', '\\(a(11) = 480\\)'), (13, '\\(480 \\le a(12) \\le 672\\)', '\\(a(12) = 672\\)'),
                             (16, '\\(a(15) = 1440\\)', '\\(a(15) = 1440\\)')):
@@ -6631,8 +6657,11 @@ def q_smallest_lengths_go_past_the_chart():
     assert all(re.fullmatch(r'\d+', r[2]) for r in rows), rows
     # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the chart's columns reach 4096, and the table the orders 20 to 25 that they allow,
     # which q_smallest_table_matches_mstar holds to the data, so this keeps the orders 14 to 19 as they were, the rest not pinned.)
-    assert rows[13:19] == [['14', '720', '960', ''], ['15', '960', '960', '✓'], ['16', '1440', '1440', '✓'],
-                           ['17', '1440', '2880', ''], ['18', '1920', '5760', ''], ['19', '2400', '11520', '']], rows[13:]
+    # 2026-11-29, dreeves: "make sure all that's on the page". The order-19
+    # contradiction at 2400 moves the first possible length in three rows.
+    assert rows[13:21] == [['14', '720', '960', ''], ['15', '960', '960', '✓'], ['16', '1440', '1440', '✓'],
+                           ['17', '1440', '2880', ''], ['18', '1920', '5760', ''], ['19', '2880', '11520', ''],
+                           ['20', '2880', '23040', ''], ['21', '3360', '46080', '']], rows[13:]
 
 
 def q_smallest_known_is_the_least_product_of_the_chart_s_lengths():
@@ -7782,7 +7811,9 @@ def q_asymptotics_states_the_records_in_the_data():
     found = re.search(r'<section class="asymptotics".*?</section>', page(), re.S)
     assert found, 'no section asymptotics'
     text = re.sub(r'<!--.*?-->', '', found.group(0), flags=re.S)   # what the reader sees, not the TODO recaps
-    text, quote = text.split('<blockquote class="claude">')
+    # 2026-11-29, dreeves: "make sure all that's on the page". Read the original
+    # record explanation; the following fold proves the stronger asymptotic bound.
+    text, quote = text.split('<blockquote class="claude">', 1)
     M = mstar_data()
     known = [(c[0] / math.log2(n), n, c[0]) for n, c in enumerate(M['cols'], 1) if c[0] > 0 and n > 1]
     known += [(m / math.log2(n), n, m) for n, m, *_ in M['past']]   # (past's rows, [n, lo, ...], since 2026-11-19)

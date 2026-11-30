@@ -42,6 +42,13 @@ try {
     return Array.from({length: D.nmax}, (_, i) => i + 1).filter(n => !OMIT.some(o => o.box.checked && leftOut(n, o)));
   };
   const loOf = n => ROWS.get(n)[0];                               // a length's lo, by its row (a column's until 2026-11-19)
+  // A cached shared.js can reconstruct every column but knows nothing about
+  // longer rows. Use the longer row's own witness reason for those factors.
+  const signsOf = n => {
+    if (n <= D.nmax) return columnSigns(n);
+    const [lo, , [kind, ...parts]] = ROWS.get(n);
+    return LO[kind].signs(n, lo, ...parts);
+  };
   const EXPLICIT = new Set(['none', 'example', 'join', 'product']);   // the kinds of lower bound with a sequence behind them (2026-11-18)
   // The reasons of the data contract.  ok(n, lo or hi, ...its arguments) checks one; text(n, lo or hi, ...) gives it in
   // Claude's words, starting "order lo" or "order hi + 1"; and witness(n, lo, ...) or proof(n, hi, ...) what a box
@@ -55,8 +62,9 @@ try {
   // sequence it builds (codeOf, columnSigns), as an example's shows its own; its parts are columns with a sequence
   // behind their lower bounds, EXPLICIT, as quals_mstar names them.)
   const LO = {
-    none: {ok: (n, lo) => lo === 0 && n % 2 === 1, witness: () => shown()},
+    none: {ok: (n, lo) => lo === 0 && n % 2 === 1, witness: () => shown(), signs: n => Array(n).fill(1)},
     example: {
+      signs: (n, lo) => decode(CODES.get(n), lo, n),
       ok: (n, lo, label) => typeof label === 'string' && label !== '',
       // readout reason; says order lo is known from an example, naming where the example comes from
       text: (n, lo, label) => `order ${lo} from an example (${label})`,
@@ -67,18 +75,20 @@ try {
       witness: (n, lo, source, hex) => example(n, lo, repoFile(source), [Object.assign(linked(hex, hex), {download: ''})]),
     },
     join: {
+      signs: (n, lo, ...parts) => parts.map(signsOf).reduce(COMBINE['∨']),
       ok: (n, lo, a, b, c) => [a, b, c].every(k => Number.isInteger(k) && 1 <= k && EXPLICIT.has(ROWS.get(k)?.[2][0])) && a + b + c === n
         && lo <= Math.min(loOf(a), loOf(b), loOf(c)),
       // readout reason; says order lo is known from the join of the examples of lengths a, b and c
       text: (n, lo, a, b, c) => `order ${lo} from the join p${sub(a)}\u00a0∨\u00a0p${sub(b)}\u00a0∨\u00a0p${sub(c)}`,
-      witness: (n, lo, a, b, c) => construction(BigInt(n), n, lo, `p_{${a}} \\vee p_{${b}} \\vee p_{${c}}`, coded(BigInt(n), lo, codeOf(columnSigns(n), lo))),
+      witness: (n, lo, a, b, c) => construction(BigInt(n), n, lo, `p_{${a}} \\vee p_{${b}} \\vee p_{${c}}`, coded(BigInt(n), lo, codeOf(signsOf(n), lo))),
     },
     product: {
+      signs: (n, lo, a, b) => COMBINE['#'](signsOf(a), signsOf(b)),
       ok: (n, lo, a, b) => [a, b].every(k => Number.isInteger(k) && 2 <= k && EXPLICIT.has(ROWS.get(k)?.[2][0])) && a * b === n
         && lo <= loOf(a) + loOf(b),
       // readout reason; says order lo is known from the expanded product of the examples of lengths a and b
       text: (n, lo, a, b) => `order ${lo} from the product p${sub(a)}\u00a0#\u00a0p${sub(b)}`,
-      witness: (n, lo, a, b) => construction(BigInt(n), n, lo, `p_{${a}} \\mathbin{\\#} p_{${b}}`, coded(BigInt(n), lo, codeOf(columnSigns(n), lo))),
+      witness: (n, lo, a, b) => construction(BigInt(n), n, lo, `p_{${a}} \\mathbin{\\#} p_{${b}}`, coded(BigInt(n), lo, codeOf(signsOf(n), lo))),
     },
     table2: {
       ok: (n, lo) => n % 8 === 0 && n <= 304,

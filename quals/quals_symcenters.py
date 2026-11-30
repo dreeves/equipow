@@ -1,0 +1,117 @@
+"""The short symmetric centers for orders 17, 18 and 19 in Table 6."""
+import math
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'proofs'))
+
+
+class SymmetricCenterQuals(unittest.TestCase):
+    def test_every_center_has_the_claimed_order_and_symmetry(self):
+        # Replicata: expand the published recipes, including the center used inside the order-19 one.
+        # Expectata: odd multiples of 32, exact leading moment, matching reflection at every position.
+        # Resultata before: the only published centers for these guarantees were exponentially longer.
+        import symcenters as proof
+        self.assertEqual(set(proof.ORDERS.values()), {17, 18, 19})
+        for n, m in proof.ORDERS.items():
+            word = proof.witness(n)
+            self.assertEqual(len(word), n)
+            self.assertEqual((n % 64, word[0], set(word)), (32, 1, {-1, 1}))
+            self.assertTrue(all(x == (-1)**m*y for x, y in zip(word, reversed(word))))
+            self.assertNotEqual(proof.check(n, word), 0)
+            self.assertEqual(proof.check_progression(n) % 64, 0)
+
+    def test_checker_handles_lower_order_and_both_leading_signs(self):
+        # Replicata: perturb one end of a small Thue–Morse word, then reverse its sign.
+        # Expectata: the binomial moments match direct summation, including nonzero early entries.
+        # Resultata before: there was no checker for these long center words.
+        from symcenters import coefficients
+        for word in ([1, -1, -1, 1], [-1, 1, 1, -1], [-1, -1, -1, 1], [1]*6):
+            want = [sum(x*math.comb(i,k) for i,x in enumerate(word)) for k in range(5)]
+            self.assertEqual(coefficients(word, 4), want)
+
+    def test_exact_order_by_exchanging_reflected_sides(self):
+        # Replicata: swap the sides around an empty or higher-order center.
+        # Expectata: their degree-m coefficients differ by the explicit nonzero
+        # term, giving exact order even when one orientation overshoots.
+        # Resultata before: the proof only covered an exact nonempty center.
+        from itertools import product
+        import symtransport
+        from symcenters import coefficients
+        text = (ROOT / 'index.html').read_text()
+        paragraph, = re.findall(r'<p id="exact-wrap">(.*?)</p>', text, re.S)
+        self.assertIn(r'(1-x^{a+b})(P-sP^*)', paragraph)
+        controls = set()
+        for length in range(1, 9):
+            for side in product((-1, 1), repeat=length):
+                jet = coefficients(side, length)
+                m = next(j+1 for j,z in enumerate(jet) if z)
+                s = (-1)**m
+                other = tuple(s*v for v in reversed(side))
+                high = (1,)
+                for _ in range(m+2):
+                    high += tuple(-x for x in high)
+                for middle in ((), high):
+                    u = coefficients(side+middle+other, m)
+                    v = coefficients(other+middle+side, m)
+                    self.assertEqual(u[:m], [0]*m)
+                    self.assertEqual(v[:m], [0]*m)
+                    self.assertEqual(u[m]-v[m], -2*(length+len(middle))*jet[m-1])
+                    controls.add((u[m] == 0, v[m] == 0))
+        self.assertTrue({(True, False), (False, True)} <= controls)
+        bound = symtransport.seed_length(20) + 2*(4438881-1) + 1
+        self.assertIn(f'{bound:,}', paragraph.replace('<wbr>', ''))
+
+    def test_table_thresholds_follow_the_checked_center_lengths(self):
+        # Replicata: read the four rows and reconstruct the reflection bound using the checker inputs.
+        # Expectata: the previous cutoff and an available center imply each displayed cutoff.
+        # Resultata before: Table 6 still used the general exponential centers.
+        import symcenters as proof
+        text = (ROOT / 'index.html').read_text()
+        table, = re.findall(r'<caption id="symmetry-table">.*?</table>', text, re.S)
+        rows = {int(m):int(re.sub(r',|<wbr>', '', v)) for m,v in
+                re.findall(r'<tr data-proof="[^"]+"><td>(1[6-9])</td><td>(.*?)</td></tr>', table)}
+        self.assertEqual(rows, proof.cutoffs())
+        # Independently fill a bounded list of attainable lengths by addition.
+        # Its checked interval beyond the last gap includes a full repeat period.
+        limit = 150000
+        mask = (1 << (limit+1))-1
+        def close(bits, g):
+            step = g
+            while step <= limit:
+                bits |= bits << step
+                bits &= mask
+                step *= 2
+            return bits
+        side = [n//32 for n in (960, 1440, 1632, 1728, 2016, 2784, 7360, 7712, 8192)]
+        centers = {m: {45*2**(m-16)} for m in range(16, 20)}
+        centers[16].update(2*g for g in side)
+        for n,m in proof.ORDERS.items():
+            period = 2*len(proof.pieces(n)[1])//32
+            centers[m].update(range(n//32, limit+1, period))
+        for m in range(16, 20):
+            present = sum(1 << c for c in centers[m])
+            for g in side:
+                present = close(present, 2*g)
+            last_gap = (mask ^ present).bit_length()-1
+            self.assertGreaterEqual(limit - last_gap, 2*min(side))
+            self.assertEqual(rows[m], 32*last_gap+1)
+            choices = {2*g for g in side} | set.union(*(v for k,v in centers.items() if k >= m))
+            attainable, side = 1, []
+            for g in sorted(choices):
+                if not (attainable >> g) & 1:
+                    side.append(g)
+                    attainable = close(attainable, g)
+        for m in (17, 18, 19):
+            center = min(n for n,k in proof.ORDERS.items() if k == m)
+            self.assertLessEqual(rows[m], center + 64*((rows[m-1]-1)//32) + 1)
+            self.assertRegex(table, rf'<tr data-proof="symcenters"><td>{m}</td>')
+        self.assertIn('id="symcenters"', text)
+        self.assertIn('href="https://github.com/dreeves/equipow/blob/main/proofs/symcenters.py"', text)
+
+
+if __name__ == '__main__':
+    unittest.main()

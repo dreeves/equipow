@@ -90,15 +90,34 @@ def long_examples():
     long += [(n, m, h) for n, m, h in mstar.symmetry_codes(page) if n > mstar.NMAX]
     # 2026-11-26: the large example's code is published separately from the page's codes.
     with open(os.path.join(HERE, 'proofs', 'sym15.json'), encoding='utf-8') as f:
-        lengths = [r['n'] for r in json.load(f)]
-    for n in lengths:
+        files = [(r['n'], 15) for r in json.load(f)]
+    with open(os.path.join(HERE, 'proofs', 'symcenters.json'), encoding='utf-8') as f:
+        files += [(int(n), r['order']) for n, r in json.load(f).items()]
+    for n, m in files:
         with open(os.path.join(HERE, 'pagedata', f'{n}.hex'), encoding='ascii') as f:
-            long.append((n, 15, f.read().rstrip('\n')))
-    for n, m, h in long:
+            long.append((n, m, f.read().rstrip('\n')))
+
+    def decode(n, m, h):
         left = [2 * int(b) - 1 for b in bin(int(h, 16))[2:].zfill(4 * len(h))]
         a = left + [(-1) ** m * s for s in reversed(left)]
         assert len(a) == n and exact_order_div(a) == m, (n, m)
-    return {(n, m) for n, m, _ in long}
+        return a
+
+    checked = set()
+    for n, m, h in long:
+        decode(n, m, h)
+        checked.add((n, m))
+    # 2026-11-30: the four long products have no download. Expand the two
+    # page codes, then multiply by (1-x) after substituting x² at each step.
+    page_codes = {(n, m): h for n, m, h in mstar.symmetry_codes(page)}
+    for n, m, doubles in [(3280, 13, 2), (1648, 12, 3)]:
+        word = decode(n, m, page_codes[n, m])
+        for _ in range(doubles):
+            word = [v for sign in word for v in (sign, -sign)]
+            n, m = 2*n, m+1
+            assert len(word) == n and exact_order_div(word) == m, (n, m)
+            checked.add((n, m))
+    return {(n, m) for n, m in checked if n > mstar.NMAX}
 
 
 def block_order(b):

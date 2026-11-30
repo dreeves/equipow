@@ -180,7 +180,10 @@ const SCAN = () => {
   return {hex: [...document.querySelectorAll('code')].filter(c => /^[0-9A-F]{2,}$/.test(c.textContent) && !c.closest('[data-join]'))
                  .map(c => [c.textContent, c.id, c.getAttribute('role'), c.getAttribute('aria-expanded')]),
           joins: [...document.querySelectorAll('[data-join]')].map(e => [e.dataset.join, e.getAttribute('role'), e.getAttribute('aria-expanded')]),
-          runs: (main.textContent.match(/\d+(?:\s*,\s*\d+)+/g) || []).map(r => r.split(',').length).sort((a, b) => b - a).slice(0, 5)};
+          // (and since 2026-11-30 only the runs that a part could be, n/2 integers none above n, so the largest at most twice their number: the 42 least k for an excess, to 254, and the 29 lengths
+          // in a row of the table of each order's lengths, to 2208, are none, and no code's part comes near)
+          runs: (main.textContent.match(/\d+(?:\s*,\s*\d+)+/g) || []).map(r => r.split(',').map(Number))
+            .filter(r => Math.max(...r) <= 2 * r.length).map(r => r.length).sort((a, b) => b - a).slice(0, 5)};
 };
 
 let ws, seq = 0;
@@ -674,6 +677,9 @@ def q_no_bipartition_outside_expandable_elements():
     # code"): every such code and every join is a button (role button, aria-expanded false after its two clicks), and
     # main's text outside the partitions has no run of integers separated by commas as long as a part of the shortest
     # code or join (half its length, 24 for 48:6): no part of a bipartition is written out anywhere else.
+    # (Spec change, Opus 5.5, 2026-11-30: among the runs that could be one, whose largest number is at most twice their
+    # number, as n/2 integers from 1 to n are: every run of that length until then, when the list of the least k for each excess up to
+    # 42 and a row of the table of each order's lengths came to have 42 and 29 integers.)
     # Resultata before: the section "Claude's examples as sets" held 31 such runs, of 160 to 512 integers, and the two
     # codes of the proof of m*(416) = 9 (ids seed416 and witness416) were no buttons.
     R = run('light')

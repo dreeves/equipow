@@ -730,7 +730,8 @@ RESIDUE = {24: (5, (5, 25), 'digits'), 48: (7, (5, 25), 'digits'), 72: (7, (4, 8
            2688: (17, (5,), 'natural'), 2784: (17, (5,), 'natural'), 2880: (21, (7,), 'natural'),
            2976: (17, (5,), 'natural'), 3072: (17, (5,), 'natural'), 3168: (18, (5,), 'natural'),
            3360: (25, (11,), 'natural'), 3552: (18, (5,), 'natural'), 3648: (18, (5,), 'natural'),
-           3840: (21, (7,), 'natural'), 4032: (18, (5,), 'natural')}
+           3840: (21, (7,), 'natural'), 4032: (18, (5,), 'natural'),
+           338784: (29, (5,), 'natural'), 362784: (29, (5,), 'natural')}
 
 
 # PROOFS[n] = (hi, file): the upper bounds that a program of proofs/ proves with a proof of its own, at lengths outside
@@ -742,15 +743,18 @@ RESIDUE = {24: (5, (5, 25), 'digits'), 48: (7, (5, 25), 'digits'), 72: (7, (4, 8
 # pair of residue profiles mod 5 that order 14 allows; checked again by Codex's review programs and by Fable 5.2's
 # scratch/rec1248-20261111/check14.py), which with the product tau_1 # p624 settles m*(1248) = 13.  The norm bound for 5
 # had left orders 14 and 15 open there.
-PROOFS = {1248: (13, 'proofs/proof1248.py'), 1456: (11, 'proofs/proof1456.py')}
+PROOFS = {1248: (13, 'proofs/proof1248.py'), 1456: (11, 'proofs/proof1456.py'),
+          2240: (12, 'proofs/proof2240.py'), 2400: (18, 'proofs/proof2400.py'),
+          3168: (16, 'proofs/proof3168.py'),
+          3264: (16, 'proofs/proof3264_3456.py'), 3456: (17, 'proofs/proof3264_3456.py'),
+          6560: (14, 'proofs/primepower.py'), 6592: (14, 'proofs/primepower.py'),
+          13120: (15, 'proofs/primepower.py'), 13184: (15, 'proofs/primepower.py')}
 
 
 def proved(n, hi, file):
-    """Runs the program file, of the repository, as the proof that no sequence of length n has order hi + 1: its
-    length N and order M are those, and its check of its certificate PSI, which asserts every step, passes."""
-    proof = runpy.run_path(os.path.join(HERE, file))
-    assert (proof['N'], proof['M']) == (n, hi + 1), (n, hi, proof['N'], proof['M'])
-    proof['check'](proof['PSI'])
+    """The checker returns the (length, upper bound) pairs its certificates prove."""
+    bounds = runpy.run_path(os.path.join(HERE, file))['bounds']()
+    assert (n, hi) in bounds, (n, hi, file, bounds)
 
 
 # The symmetric-only proofs (2026-11-11; dreeves's README, [SYC]).  BGPW's Symmetry Conjecture: if some sequence of
@@ -837,7 +841,7 @@ def explicit_lo():
     whose parts are of one symmetry is of it too, its order the least of theirs."""
     ex = explicit()
     orders = {key: order(a) for key, a in ex.items()}
-    top = max(NMAX, *(n for n, _ in ex))
+    top = max(NMAX, *PROOFS, *(n for n, _ in ex))
     lo, why, part = [0] * (top + 1), [['none']] * (top + 1), [False] * (top + 1)
     for n in range(1, top + 1):
         cands = ([(0, ['none'])] + [(o, ['example', label]) for (k, label), o in orders.items() if k == n]
@@ -860,6 +864,19 @@ def build(n):
     return rule[why[0]]()
 
 
+def upper(n):
+    """The least upper bound at n, paired with the first reason attaining it."""
+    cited = CITED.get(n, [])
+    his = ([(0, ['odd'])] * (n % 2) + [(two(n), ['two'])]
+           + [(residue3(n), ['residue', 3]) for _ in [0] if n % 2 == 0 and n % 3]
+           + [(norm(n, p), ['norm', p]) for p in PRIMES if n % p]
+           + [(m - 1, ['residue', chain[-1]]) for k, (m, chain, _) in RESIDUE.items() if k == n]
+           + [(hi, ['proof', file]) for k, (hi, file) in PROOFS.items() if k == n]
+           + [(prop44(n), ['prop44'])]
+           + [(c[1], c[2]) for c in cited if c[1] is not None])
+    return min(his, key=lambda c: c[0])
+
+
 def row(n):
     """[lo, hi, loWhy, hiWhy] of the length n: lo the best of its explicit lo, Table 2's and the new results', hi the
     least of the upper bounds that its tests, claims, proofs and citations give, each with its reason, the first of the
@@ -873,17 +890,30 @@ def row(n):
     cited = CITED.get(n, [])
     lo, lw = max([(lo_x[n], list(why_x[n]))] + [(v[0], ['table2']) for k, v in TABLE2.items() if k == n]
                  + [(NEW[k][0], ['page', who]) for k, who in EXAMPLE_BY.items() if k == n], key=lambda c: c[0])
-    his = ([(0, ['odd'])] * (n % 2) + [(two(n), ['two'])]
-           + [(residue3(n), ['residue', 3]) for _ in [0] if n % 2 == 0 and n % 3]
-           + [(norm(n, p), ['norm', p]) for p in PRIMES if n % p]
-           + [(m - 1, ['residue', chain[-1]]) for k, (m, chain, _) in RESIDUE.items() if k == n]
-           + [(hi, ['proof', file]) for k, (hi, file) in PROOFS.items() if k == n]
-           + [(prop44(n), ['prop44'])]
-           + [(c[1], c[2]) for c in cited if c[1] is not None])
-    hi, hw = min(his, key=lambda c: c[0])
+    hi, hw = upper(n)
     assert lo <= hi, (n, lo, hi, lw, hw)
     assert all(c[0] <= lo <= hi <= (hi if c[1] is None else c[1]) for c in cited), (n, cited, lo, hi)
     return [lo, hi, lw, hw]
+
+
+def downloadable(n, m, signs, source):
+    """One checked witness, its appendix row and its downloadable left-half code."""
+    hi, hw = upper(n)
+    assert n > NMAX and len(signs) == n and 0 < m <= hi
+    path = f'pagedata/{n}.hex'
+    return n, [m, hi, ['file', source, path], hw], to_hex(signs, m)
+
+
+def center_examples():
+    """The four long words that supply the centers of Table 6."""
+    source = 'proofs/symcenters.py'
+    proof = runpy.run_path(os.path.join(HERE, source))
+    out = []
+    for n, m in proof['ORDERS'].items():
+        signs = proof['witness'](n)
+        proof['check'](n, signs)
+        out.append(downloadable(n, m, signs, source))
+    return out
 
 
 @lru_cache(maxsize=None)
@@ -897,9 +927,8 @@ def file_examples():
         signs = proof['witness'](n)
         assert proof['check'](signs)[m] == int(recipe['degree15'])
         assert n > NMAX and two(n) == m
-        path = f'pagedata/{n}.hex'
-        out.append((n, [m, two(n), ['file', source, path], ['two']], to_hex(signs, m)))
-    return out
+        out.append(downloadable(n, m, signs, source))
+    return out + center_examples()
 
 
 @lru_cache(maxsize=None)
@@ -913,7 +942,7 @@ def rows():
     _, why_x = explicit_lo()
     for n, (m, chain, sweep) in RESIDUE.items(): assert chain_none(n, m, chain, sweep, RESIDUE_CAP), (n, m, chain)
     for n, (hi, file) in PROOFS.items(): proved(n, hi, file)
-    out = {n: row(n) for n in sorted({*range(1, NMAX + 1), *(n for n, _ in explicit())})}
+    out = {n: row(n) for n in sorted({*range(1, NMAX + 1), *PROOFS, *(n for n, _ in explicit())})}
     for n, file_row, _ in file_examples():
         assert n not in out
         out[n] = file_row

@@ -51,6 +51,44 @@ def q_the_page_shows_the_witnesses():
         assert re.findall(rf'<code id="{id_}">([0-9A-F]+)</code>', page) == [witness_lines(name)[0]['code']], id_
 
 
+def q_global_counts_include_the_spacing_of_sign_sums():
+    # Replicata: compare entropy.py's reported whole-word counts with counts
+    # of palindromes of length 400 whose two or four residue sums are zero.
+    # Expectata: each residue orbit balances independently, giving one or two
+    # central binomial factors. Rounding and Stirling cost less than .06 bits.
+    # Resultata before: the Gaussian and tilted counts lost one bit per row.
+    from math import comb, log2
+    for q, orbits in ((2, 1), (4, 2)):
+        n = 400
+        code = 'C' * (n // 8)
+        out = subprocess.run([sys.executable, '-B', os.path.join(TILTED, 'entropy.py'),
+                              str(n), '2', code, str(q)], text=True, capture_output=True, timeout=60)
+        assert out.returncode == 0, out.stderr
+        actual = orbits * log2(comb(n//(2*orbits), n//(4*orbits)))
+        rows = re.findall(r'Gaussian log2E ([-.\d]+).*?tilted log2E ([-.\d]+)', out.stdout)
+        assert len(rows) == 2
+        for gauss, tilted in rows:
+            assert max(abs(float(x)-actual) for x in (gauss, tilted)) < .06, (q, rows, actual)
+
+
+def q_sign_spacing_matches_the_full_integer_lattice():
+    # A single sign flip moves by twice its moment-and-pin column. Compare
+    # the determinant of all such moves with the model's lattice spacing,
+    # at powers of two of opposite symmetry and nonunit column determinant.
+    from math import isclose, log2
+    from sympy import Matrix
+    from sympy.matrices.normalforms import hermite_normal_form
+    sys.path.insert(0, TILTED)
+    from entropy import Rows
+    for n, m, qs in ((128, 7, (3, 8)), (256, 8, (8, 9))):
+        word = [(-1)**i.bit_count() for i in range(n)]
+        pins = [(q, [sum(word[r::q]) for r in range(q)]) for q in qs]
+        rows = Rows(n, m, pins)
+        volume = abs(int(hermite_normal_form(2*Matrix(rows.A)).det()))
+        assert volume > 2**rows.rho
+        assert isclose(rows.sign_logdet(), log2(volume), rel_tol=0, abs_tol=1e-10)
+
+
 def q_the_repeat_filter_is_exact_and_small():
     # Replicata: tilted.first_sight, fed 200,000 distinct 16-byte sign words (the two 64-bit words of 74 outer signs, as at 528:12 with W = 190), each twice, under tracemalloc.
     # Expectata: True exactly the first time a word is offered, so a repeat within one beam's batch or a later one is dropped and nothing new is; the filter holds under 64 MiB.

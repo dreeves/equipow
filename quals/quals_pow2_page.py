@@ -236,8 +236,10 @@ STONG = [[[144, 8]] * 2 + [[192, 9]] * 4, [[48, 6]] * 3 + [[112, 7]] + [[192, 9]
 def f_power(L, j):
     """f^{#L} # τ_j written out as a join of products of blocks, f the 2^24 construction JOIN24: by distributivity, one
     product per choice of one of JOIN24's two products for each of the L factors f, times τ_j ([2^j, j]) when j > 0.
-    Its lengths sum to 2^(24L + j) and its order is 25L + j."""
-    return [sum(choice, []) + [[2 ** j, j]] * (j > 0) for choice in itertools.product(JOIN24, repeat=L)]
+    Its lengths sum to 2^(24L + j) and its order is 25L + j.  (A j over 40 as τ's of at most 40, since 2026-11-30, a harness change: pow2_of reads the data back from
+    node's own JSON, which prints 2^55 as 36028797018963970.)"""
+    taus = [[2 ** t, t] for t in [40] * (j // 40) + [j % 40] if t]
+    return [sum(choice, []) + taus for choice in itertools.product(JOIN24, repeat=L)]
 
 
 def kinds_cols():
