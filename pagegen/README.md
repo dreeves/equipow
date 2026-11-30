@@ -4,7 +4,7 @@ This file is all Claude (Fable 5.2, and Opus 5.5 for preview.py).
 
 The two programs that compute the bounds [the page](https://equipow.dreev.es) charts, and write them to [../pagedata/](../pagedata/). m\*(n) is the largest order of a sequence of length n: the largest m for which {1, …, n} splits into two parts whose power sums agree for the exponents 0, …, m − 1.
 
-    python3 -B pagegen/mstar.py     # about 4 minutes; writes pagedata/mstar.js
+    python3 -B pagegen/mstar.py     # about 10 minutes; writes pagedata/mstar.js
     python3 -B pagegen/pow2.py      # a few seconds; writes pagedata/pow2.js
 
 Both run from any directory. They need numpy, sympy, scipy and ortools, the last two through [../engine/](../engine/), which mstar.py imports.
