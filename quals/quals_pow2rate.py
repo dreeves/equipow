@@ -30,8 +30,8 @@ class PowerOfTwoRate(unittest.TestCase):
                     self.assertTrue(all(0 <= x < b for x in d[1:]))
                     self.assertEqual(min(d) >= 0, r in reachable, (a,b,t,r))
 
-    def test_published_words_and_length_identity(self):
-        # Replicata: read the two words signed on the page, then calculate the
+    def test_published_sequences_and_length_identity(self):
+        # Replicata: read the two sequences signed on the page, then calculate the
         # normalized coefficients of the length shown in the proof.
         # Expectata: orders 15 and 15, length exactly 2^3034, order at least
         # 3540, exceeding 7k/6. A change of one bit destroys order 15.
@@ -39,10 +39,10 @@ class PowerOfTwoRate(unittest.TestCase):
         import pow2rate as p
         page = (ROOT/'index.html').read_text()
         for n in (1728, 7360):
-            word, = re.findall(fr'<code id="{n}:15">([0-9A-F]+)</code>', page)
-            p.check_word(n, 15, word)
+            code, = re.findall(fr'<code id="{n}:15">([0-9A-F]+)</code>', page)
+            p.check_code(n, 15, code)
             with self.assertRaises(AssertionError):
-                p.check_word(n, 15, format(int(word,16)^1, f'0{len(word)}X'))
+                p.check_code(n, 15, format(int(code,16)^1, f'0{len(code)}X'))
         counts = p.coefficients(115,27,236,2**(3034-6*236))
         self.assertGreaterEqual(min(counts), 0)
         self.assertEqual(sum(d * 1728**(236-j) * 7360**j for j,d in enumerate(counts)), 2**3034)
@@ -63,14 +63,14 @@ class PowerOfTwoRate(unittest.TestCase):
         self.assertIn(r'c=\sup_{\substack{n>1\\3\nmidn}}\frac{m^*(n)}{\log_2n}', formulas(body))
         self.assertIn(r'm^*(2^{3034})\ge3540', formulas(body))
         # Native links lead to the appendix entries, whose actual codes must
-        # be the words used in the proof (the site reserves code anchors for
+        # be the sequences used in the proof (the site reserves code anchors for
         # named KaTeX links). Check both the destination and its data.
         from pow2rate import chart
-        examples = {n:word for n,word,_ in chart('mstar')['examples']}
+        examples = {n:code for n,code,_ in chart('mstar')['examples']}
         for n in (960,1632,1728,7360,7712,7744,7840):
             self.assertIn(f'href="#entry-{n}"', body)
-            word, = re.findall(fr'<code id="{n}:15">([0-9A-F]+)</code>',page)
-            self.assertEqual(examples[n], word)
+            code, = re.findall(fr'<code id="{n}:15">([0-9A-F]+)</code>',page)
+            self.assertEqual(examples[n], code)
         self.assertIn('href="https://github.com/dreeves/equipow/blob/main/proofs/pow2rate.py"', body)
 
     def test_every_nearby_upper_bound_and_every_catalogued_block(self):
@@ -105,20 +105,20 @@ class PowerOfTwoRate(unittest.TestCase):
                 self.assertEqual(shortest_joins(firsts),
                                  [min(n for n in possible if n%q == r) for r in range(q)])
 
-    def test_first_strict_finite_improvement_and_its_four_words(self):
-        # Replicata: check the four signed words, build the order-405 join
+    def test_first_strict_finite_improvement_and_its_four_sequences(self):
+        # Replicata: check the four sign sequences, build the order-405 join
         # and look for the exponents allowed by the independent mod-9 bound.
         # Expectata: 347 is the first exponent whose catalogue ratio exceeds
         # 7/6 and the page states the finite result. Resultata before: the
-        # two-word finite example was at exponent 3034.
+        # two-block finite example was at exponent 3034.
         import pow2rate as p
         page = (ROOT/'index.html').read_text()
-        words = [960, 1728, 7360, 7712]
-        for n in words:
-            word, = re.findall(fr'<code id="{n}:15">([0-9A-F]+)</code>', page)
-            p.check_word(n, 15, word)
+        lengths = [960, 1728, 7360, 7712]
+        for n in lengths:
+            code, = re.findall(fr'<code id="{n}:15">([0-9A-F]+)</code>', page)
+            p.check_code(n, 15, code)
         join = p.join347()
-        self.assertTrue(all(set(factors) <= set(words) and len(factors) == 27 and count > 0
+        self.assertTrue(all(set(factors) <= set(lengths) and len(factors) == 27 and count > 0
                             for count, factors in join))
         from math import prod
         self.assertEqual(sum(count*prod(factors) for count,factors in join), 1 << 347)
@@ -149,7 +149,7 @@ class PowerOfTwoRate(unittest.TestCase):
                       re.findall(r'\\lfloor(\d+)/(\d+)\\rfloor=(\d+)', visible))
 
     def test_first_excess_45_and_the_interval_for_every_first(self):
-        # Replicata: substitute t = 21 into the six-word construction, then
+        # Replicata: substitute t = 21 into the six-block construction, then
         # compare the general interval with every first in the plotted data.
         # Expectata: the construction attains 45 at the first allowable
         # exponent and both interval endpoints enclose every recorded first.
@@ -212,9 +212,9 @@ class PowerOfTwoRate(unittest.TestCase):
         joins = first_joins()
         self.assertEqual(set(joins), set(expected))
         for k,parts in joins.items():
-            self.assertTrue(all(count > 0 for count,word in parts))
-            self.assertEqual(sum(count*prod(word) for count,word in parts), 1<<k)
-            self.assertEqual(min(sum(orders[n] for n in word) for _,word in parts), k+expected[k])
+            self.assertTrue(all(count > 0 for count,factors in parts))
+            self.assertEqual(sum(count*prod(factors) for count,factors in parts), 1<<k)
+            self.assertEqual(min(sum(orders[n] for n in factors) for _,factors in parts), k+expected[k])
 
     def test_alphabet_with_no_coprime_pair(self):
         # Replicata: take 6,10,15 and all its t-factor products. Enumerate
@@ -279,7 +279,7 @@ class PowerOfTwoRate(unittest.TestCase):
         rows = chart('pow2')['cols']
         self.assertEqual((rows[102][0], rows[166][0]), (120,194))
 
-    def test_two_words_approach_the_real_line(self):
+    def test_two_sequences_approach_the_real_line(self):
         # Replicata: first check an entire lifted decomposition. Then check
         # the integer congruence and residual threshold of a much closer fit.
         # Expectata: a single top product plus shorter products suffices; the

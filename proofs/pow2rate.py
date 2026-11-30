@@ -4,7 +4,7 @@
 Two order-15 sequences give products of length 64**t * 115**j * 27**(t-j)
 and order 15*t. Sum their lengths to 2**k and concatenate the products.
 The page gives the proof for every sufficiently large k. This program checks
-the words, the finite example at exponent 3034, and the explicit joins
+the two sign sequences, the finite example at exponent 3034, and the explicit joins
 and modulo-27 exclusions for all catalogue firsts through excess 58. It
 also expands joins attaining the earliest possible catalogue exponent and
 checks the constants in their density bound.
@@ -36,17 +36,17 @@ def coefficients(a, b, t, amount):
     return [amount, *reversed(digits)]
 
 
-def check_word(n, m, word):
-    """Expand the hex half-word, reflect it, and check its exact order by moments."""
-    assert n == 8*len(word) and word == format(int(word,16), f'0{len(word)}X')
-    half = [2*int(b)-1 for b in format(int(word,16), f'0{n//2}b')]
+def check_code(n, m, half_code):
+    """Expand the hexadecimal code for the first half, reflect it, and check its exact order by moments."""
+    assert n == 8*len(half_code) and half_code == format(int(half_code,16), f'0{len(half_code)}X')
+    half = [2*int(b)-1 for b in format(int(half_code,16), f'0{n//2}b')]
     signs = half + [(-1)**m*s for s in reversed(half)]
     moments = [sum(s*i**j for i,s in enumerate(signs)) for j in range(m+1)]
     assert moments[:m] == [0]*m and moments[m] != 0, (n,m,moments)
 
 
 def join347():
-    """A join of products of 27 order-15 words, as (multiplicity, factors)."""
+    """A join of products of 27 order-15 sequences, as (multiplicity, factors)."""
     join = [(1, [7712] + [n]*26) for n in (7360, 1728)]
     amount, rem = divmod(2**347 - sum(prod(w) for _,w in join), 64**27)
     assert rem == 0
@@ -129,7 +129,7 @@ def chart(name):
 
 
 def catalogue():
-    """Admit every reported lower bound in both charts and every longer page word."""
+    """Admit every reported lower bound in both charts and every longer sequence on the page."""
     mstar, pow2 = chart('mstar'), chart('pow2')
     page = (Path(__file__).resolve().parents[1] / 'index.html').read_text()
     blocks = [(n,col[0]) for n,col in enumerate(mstar['cols'],1)]
@@ -213,8 +213,8 @@ def check_columns():
             if shortest_joins(products[m])[(1 << k) % 27] <= 1 << k]
 
 
-def six_word_join(t, length):
-    """Expand the six-word threshold construction into (count, factor lengths)."""
+def six_block_join(t, length):
+    """Expand the six-block threshold construction into (count, factor lengths)."""
     r, rem = divmod(length, 32**t)
     assert rem == 0 and t >= 6 and 25*r >= 29*230**t
     parts = []
@@ -234,7 +234,7 @@ def six_word_join(t, length):
         r, rem = divmod(r-e*241, 30)
         assert rem == 0 and r >= 0
     parts.append((r, [960]*t))
-    return [(count,word) for count,word in parts if count]
+    return [(count,factors) for count,factors in parts if count]
 
 
 def first_at_bound(k, t, b):
@@ -246,10 +246,10 @@ def first_at_bound(k, t, b):
     q, remainder = divmod(remaining - copies*1728**t, 960**2)
     assert remainder == 0
     parts = [(1, head), (copies, [1728]*t)]
-    parts.extend((c, [960, 960] + word) for c, word in six_word_join(t-2, q))
-    assert sum(c*prod(word) for c, word in parts) == 2**k
+    parts.extend((c, [960, 960] + factors) for c, factors in six_block_join(t-2, q))
+    assert sum(c*prod(factors) for c, factors in parts) == 2**k
     assert 2**(15*(k-1)) < 7360**(15*t-1)
-    return [(c, word) for c, word in parts if c]
+    return [(c, factors) for c, factors in parts if c]
 
 
 def first_joins():
@@ -257,7 +257,7 @@ def first_joins():
 
     Each row specifies k,j,t,h and product lengths to subtract from 2^k.
     Then subtract e copies of 2^j·1728^t, with e chosen mod 5^h. The
-    remaining length is 2^j·960^h times a six-word length of depth t-h.
+    remaining length is 2^j·960^h times a six-block length of depth t-h.
     """
     cases = [
         (261,4,20,3, [[1504,7712]+[2368]*4+[7360]*15]),
@@ -270,16 +270,16 @@ def first_joins():
     ]
     joins = {}
     for k,j,t,h,heads in cases:
-        remaining = (1<<k) - sum(prod(word) for word in heads)
+        remaining = (1<<k) - sum(prod(factors) for factors in heads)
         correction = [1<<j]+[1728]*t
         e = remaining*pow(prod(correction), -1, 5**h) % (5**h)
         fixed = [1<<j]+[960]*h
         length, rem = divmod(remaining-e*prod(correction), prod(fixed))
         assert rem == 0
-        parts = [(1,word) for word in heads] + [(e,correction)]
-        parts.extend((c, fixed+word) for c,word in six_word_join(t-h,length))
-        joins[k] = [(c,word) for c,word in parts if c]
-        assert sum(c*prod(word) for c,word in joins[k]) == 1<<k
+        parts = [(1,factors) for factors in heads] + [(e,correction)]
+        parts.extend((c, fixed+factors) for c,factors in six_block_join(t-h,length))
+        joins[k] = [(c,factors) for c,factors in parts if c]
+        assert sum(c*prod(factors) for c,factors in joins[k]) == 1<<k
     return joins
 
 
@@ -295,7 +295,7 @@ def first_exponents():
     start = len(lower)
     lower.extend([0]*(max(joins)+1-start))
     for k,parts in joins.items():
-        lower[k] = min(sum(order[n] for n in word) for _,word in parts)
+        lower[k] = min(sum(order[n] for n in factors) for _,factors in parts)
     for k in range(start,len(lower)):
         lower[k] = max(lower[k], max(lower[j]+lower[k-j] for j in range(1,k//2+1)))
     excesses = range(43,59)
@@ -312,8 +312,8 @@ def check():
     root = Path(__file__).resolve().parents[1]
     page = (root/'index.html').read_text()
     for n in (960,1632,1728,7360,7712,7744,7840):
-        word, = re.findall(fr'<code id="{n}:15">([0-9A-F]+)</code>', page)
-        check_word(n,15,word)
+        half_code, = re.findall(fr'<code id="{n}:15">([0-9A-F]+)</code>', page)
+        check_code(n,15,half_code)
 
     assert 1728 == 64*27 and 7360 == 64*115 and 7360**7 < 2**90
     assert 1728**2 < 3**15  # The second block is shorter in the transfer for every 3-coprime length.
@@ -338,7 +338,7 @@ def check():
     heads = (7360, 7712, 7744, 7840)
     for b, offset, (k, t) in zip(heads, (0, 5, 4, 2), ((758,59), (591,46), (2672,208), (1092,85))):
         assert (7360*2**offset-b) % 9 == 0
-        assert all(len(word) == t for _, word in first_at_bound(k, t, b))
+        assert all(len(factors) == t for _, factors in first_at_bound(k, t, b))
     # In the density formula, 2**A_b is nums[b]/denom.  All intervals
     # A_b < x < u are nonempty, and the resulting lower bound exceeds 9/500.
     denom = 25*7360**2

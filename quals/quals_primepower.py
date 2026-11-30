@@ -1,7 +1,7 @@
 """Prime-power bounds at 6560, 6592 and their doubles.
 
 Replicata: construct the prescribed polynomial for both signs of the offset,
-check every residue class directly, and expand the two lower-bound words.
+check every residue class directly, and expand the two lower-bound sequences.
 Expectata: exactly one nonzero signed class contribution modulo p^a, the
 strict degree inequality is essential, and both lower bounds are attained.
 Resultata before: neither length had a checked upper bound on the page.
@@ -56,9 +56,9 @@ def q_both_products_have_exact_order_14():
         [h] = re.findall(fr'<code id="{n}:{old_order}">([0-9A-F]+)</code>', page)
         a = [2*int(x)-1 for x in f'{int(h,16):0{n//2}b}']
         a += [(-1)**old_order*x for x in reversed(a)]
-        word = [t*x for x in a for t in block]
-        assert len(word) == n*len(block)
-        assert next(j for j in range(15) if sum(x*i**j for i,x in enumerate(word))) == 14
+        signs = [t*x for x in a for t in block]
+        assert len(signs) == n*len(block)
+        assert next(j for j in range(15) if sum(x*i**j for i,x in enumerate(signs))) == 14
 
 
 def q_both_doubles_have_the_forced_mod_3_shape():
@@ -128,6 +128,83 @@ def q_mod_9_subclasses_require_nineteen_minority_signs():
         size = len(range(r, n, 9))
         least.append(next(k for k in range(size+1) if (size-2*k) % 9 == 0))
     assert least == [8, 8, 3] and sum(least) > 10
+
+
+def q_leading_unit_checks_each_physical_class_and_the_strict_edge():
+    # The class-isolating weight must vanish at the original order h.
+    from math import comb
+    f=runpy.run_path(str(PROOF))
+    for p,a,offset in ((3,4,-1),(5,4,-1),(7,4,-1),(3,8,-1),(5,4,1),(7,4,3)):
+        n=p**a+offset
+        h=(a-1)*(p-1)
+        target,roots=f['polynomial'](p,a,offset)
+        weight=lambda i: prod(i-z for z in roots)
+        sums=[sum(weight(i) for i in range(r,n,p))%p**a for r in range(p)]
+        assert f['leading_unit'](p,a,offset)==(n,h,sums[target])
+        assert sums[target] and all(not v for r,v in enumerate(sums) if r!=target)
+        for r in range(p):
+            if len(range(r,n,p))!=p**(a-1):
+                assert all(weight(i)%p**a==0 for i in range(r,n,p))
+    # The original order-(h+1) bound at this edge permits a degree-h
+    # weight. It cannot establish the stronger leading-coefficient claim.
+    _,roots=f['polynomial'](3,3,-1)
+    assert len(roots)==4
+    try:
+        f['leading_unit'](3,3,-1)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError('degree equal to the original order')
+    thue=[(-1)**i.bit_count() for i in range(8)]
+    assert sum(x*comb(i,2) for i,x in enumerate(thue))==0
+
+
+def q_leading_units_match_three_genuine_sequences():
+    from math import comb
+    from quals_index import column_signs,mstar_data
+    d=mstar_data()
+    page=(ROOT/'index.html').read_text()
+    [code]=re.findall(r'<code id="3280:13">([0-9A-F]+)</code>',page)
+    half=[2*int(x)-1 for x in f'{int(code,16):01640b}']
+    base=half+[-x for x in reversed(half)]
+    double=[v for x in base for v in (x,-x)]
+    for n,h,p,w in [(80,6,3,column_signs(d,80)),(624,12,5,column_signs(d,624)),(6560,14,3,double)]:
+        assert len(w)==n
+        assert all(sum(x*comb(i,j) for i,x in enumerate(w))==0 for j in range(h))
+        assert sum(x*comb(i,h) for i,x in enumerate(w))%p
+
+
+def q_subclasses_force_units_at_736_and_2192_and_at_other_primes():
+    from itertools import product
+    from math import comb
+    proof=runpy.run_path(str(PROOF))
+    for p,a,j,d in ((3,6,2,7),(3,7,2,5),(3,14,3,17),(5,7,2,7),(5,7,2,19),
+                     (7,9,2,33)):
+        h=(a-1)*(p-1)
+        n=p**a+d
+        r,E,minimum=proof['subclass_unit'](p,a,j,d)
+        sizes=[len(range(i,n,p**j)) for i in range(r,p**j,p)]
+        assert 2*(sum(sizes)//2)+1==sum(sizes)==p**(a-1)+E
+        # Direct least numbers of exceptions for all subbins, independent of the proof formula.
+        assert minimum==sum(next(e for e in range(p) if (s-2*e)%p==0) for s in sizes)>E//2
+        assert all(x%p**(a-1)==0 for x in proof['cyclic'](h+1,p))
+        assert all(comb(p**j,k)%p==0 for k in range(1,p**j))
+    # Below the first usable ninth-class order, the actual length-32 order-five
+    # Thue–Morse polynomial can be viewed at order four; c4 is zero.
+    w=[(-1)**i.bit_count() for i in range(32)]
+    assert all(sum(v*comb(i,k) for i,v in enumerate(w))==0 for k in range(5))
+    try:
+        proof['subclass_unit'](3,3,2,5)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError('coarse residue at insufficient order')
+    from quals_index import mstar_data,column_signs
+    data=mstar_data()
+    for n,h in ((736,10),(2192,12)):
+        signs=column_signs(data,n)
+        assert len(signs)==n and all(sum(x*comb(i,k) for i,x in enumerate(signs))==0 for k in range(h))
+        assert sum(x*comb(i,h) for i,x in enumerate(signs))%3
 
 
 if __name__ == '__main__':

@@ -161,8 +161,8 @@ def q_lattice_radius_distinguishes_an_empty_sign_search():
     minimum = int(re.search(r'\\\(\\lVert a\\rVert\^2=(\d+)\\\)', example).group(1))
 
     def moments(half):
-        word = half + half[::-1]
-        return [sum(sign * i**k for i, sign in enumerate(word)) for k in range(m)]
+        signs = half + half[::-1]
+        return [sum(sign * i**k for i, sign in enumerate(signs)) for k in range(m)]
 
     h = n // 2
     assert (n, m) == (8, 4) and len(vector) == h and moments(vector) == [0] * m, vector
@@ -220,8 +220,8 @@ def q_section_states_the_dimensions():
         assert len(mine) == 1 and f'\\(d = {d}\\)' in mine[0], (n, d, mine)
 
 
-def q_order_one_returns_every_antisymmetric_word():
-    # Replicata: request every order-1 antisymmetric word at lengths 2 and 4. The moment rows vanish
+def q_order_one_returns_every_antisymmetric_sequence():
+    # Replicata: request every order-1 antisymmetric sequence at lengths 2 and 4. The moment rows vanish
     # identically on this symmetry, so the integer kernel has full dimension.
     # Expectata: each possible first half occurs exactly once, and both enumerations finish.
     code = ('Print[ExportString[Table[CheckAbort[With[{r=latticeSearch[n,1,-1,"Want"->Infinity]},'
@@ -229,8 +229,8 @@ def q_order_one_returns_every_antisymmetric_word():
     results = run(code)
     assert len(results) == 2, results
     for n, actual in zip((2, 4), results):
-        words = [list(v) + [-a for a in reversed(v)] for v in itertools.product((-1, 1), repeat=n//2)]
-        assert actual == [sorted(words), True], (n, actual)
+        sequences = [list(v) + [-a for a in reversed(v)] for v in itertools.product((-1, 1), repeat=n//2)]
+        assert actual == [sorted(sequences), True], (n, actual)
 
 
 def q_cut_off_search_is_not_complete():

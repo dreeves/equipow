@@ -94,6 +94,62 @@ def packed(values, moduli):
 
 
 class Quals(unittest.TestCase):
+    def test_unit_replays_without_numpy(self):
+        # Only the original order-eleven meet uses numpy. The new calculation
+        # uses integer certificates and a few thousand four-subset matches.
+        script="import sys; sys.path.insert(0,sys.argv[1]); import proof752; proof752.leading_unit()"
+        result=subprocess.run([sys.executable,'-I','-S','-c',script,str(Path(proof.__file__).parent)],
+                              capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_sparse_leading_unit(self):
+        # Replicata: at order ten impose the cubic count vectors of order eleven.
+        # Expectata: eight placements per orientation, all impossible in the free class.
+        expected = ((11407, 11407), 8, 0)
+        self.assertEqual(proof.leading_unit(), (expected, expected))
+        code = next(h for label, _, h in mstar.PAGE_CODES if label == 'equipow p752')
+        signs = from_hex(code, 10)
+        self.assertEqual(power_sums(signs, 10), (0,) * 10)
+        self.assertNotEqual(sum(v*comb(i, 10) for i,v in enumerate(signs)) % 3, 0)
+
+    def test_sparse_supports_and_planted_matches(self):
+        counts = (7, 4, 5)
+        planted = ((3, 6, 12, 21), (1, 4, 19, 22))
+        for m in (4, 6, 8):
+            case = proof.Case(32, m, 3, counts, (0, 1))
+            for i in range(2):
+                one = proof.Case(32, m, 3, counts, (i,))
+                target = one.contribution((planted[i],))
+                self.assertEqual(sorted(proof.four_supports(one, target)),
+                     [s for s in combinations(one.classes[0], 4) if one.holds((s,), target)])
+            a, b = (list(combinations(cls, 4))[::17] for cls in case.classes)
+            a.append(planted[0])
+            b.append(planted[1])
+            target = case.contribution(planted)
+            self.assertEqual(sorted(proof.matched_supports(case, (a,b), target)),
+                sorted((s,t) for s in a for t in b if case.holds((s,t), target)))
+
+    def test_free_jet_substitution_and_cubic_coset(self):
+        for n, order in ((20, 3), (32, 6), (32, 7)):
+            signs = tuple(1 if i%7 < 3 else -1 for i in range(n))
+            total = tuple(sum(s*comb(i,j) for i,s in enumerate(signs)) for j in range(order))
+            for r in range(3):
+                free = signs[r::3]
+                jets = tuple(sum(s*comb(t,j) for t,s in enumerate(free)) for j in range(order))
+                fixed = {i:s for i,s in enumerate(signs) if i%3 != r}
+                self.assertEqual(proof.free_jets(fixed, r, total), jets)
+                d = tuple(sum(free[i::3]) for i in range(3))
+                self.assertIn(d, proof.cubic_coset(len(free), jets))
+                # Cramer's rule on the two cyclic shifts gives an independent exact oracle.
+                v = [sum(c*sum((-1)**(j-k)*comb(j,k) for k in range(i,j+1,3))
+                         for j,c in enumerate(jets)) for i in range(3)]
+                g = [sum((-1)**(order-k)*comb(order,k) for k in range(i,order+1,3))
+                     for i in range(3)]
+                sizes = [len(free[i::3]) for i in range(3)]
+                self.assertEqual(set(proof.cubic_coset(len(free), jets)),
+                    {d for d in product(*(range(-t,t+1,2) for t in sizes))
+                     if in_span(tuple(x-y for x,y in zip(d,v)), g)})
+
     def test_complete_cover(self):
         result = proof.verify_all()
         self.assertEqual(result['vectors'], ((4, 247, 125), (247, 4, 125)))

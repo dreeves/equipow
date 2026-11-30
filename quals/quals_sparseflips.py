@@ -22,9 +22,9 @@ def q_model_equals_direct_moments():
     # Expectata: the feasible pools are exactly those with zero ordinary moments.
     import sparseflips as f
     for (i,) in combinations(range(6), 1):
-        word = [(-1)**j * (1-2*(j in (i,11-i))) for j in range(12)]
+        signs = [(-1)**j * (1-2*(j in (i,11-i))) for j in range(12)]
         result, flips, _ = f.solve(12, 3, [i], {}, 3)
-        valid = all(sum(a*j**k for j,a in enumerate(word)) == 0 for k in range(3))
+        valid = all(sum(a*j**k for j,a in enumerate(signs)) == 0 for k in range(3))
         assert (result == 'OPTIMAL') == valid, (i,result,valid)
         assert flips == ([i] if valid else [])
 
@@ -39,17 +39,17 @@ def q_published_control():
     alignment = sum(a*(-1)**i for i,a in enumerate(left))
     assert abs(alignment) == 64
     left = [a * (alignment // abs(alignment)) for a in left]
-    word = left + [-a for a in reversed(left)]
+    signs = left + [-a for a in reversed(left)]
     flips = [i for i,a in enumerate(left) if a != (-1)**i]
     assert len(flips) == 18
-    profile = [sum(word[r::7]) for r in range(7)]
+    profile = [sum(signs[r::7]) for r in range(7)]
     status, found, _ = f.solve(200, 7, flips, {7:profile}, 5)
     assert status == 'OPTIMAL' and found == flips
-    assert f.verify(200, 7, found) == word
+    assert f.verify(200, 7, found) == signs
     profile[0] += 2
     assert f.solve(200, 7, flips, {7:profile}, 5)[0] == 'INFEASIBLE'
     # Now free every pair. Supply just the five class-sum profiles, with no position hints.
-    profiles = {p:[sum(word[r::p]) for r in range(p)] for p in (3,5,7,11,13)}
+    profiles = {p:[sum(signs[r::p]) for r in range(p)] for p in (3,5,7,11,13)}
     status, found, _ = f.solve(200, 7, list(range(100)), profiles, 60)
     assert status == 'OPTIMAL'
     recovered = f.verify(200, 7, found)

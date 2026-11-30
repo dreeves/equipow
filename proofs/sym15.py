@@ -64,9 +64,9 @@ def witness(n=N):
     return [a * signs[0] for a in signs]
 
 
-def moments(word, order):
+def moments(signs, order):
     """Coefficients of (x-1)^k, k=0 through order, by repeated synthetic division."""
-    coeff = list(reversed(word))
+    coeff = list(reversed(signs))
     result = []
     for _ in range(order):
         coeff = list(accumulate(coeff))
@@ -74,10 +74,10 @@ def moments(word, order):
     return result + [sum(coeff)]
 
 
-def check(word):
-    assert len(word) in RECIPES and word[0] == 1 and set(word) == {-1, 1}
-    assert all(a == -b for a, b in zip(word, reversed(word)))
-    jet = moments(word, M)
+def check(signs):
+    assert len(signs) in RECIPES and signs[0] == 1 and set(signs) == {-1, 1}
+    assert all(a == -b for a, b in zip(signs, reversed(signs)))
+    jet = moments(signs, M)
     assert jet[:M] == [0]*M and jet[M] != 0
     return jet
 

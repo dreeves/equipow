@@ -14,15 +14,15 @@ class SymmetryConstruction(unittest.TestCase):
         # Expectata: the normalized witness has exact order 15 and the control loses it.
         # Resultata before: the witness program lived only in scratch.
         import sym15
-        word = sym15.witness()
-        self.assertEqual(len(word), 795280)
-        self.assertEqual(word[0], 1)
-        self.assertTrue(all(a == -b for a, b in zip(word, reversed(word))))
-        jet = sym15.moments(word, 15)
+        signs = sym15.witness()
+        self.assertEqual(len(signs), 795280)
+        self.assertEqual(signs[0], 1)
+        self.assertTrue(all(a == -b for a, b in zip(signs, reversed(signs))))
+        jet = sym15.moments(signs, 15)
         self.assertEqual(jet[:15], [0] * 15)
         self.assertNotEqual(jet[15], 0)
-        word[0], word[-1] = -word[0], -word[-1]
-        self.assertNotEqual(sym15.moments(word, 1)[1], 0)
+        signs[0], signs[-1] = -signs[0], -signs[-1]
+        self.assertNotEqual(sym15.moments(signs, 1)[1], 0)
 
     def test_published_records(self):
         # Replicata: reconstruct the signed coefficients of every published length.
@@ -43,21 +43,21 @@ class SymmetryConstruction(unittest.TestCase):
         with self.assertRaises(KeyError):
             sym15.witness(16)
 
-    def test_transport_on_literal_words(self):
+    def test_transport_on_literal_sequences(self):
         # Replicata: construct both possible symmetries and undo a mirror pair.
         # Expectata: all moments through degree m-1 vanish only before the change.
         # Resultata before: the general construction had no checker in the repository.
         import symtransport
         for m in (2, 3, 4):
             half = symtransport.right_half(m)
-            word = [(-1)**m * a for a in reversed(half)] + half
-            self.assertEqual(len(word), symtransport.seed_length(m))
-            self.assertEqual(len(word) % (2 << m.bit_length()), 1 << m.bit_length())
+            signs = [(-1)**m * a for a in reversed(half)] + half
+            self.assertEqual(len(signs), symtransport.seed_length(m))
+            self.assertEqual(len(signs) % (2 << m.bit_length()), 1 << m.bit_length())
             def moments():
-                return [sum(a * math.comb(i, k) for i, a in enumerate(word)) for k in range(m)]
+                return [sum(a * math.comb(i, k) for i, a in enumerate(signs)) for k in range(m)]
             self.assertEqual(moments(), [0]*m)
-            word[0] *= -1
-            word[-1] *= -1
+            signs[0] *= -1
+            signs[-1] *= -1
             self.assertNotEqual(moments(), [0]*m)
 
     def test_transport_coordinates_and_bounds(self):

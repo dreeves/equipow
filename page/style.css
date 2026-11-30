@@ -505,7 +505,7 @@ blockquote.claude .attrib { color: var(--muted); }
    dreeves moved it into the chart's bar that day, under a sentence of his: there each of the two takes a row of the
    bar, and the sentence and the items are as wide as the running text (q_prose_has_one_measure). */
 .omit { list-style: none; margin: 0; padding-left: 0; display: grid; gap: 0.35rem; }
-.omit li, .mstar > details.ai { max-width: var(--measure); }
+.omit li, .mstar > details.ai, .pow2 > details.ai { max-width: var(--measure); }
 .omit input { margin: 0 0.5rem 0 0; }
 .chart-bar > p, .chart-bar > .omit { flex-basis: 100%; margin: 0; }
 .chart-bar > .omit { max-width: none; }

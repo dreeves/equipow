@@ -326,7 +326,7 @@ def q_symmetry_table_gives_each_order_s_length():
     # since the one at 2432.)
     assert got[13][2] < FROM and got[14][2] < FROM, (got[13][:3], got[14][:3])
     # Spec change (2026-11-26, dreeves: "get all that on the page"): the constructive
-    # proof replaces the Fourier threshold. Recompute the finite thresholds from the words.
+    # proof replaces the Fourier threshold. Recompute the finite thresholds from the sequences.
     import sym15
     import symtransport
     want = [(m, max(got[m][3], default=0) + 1) for m in range(1, 15)]

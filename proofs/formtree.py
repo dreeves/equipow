@@ -125,9 +125,9 @@ class Cell:
         key = (M, w)
         if key not in self.grids:
             order = pintree.digits_order(M)
-            word = [w[r] for r in order]
+            weights = [w[r] for r in order]
             G = 0
-            for _, v in pintree.triangular(M, self.m, self.e): G = gcd(G, sum(a * b for a, b in zip(word, v)))
+            for _, v in pintree.triangular(M, self.m, self.e): G = gcd(G, sum(a * b for a, b in zip(weights, v)))
             self.grids[key] = (2 * G, sum(a * b for a, b in zip(w, self.rep(M))))
         return self.grids[key]
 

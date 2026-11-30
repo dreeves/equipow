@@ -38,11 +38,11 @@ class FirstDensity(unittest.TestCase):
     def test_composite_atoms_do_not_change_residue_sums(self):
         # Replicata: admit every chart row as an atom, then expand the derived
         # ones. Expectata: their shortest modular joins agree at every order.
-        from firstdensity import base_words
+        from firstdensity import base_blocks
         from pow2rate import catalogue, shortest_products, shortest_joins
-        def profile(words):
-            return [shortest_joins(r) for r in shortest_products(words, 9, 93)]
-        self.assertEqual(profile(base_words()), profile(catalogue()))
+        def profile(blocks):
+            return [shortest_joins(r) for r in shortest_products(blocks, 9, 93)]
+        self.assertEqual(profile(base_blocks()), profile(catalogue()))
 
     def test_period_requires_a_power_of_three(self):
         # Replicata: request a period at a modulus outside the proof.
@@ -70,14 +70,14 @@ class FirstDensity(unittest.TestCase):
         # Expectata: both progressions enclose the same density and the finer
         # one supports the digits on the page. Resultata before: only the
         # elementary 1.8 percent lower bound was known.
-        from firstdensity import base_words, density_bounds
+        from firstdensity import base_blocks, density_bounds
         page = (ROOT/'index.html').read_text()
         proof, = re.findall(r'<p id="first-frequency">(.*?)</p>', page, re.S)
         lo, hi = map(Fraction, re.search(r'([\d.]+)\\%\\lt D\\lt([\d.]+)\\%', proof).groups())
         h = int(re.search(r'q=3\^\{?(\d+)\}?', proof)[1])
-        words = base_words()
-        early = density_bounds(words, 2)
-        a, b = density_bounds(words, h)
+        blocks = base_blocks()
+        early = density_bounds(blocks, 2)
+        a, b = density_bounds(blocks, h)
         self.assertLess(early[0], a)
         self.assertLess(b, early[1])
         self.assertLess(lo/100, a)

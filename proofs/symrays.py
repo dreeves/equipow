@@ -1,19 +1,19 @@
 """Integer checks for the exact-order argument in index.html#symrays.
 
 Run python3 -B proofs/symrays.py from a checkout. The symbolic doubling
-argument works for any input word, including a word of exact order zero.
+argument works for any input sign sequence, including one of exact order zero.
 """
 from functools import lru_cache
 from math import prod
 from pathlib import Path
 import re
 
-from pow2rate import chart, check_word
+from pow2rate import chart, check_code
 
 
-def folds(word,m):
-    """Three sign words at double the length for an input of exact order m."""
-    p = tuple(word)
+def folds(signs,m):
+    """Three sign sequences at double the length for an input of exact order m."""
+    p = tuple(signs)
     assert p and m>=0 and all(abs(s)==1 for s in p)
     reverse = tuple((-1)**m*s for s in p[::-1])
     opposite = tuple(-s for s in reverse)
@@ -34,7 +34,7 @@ def diagonal_doublings(j,D,k,d):
 def chart_intervals():
     """Certify [0,lo] as exact orders through the finite part of the proof."""
     page = (Path(__file__).resolve().parents[1]/'index.html').read_text()
-    words = {(int(n),int(m)):h for n,m,h in
+    half_codes = {(int(n),int(m)):h for n,m,h in
              re.findall(r'<code id="(\d+):(\d+)">([0-9A-F]+)</code>',page)}
     ms = chart('mstar')
     rows = dict(enumerate(ms['cols'],1))
@@ -44,8 +44,8 @@ def chart_intervals():
     def check_atom(n,m):
         if n==2**m:
             return  # Thue–Morse.
-        if (n,m) in words:
-            check_word(n,m,words[n,m])
+        if (n,m) in half_codes:
+            check_code(n,m,half_codes[n,m])
             return
         assert rows[n][:2]==[m,m], (n,m)
 
@@ -71,14 +71,14 @@ def chart_intervals():
     return lower
 
 
-def residue_words(lower):
-    """Choose a certified exact order for each residue used by the six-word bound."""
+def residue_seeds(lower):
+    """Choose a certified exact order for each residue used by the six-block bound."""
     seeds = [(j,u) for j,u in enumerate(lower) if u<=81 and
              (29*2**j)**15<=25**15*7360**(u+1)]
     return [next((j,u) for j,u in seeds if u%15==r) for r in range(15)]
 
 
 if __name__ == '__main__':
-    seeds = residue_words(chart_intervals())
+    seeds = residue_seeds(chart_intervals())
     print('Exact orders through exponent 148 and all fifteen large-order residues verified.')
     print(seeds)

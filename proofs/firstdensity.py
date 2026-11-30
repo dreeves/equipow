@@ -14,8 +14,8 @@ from math import gcd, prod
 from pow2rate import catalogue, chart, check_columns, product_rows, shortest_joins
 
 
-def base_words():
-    """Expand every derived chart atom into joins and products of shorter words."""
+def base_blocks():
+    """Expand every derived chart atom into joins and products of shorter blocks."""
     data = chart('mstar')
     rows = dict(enumerate(data['cols'], 1)) | {r[0]: r[1:] for r in data['past']}
     kept, derived = {(2, 1)}, set()
@@ -34,10 +34,10 @@ def base_words():
         else:
             assert reason[0] == 'joins'
             parts = reason[1]
-            assert sum(prod(n for n, _ in word) for word in parts) == 2**k
-            assert all(sum(u for _, u in word) >= m for word in parts)
+            assert sum(prod(n for n, _ in factors) for factors in parts) == 2**k
+            assert all(sum(u for _, u in factors) >= m for factors in parts)
             assert all(n == 2**u or (n in rows and rows[n][0] >= u)
-                       for word in parts for n, u in word)
+                       for factors in parts for n, u in factors)
         derived.add((2**k, m))
     return sorted(kept | {(n, m) for n, m in catalogue() if m and (n, m) not in derived})
 
@@ -109,7 +109,7 @@ def density_bounds(blocks, h):
     lower = upper = 0
     for j, row in enumerate(rows):
         # The side prefix supplies the last j orders after removing h factors
-        # of length 960. For j=13, an order-13 word prime to 3 is shorter.
+        # of length 960. For j=13, an order-13 sequence of length prime to 3 is shorter.
         prefix = 2368 if j == 13 else 2**j
         tail = Fraction(29*prefix, 25)*Fraction(960, 7360)**h
         offsets = [(j-1)*L/15 for L in (lo_L, hi_L)]
@@ -130,8 +130,8 @@ def finite_orders(last):
     """Certify the catalogue optimum at each exponent through last using q≤243."""
     base = [r[0] for r in chart('pow2')['cols']]
     assert last >= len(base) and check_columns() == [347]
-    words = base_words()
-    prefixes = [min([2**j]+[n for n, u in words if n % 3 and u >= j]) for j in range(15)]
+    blocks = base_blocks()
+    prefixes = [min([2**j]+[n for n, u in blocks if n % 3 and u >= j]) for j in range(15)]
     orders = [0, *base]+[None]*(last-len(base))
     # The all-exponent bound leaves just m and m-1. Update the largest m
     # satisfying 7360**m <= 2**(15*k) using integers.
@@ -145,7 +145,7 @@ def finite_orders(last):
             pending[k] = m
     for h in range(2, 6):
         q = 3**h
-        sums, end = stationary_sums(words, q)
+        sums, end = stationary_sums(blocks, q)
         for k, m in tuple(pending.items()):
             if m < end:
                 continue
@@ -174,7 +174,7 @@ def finite_orders(last):
 
 
 if __name__ == '__main__':
-    lo, hi = density_bounds(base_words(), 7)
+    lo, hi = density_bounds(base_blocks(), 7)
     assert Fraction('0.0257455') < lo < hi < Fraction('0.0257461')
     orders = finite_orders(4096)
     assert orders[-1] == 4096+686

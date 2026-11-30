@@ -593,6 +593,13 @@ def explicit():
                + [('pagegen/mstar.py', brute(n)[0], symmetric(n)) for n in range(1, BRUTE_MAX + 1) if brute(n)[0] >= 1]
                + [('pagegen/mstar.py', m, v5.from_hex(h, m)) for n, m, h in FOUND])
     assert all(len(v5.from_hex(h, m)) == n for n, m, h in FOUND)
+    # Construct the cubic-edge examples from the page's own shorter sign sequences,
+    # without reading this generator's output back as an input.
+    source = 'proofs/cubicedge.py'
+    reflect = runpy.run_path(os.path.join(HERE, source))['reflected']
+    required = {(7840, 15), (2016, 15), (8192, 15), (960, 15), (1440, 16)}
+    seeds = {len(a): tuple(a) for label, m, a in entries if (len(a), m) in required and label == f'equipow p{len(a)}'}
+    entries += [(source, 16, list(reflect(n, seeds))) for n in (19712, 19744)]
     out, orders = {}, {}
     for label, m, a in entries:
         assert order(a) == m, (label, len(a), m)
@@ -747,8 +754,12 @@ PROOFS = {1248: (13, 'proofs/proof1248.py'), 1456: (11, 'proofs/proof1456.py'),
           2240: (12, 'proofs/proof2240.py'), 2400: (18, 'proofs/proof2400.py'),
           3168: (16, 'proofs/proof3168.py'),
           3264: (16, 'proofs/proof3264_3456.py'), 3456: (17, 'proofs/proof3264_3456.py'),
+          4384: (13, 'proofs/cubicedge.py'), 4400: (13, 'proofs/cubicedge.py'),
+          4448: (13, 'proofs/cubicedge.py'),
           6560: (14, 'proofs/primepower.py'), 6592: (14, 'proofs/primepower.py'),
-          13120: (15, 'proofs/primepower.py'), 13184: (15, 'proofs/primepower.py')}
+          13120: (15, 'proofs/primepower.py'), 13184: (15, 'proofs/primepower.py'),
+          19712: (16, 'proofs/cubicedge.py'), 19744: (16, 'proofs/cubicedge.py'),
+          39424: (17, 'proofs/cubicedge.py')}
 
 
 def proved(n, hi, file):
@@ -905,7 +916,7 @@ def downloadable(n, m, signs, source):
 
 
 def center_examples():
-    """The four long words that supply the centers of Table 6."""
+    """The four long sign sequences that supply the centers of Table 6."""
     source = 'proofs/symcenters.py'
     proof = runpy.run_path(os.path.join(HERE, source))
     out = []
@@ -976,6 +987,7 @@ def past():
 SOURCES = {'BGPW Table 4': 'https://arxiv.org/html/1912.03491v1#S6.T4', 'BGPW Table 5': 'https://arxiv.org/html/1912.03491v1#S6.T5',
            'Thue–Morse': 'https://oeis.org/A010060',
            'pagegen/mstar.py': 'https://github.com/dreeves/equipow/blob/main/pagegen/mstar.py',
+           'proofs/cubicedge.py': 'https://github.com/dreeves/equipow/blob/main/proofs/cubicedge.py',
            'engine/overnight_v5.py': 'https://github.com/dreeves/equipow/blob/main/engine/overnight_v5.py'}
 
 

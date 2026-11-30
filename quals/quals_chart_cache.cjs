@@ -44,8 +44,8 @@ function factReader(shared, chart, data, prepare = () => {}) {
   return n => c.lookup(n).parts[0].slots.codes[0].textContent;
 }
 
-// Expand the printed base words directly, independently of columnSigns,
-// COMBINE and codeOf. The product with the length-two word replaces
+// Expand the printed base sequences directly, independently of columnSigns,
+// COMBINE and codeOf. The product with the length-two sequence replaces
 // each sign with that sign followed by its negative.
 const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 function halfHex(bits) {

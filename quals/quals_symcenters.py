@@ -17,21 +17,21 @@ class SymmetricCenterQuals(unittest.TestCase):
         import symcenters as proof
         self.assertEqual(set(proof.ORDERS.values()), {17, 18, 19})
         for n, m in proof.ORDERS.items():
-            word = proof.witness(n)
-            self.assertEqual(len(word), n)
-            self.assertEqual((n % 64, word[0], set(word)), (32, 1, {-1, 1}))
-            self.assertTrue(all(x == (-1)**m*y for x, y in zip(word, reversed(word))))
-            self.assertNotEqual(proof.check(n, word), 0)
+            signs = proof.witness(n)
+            self.assertEqual(len(signs), n)
+            self.assertEqual((n % 64, signs[0], set(signs)), (32, 1, {-1, 1}))
+            self.assertTrue(all(x == (-1)**m*y for x, y in zip(signs, reversed(signs))))
+            self.assertNotEqual(proof.check(n, signs), 0)
             self.assertEqual(proof.check_progression(n) % 64, 0)
 
     def test_checker_handles_lower_order_and_both_leading_signs(self):
-        # Replicata: perturb one end of a small Thue–Morse word, then reverse its sign.
+        # Replicata: perturb one end of a small Thue–Morse sequence, then reverse its sign.
         # Expectata: the binomial moments match direct summation, including nonzero early entries.
-        # Resultata before: there was no checker for these long center words.
+        # Resultata before: there was no checker for these long center sequences.
         from symcenters import coefficients
-        for word in ([1, -1, -1, 1], [-1, 1, 1, -1], [-1, -1, -1, 1], [1]*6):
-            want = [sum(x*math.comb(i,k) for i,x in enumerate(word)) for k in range(5)]
-            self.assertEqual(coefficients(word, 4), want)
+        for signs in ([1, -1, -1, 1], [-1, 1, 1, -1], [-1, -1, -1, 1], [1]*6):
+            want = [sum(x*math.comb(i,k) for i,x in enumerate(signs)) for k in range(5)]
+            self.assertEqual(coefficients(signs, 4), want)
 
     def test_exact_order_by_exchanging_reflected_sides(self):
         # Replicata: swap the sides around an empty or higher-order center.

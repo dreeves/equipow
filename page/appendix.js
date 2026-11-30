@@ -89,6 +89,10 @@
     list.append(li);
     enter(li, ns);
   }
+  // Supplement a generated entry without duplicating the chart's heading or bounds.
+  for (const note of document.querySelectorAll('template[data-entry-note]')) {
+    entries(BigInt(note.dataset.entryNote))[0].append(note.content);
+  }
   // KaTeX draws the entries' math when the appendix first opens (page/math.js), by a click or by find in page
   list.closest('details').addEventListener('toggle', () => renderMathInElement(list, MATH), {once: true});
 })();

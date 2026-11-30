@@ -19,6 +19,14 @@ except r. Its signed sum is +/-s P(r) mod p^a, nonzero because P(r) is a
 unit mod p. Thus deg(P) = (a-1)d+p-1 cannot be less than m. Whenever it
 is less, m*(n) <= m-1. At 6560 = 3^8-1 this gives the upper bound 14.
 
+There is a stronger conclusion when deg(P) < h = (a-1)(p-1). Every
+length-n Littlewood polynomial F divisible by (x-1)^h has leading Taylor coefficient
+c_h prime to p. Otherwise F - (c_h/p)(x^p-1)(x-1)^(h-1) is an integer
+polynomial divisible by (x-1)^(h+1) with exactly F's residue sums modulo
+p. Those sums force the constant classes above. The signed P-moment of
+the original polynomial F must vanish because deg(P) < h, yet the same moment
+is nonzero modulo p^a. This applies, for example, at 624:12 and 2400:18.
+
 At 6592, order 15 forces 2197 signs in class 1 mod 3 to sum to +/-2187.
 The five minority signs cannot supply class 4 mod 9: it has 732 signs,
 and its sum must be a multiple of 9 by the same cyclic expansion mod
@@ -72,6 +80,53 @@ def polynomial(p, a, offset):
 def cyclic(m, q):
     """Coefficients of (x-1)^m reduced mod x^q-1, in increasing degree."""
     return [sum((-1)**(m-j)*comb(m,j) for j in range(r, m+1, q)) for r in range(q)]
+
+
+def leading_unit(p, a, offset):
+    """Return (length, order, isolated class contribution modulo p^a)."""
+    r0, roots = polynomial(p, a, offset)
+    h = (a-1)*(p-1)
+    assert len(roots) < h
+    n, size = p**a + offset, p**(a-1)
+    assert gcd(*cyclic(h+1, p)) == size
+    for r in range(p):
+        s = (n+p-1-r)//p
+        if s != size:
+            assert roots.count(r) >= a
+        else:
+            assert (r in roots) == (r != r0)
+    residue = size*prod(r0-r for r in roots) % p**a
+    assert gcd(residue, p**a) == size
+    return n, h, residue
+
+
+def subclass_unit(p, a, j, d):
+    """At n=p^a+d, 3|c_h in the cubic examples, or p|c_h in general, contradicts the subbin sizes.
+
+    Here h=(a-1)(p-1), p < d < p^j, and h+1 >= p^j. Subtracting the
+    same integer correction as in leading_unit forces every p-class sum
+    to be a multiple of s=p^(a-1). As d is coprime to p, one class has
+    size s+E with E even and 2 <= E < p^(j-1); its odd sum is +/-s.
+    Its E/2 exceptions must cover E subbins of size 1 mod p. Indeed
+    modulo p the original sign polynomial has order h+1, so x^(p^j)-1
+    divides it there. Each of these E subbins therefore needs at least
+    (p+1)/2 exceptions. The same argument applies one grade earlier if
+    both c_(h-1) and c_h vanish mod p. In that case subtract
+    (x^p-1)(x-1)^(h-2)(A+B(x-1)) with A=c_(h-1)/p and
+    B=(c_h-C(p,2)A)/p, integral for odd p. The original polynomial still has
+    order h+1 mod p. Return the class, excess size E and total demand.
+    """
+    assert p >= 3 and p%2 and all(p%i for i in range(2,isqrt(p)+1))
+    assert j >= 2 and a >= j+1 and (a-1)*(p-1)+1 >= p**j
+    assert p < d < p**j and d%2 and d%p
+    n, s = p**a+d, p**(a-1)
+    r = next(r for r in range(p) if ((n+p-1-r)//p)%2)
+    E = (n+p-1-r)//p-s
+    assert 2 <= E < p**(j-1) and E%2 == 0 and s+E < 2*s
+    assert s//p**(j-1)%p == 0
+    minimum = E*((p+1)//2)
+    assert minimum > E//2
+    return r, E, minimum
 
 
 def saturated_roots(p, a, r0):
@@ -129,3 +184,7 @@ def bounds():
 
 if __name__ == '__main__':
     bounds()
+    for case in ((3, 4, -1), (5, 4, -1), (7, 4, -1), (3, 8, -1)):
+        leading_unit(*case)
+    for case in ((3,6,2,7),(3,7,2,5),(3,14,3,17),(5,7,2,7)):
+        subclass_unit(*case)

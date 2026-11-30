@@ -111,12 +111,36 @@ def long_examples():
     # page codes, then multiply by (1-x) after substituting x² at each step.
     page_codes = {(n, m): h for n, m, h in mstar.symmetry_codes(page)}
     for n, m, doubles in [(3280, 13, 2), (1648, 12, 3)]:
-        word = decode(n, m, page_codes[n, m])
+        signs = decode(n, m, page_codes[n, m])
         for _ in range(doubles):
-            word = [v for sign in word for v in (sign, -sign)]
+            signs = [v for sign in signs for v in (sign, -sign)]
             n, m = 2*n, m+1
-            assert len(word) == n and exact_order_div(word) == m, (n, m)
+            assert len(signs) == n and exact_order_div(signs) == m, (n, m)
             checked.add((n, m))
+    # The three later cubic exclusions are realized by in-chart sign sequences.
+    # Decode the published factors independently of the chart generator's rows.
+    sources = (page_codes | {(int(n), int(m)): h for n, m, h in codes}
+               | {(n,m): h for n,m,h in mstar.FOUND})
+    for n in (2192,2224):
+        w = decode(n,12,sources[n,12])
+        doubled = [v for sign in w for v in (sign,-sign)]
+        assert exact_order_div(doubled) == 13
+        checked.add((len(doubled),13))
+    left = decode(960,15,sources[960,15])
+    middle = decode(2480,13,sources[2480,13])
+    joined = left + middle + left
+    assert len(joined) == 4400 and exact_order_div(joined) == 13
+    checked.add((len(joined),13))
+    # The longer cubic-edge witnesses use a reflected pair around a center.
+    seeds = {n: decode(n,m,sources[n,m]) for n,m in
+             ((7840,15),(2016,15),(8192,15),(960,15),(1440,16))}
+    first = seeds[7840] + seeds[2016] + [-s for s in seeds[2016]] + seeds[7840][::-1]
+    side = seeds[8192] + seeds[960]
+    second = side + seeds[1440] + side[::-1]
+    doubled = [v for s in first for v in (s,-s)]
+    for n,m,signs in ((19712,16,first),(19744,16,second),(39424,17,doubled)):
+        assert len(signs) == n and exact_order_div(signs) == m
+        checked.add((n,m))
     return {(n, m) for n, m in checked if n > mstar.NMAX}
 
 

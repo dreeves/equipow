@@ -1,11 +1,11 @@
 """Expand and check the four short centers in index.html#symcenters.
 
 symcenters.json names a center and a signed list of side blocks for each
-length. Each source N:M is the page's BGPW half-word code. Doubling uses
+length. Each source N:M is the page's BGPW code for the first half. Doubling uses
 P(x)(1-x^N); inner doubling uses (1-x)P(x^2). Stretching repeats each
-sign. A flip uses an outer Thue–Morse sequence on the stretched words,
+sign. A flip uses an outer Thue–Morse sequence on the stretched sequences,
 changing one sign in every run of equal copies. The signed side, center
-and reflected side give an explicit Littlewood word, independently
+and reflected side give an explicit Littlewood polynomial, independently
 checked below by integer Taylor coefficients. No search library is needed.
 
 Run python3 -B -I -S proofs/symcenters.py from any directory.
@@ -80,7 +80,7 @@ def flip(width, offsets, source):
 def pieces(n):
     recipe = RECIPES[n]
     # Each multiplicity's absolute value is the number of copies. Its sign
-    # chooses the word or its negative. A zero contributes no information.
+    # chooses the block or its negative. A zero contributes no information.
     assert all(u for u, _ in recipe['side'])
     side = b''.join(signed(block(source), u//abs(u))*abs(u) for u, source in recipe['side'])
     return side, block(recipe['center'])
@@ -107,27 +107,27 @@ def witness(n):
     return [1-2*(b ^ bits[0]) for b in bits]
 
 
-def coefficients(word, m):
+def coefficients(signs, m):
     """The coefficients of y^0 through y^m in F(1+y), by Horner's rule."""
     jet = [0]*(m+1)
-    for sign in reversed(word):
+    for sign in reversed(signs):
         for k in range(m, 0, -1):
             jet[k] += jet[k-1]
         jet[0] += sign
     return jet
 
 
-def check(n, word):
+def check(n, signs):
     m = ORDERS[n]
-    assert n % 64 == 32 and len(word) == n and word[0] == 1 and set(word) == {-1, 1}
-    assert all(a == (-1)**m*b for a, b in zip(word, reversed(word)))
-    jet = coefficients(word, m)
+    assert n % 64 == 32 and len(signs) == n and signs[0] == 1 and set(signs) == {-1, 1}
+    assert all(a == (-1)**m*b for a, b in zip(signs, reversed(signs)))
+    jet = coefficients(signs, m)
     assert jet[:m] == [0]*m and jet[m] != 0, (n, m, jet)
     return jet[m]
 
 
 def check_progression(n):
-    """The side P and middle Q cancel in degree m-2 in every regenerated word."""
+    """The side P and middle Q cancel in degree m-2 in every regenerated sequence."""
     side, middle = pieces(n)
     j = ORDERS[n]-2
     p, q = [coefficients([2*b-1 for b in bits], j) for bits in (side, middle)]
@@ -178,7 +178,7 @@ def cutoffs():
     side_lengths = (960, 1440, 1632, 1728, 2016, 2784, 7360, 7712, 8192)
     sides = {n//32 for n in side_lengths}
     # Exact-order centers of each symmetry: 1440:16 and its successive doubles,
-    # plus the doubles of the order-15 side words. An exact center lets either
+    # plus the doubles of the order-15 side sequences. An exact center lets either
     # sign be used, so at least one choice keeps the degree-m coefficient nonzero.
     families = {m: [(45*2**(m-16), 0)] for m in range(16, 20)}
     families[16].extend((2*g, 0) for g in sides)

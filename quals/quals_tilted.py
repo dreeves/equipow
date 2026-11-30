@@ -52,7 +52,7 @@ def q_the_page_shows_the_witnesses():
 
 
 def q_global_counts_include_the_spacing_of_sign_sums():
-    # Replicata: compare entropy.py's reported whole-word counts with counts
+    # Replicata: compare entropy.py's reported whole-sequence counts with counts
     # of palindromes of length 400 whose two or four residue sums are zero.
     # Expectata: each residue orbit balances independently, giving one or two
     # central binomial factors. Rounding and Stirling cost less than .06 bits.
@@ -81,8 +81,8 @@ def q_sign_spacing_matches_the_full_integer_lattice():
     sys.path.insert(0, TILTED)
     from entropy import Rows
     for n, m, qs in ((128, 7, (3, 8)), (256, 8, (8, 9))):
-        word = [(-1)**i.bit_count() for i in range(n)]
-        pins = [(q, [sum(word[r::q]) for r in range(q)]) for q in qs]
+        signs = [(-1)**i.bit_count() for i in range(n)]
+        pins = [(q, [sum(signs[r::q]) for r in range(q)]) for q in qs]
         rows = Rows(n, m, pins)
         volume = abs(int(hermite_normal_form(2*Matrix(rows.A)).det()))
         assert volume > 2**rows.rho
@@ -90,24 +90,24 @@ def q_sign_spacing_matches_the_full_integer_lattice():
 
 
 def q_the_repeat_filter_is_exact_and_small():
-    # Replicata: tilted.first_sight, fed 200,000 distinct 16-byte sign words (the two 64-bit words of 74 outer signs, as at 528:12 with W = 190), each twice, under tracemalloc.
-    # Expectata: True exactly the first time a word is offered, so a repeat within one beam's batch or a later one is dropped and nothing new is; the filter holds under 64 MiB.
+    # Replicata: tilted.first_sight, fed 200,000 distinct 16-byte sign sequences (the two 64-bit words of 74 outer signs, as at 528:12 with W = 190), each twice, under tracemalloc.
+    # Expectata: True exactly the first time a sequence is offered, so a repeat within one beam's batch or a later one is dropped and nothing new is; the filter holds under 64 MiB.
     # Resultata before (2026-11-27): a bitmap over 31 bits of a hash, 256 MiB in every process, with collisions. Its pages hold a few set bits each, so the system compressed them, and every lookup could fault: the ten 528:12 solvers ran at 0.21-0.25 of a core each.
     import tracemalloc
     sys.path.insert(0, TILTED)
     import numpy as np
     import tilted
-    words = np.random.default_rng(1).integers(0, 1 << 63, size=(200_000, 2), dtype=np.uint64)
-    assert len({w.tobytes() for w in words}) == len(words)
+    sequences = np.random.default_rng(1).integers(0, 1 << 63, size=(200_000, 2), dtype=np.uint64)
+    assert len({w.tobytes() for w in sequences}) == len(sequences)
     seen = set()
     tracemalloc.start()
-    first = [tilted.first_sight(seen, w.tobytes()) for w in words]
-    again = [tilted.first_sight(seen, w.tobytes()) for w in words]
+    first = [tilted.first_sight(seen, w.tobytes()) for w in sequences]
+    again = [tilted.first_sight(seen, w.tobytes()) for w in sequences]
     held = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     assert all(first) and not any(again), (sum(first), sum(again))
     assert held < 64 << 20, held
-    batch = [words[0], words[1], words[0], words[2]]
+    batch = [sequences[0], sequences[1], sequences[0], sequences[2]]
     fresh = set()
     assert [tilted.first_sight(fresh, w.tobytes()) for w in batch] == [True, True, False, True]
 

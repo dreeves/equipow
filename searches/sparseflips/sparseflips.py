@@ -107,10 +107,10 @@ def verify(n, m, flips):
     assert len(flips) == len(chosen) == (n-2**m)//4
     assert chosen <= set(range(n//2))
     left = [alternating(i) * (1-2*(i in chosen)) for i in range(n//2)]
-    word = left + [-a for a in reversed(left)]
-    assert sum(alternating(i)*a for i,a in enumerate(word)) == 2**m
-    assert all(sum(a*i**k for i,a in enumerate(word)) == 0 for k in range(m))
-    return word
+    signs = left + [-a for a in reversed(left)]
+    assert sum(alternating(i)*a for i,a in enumerate(signs)) == 2**m
+    assert all(sum(a*i**k for i,a in enumerate(signs)) == 0 for k in range(m))
+    return signs
 
 
 def campaign(seed, width, trials, seconds, found):

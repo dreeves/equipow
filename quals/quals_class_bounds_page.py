@@ -58,7 +58,7 @@ class ClassBoundsPageQuals(unittest.TestCase):
         self.assertIn(r'(3,7,7)', section)
 
     def test_528_alternating_moment_tracks_the_second_residue_sum(self):
-        # Replicata: apply the symmetric mod-8 formula to all known words of
+        # Replicata: apply the symmetric mod-8 formula to all known witnesses of
         # order 12 at odd multiples of 16 whose four-class projection is zero.
         # Expectata: both signs of the residue and several choices of a,b occur.
         # Resultata before: only one eight-class profile was covered on the page.
@@ -91,7 +91,7 @@ class ClassBoundsPageQuals(unittest.TestCase):
 
     def test_528_derivative_congruence_and_known_controls(self):
         # Replicata: expand the displayed odd polynomial, then decode the two
-        # linked sign words independently. Expectata: all have the same mod-8
+        # linked sign sequences independently. Expectata: all have the same mod-8
         # profile and derivative residue, with both representative values attained.
         # Resultata before: the page gave no derivative residue for this profile.
         page = qi.page()
@@ -120,15 +120,14 @@ class ClassBoundsPageQuals(unittest.TestCase):
             f = half+half[::-1]
             self.assertEqual(([sum(f[r::8]) for r in range(8)], derivative(f)), (profile, X))
             self.assertEqual((X-derivative(poly)) % modulus, 0)
-        # The two orders at 624 share a name. For both controls check exactly
-        # which code the linked line holds, even when a lower-order code
-        # precedes it in the same appendix entry.
+        # The two orders at 624 share a name. Each linked example must contain
+        # exactly its own code, even when an earlier code is in the same entry.
         for n in (624, 1104):
-            target = f'word-{n}-12'
+            target = f'example-{n}-12'
             self.assertIn(f'href="#{target}"', fold)
-            line, = [p for p in re.findall(r'<p\b[^>]*>(?:(?!</p>).)*</p>', page, re.S)
-                     if f'id="{target}"' in p]
-            self.assertEqual(re.findall(r'<code id="([^"]+)">', line), [f'{n}:12'])
+            self.assertEqual(page.count(f'id="{target}"'), 1)
+            (_, example), = re.findall(rf'<(p|div) id="{target}">(.*?)</\1>', page, re.S)
+            self.assertEqual(re.findall(r'<code id="([^"]+)">', example), [f'{n}:12'])
 
     def test_3360_modulo_eight_profile_counts(self):
         # Replicata: reduce the product G and (x-1)^3 G modulo x^4+1 and 256.
@@ -149,8 +148,8 @@ class ClassBoundsPageQuals(unittest.TestCase):
         self.assertEqual(reduction(27), [128]*4)
         size = 3360//8
         values = [x for x in range(-size, size+1, 2) if 2*x % 256 == 128]
-        words = [a+tuple(-x for x in a) for a in product(values, repeat=4)]
-        for count in (len(words), sum(w == w[::-1] for w in words)):
+        profiles = [a+tuple(-x for x in a) for a in product(values, repeat=4)]
+        for count in (len(profiles), sum(p == p[::-1] for p in profiles)):
             self.assertIn(rf'\({count}\)', fold)
 
     def test_3360_derivative_profiles_follow_from_the_cyclic_coefficients(self):
@@ -220,16 +219,43 @@ class ClassBoundsPageQuals(unittest.TestCase):
         qi.smallest_table()
         data = qi.mstar_data()
         rows = qi.mstar_rows(data)
-        words = {}
-        for n in (6560, 6592, 13120, 13184):
+        products = {}
+        for n in (4384, 4448, 6560, 6592, 13120, 13184):
             m, _, (kind, a, b), _ = rows[n]
             self.assertEqual(kind, 'product')
             left = qi.column_signs(data, a)
-            right = words[b] if b in words else qi.column_signs(data, b)
-            words[n] = [x*y for y in right for x in left]
-            code = qi.code_of(words[n], m)
+            right = products[b] if b in products else qi.column_signs(data, b)
+            products[n] = [x*y for y in right for x in left]
+            code = qi.code_of(products[n], m)
             entry, = re.findall(rf'<p\b[^>]* id="entry-{n}"[^>]*>(.*?)</li>', qi.DRAWN[0], re.S)
             self.assertIn(code, entry)
+
+    def test_cubic_edge_join_shows_its_complete_code(self):
+        qi.smallest_table()
+        data = qi.mstar_data()
+        m, _, witness, _ = qi.mstar_rows(data)[4400]
+        self.assertEqual(witness, ['join', 960, 2480, 960])
+        signs = sum((qi.column_signs(data, k) for k in witness[1:]), [])
+        entry, = re.findall(r'<p\b[^>]* id="entry-4400"[^>]*>(.*?)</li>', qi.DRAWN[0], re.S)
+        self.assertIn(qi.code_of(signs, m), entry)
+
+    def test_larger_cubic_edge_codes_expand_the_reflected_constructions(self):
+        qi.smallest_table()
+        data = qi.mstar_data()
+        published = {n: h for n,h,_ in data['examples']}
+        rows = qi.mstar_rows(data)
+        def bits(n):
+            half = [2*int(b)-1 for b in f'{int(published[n],16):0{n//2}b}']
+            return half + [(-1)**rows[n][0]*s for s in reversed(half)]
+        side = bits(8192) + bits(960)
+        center = bits(2016) + [-x for x in bits(2016)]
+        first = bits(7840) + center + bits(7840)[::-1]
+        second = side + bits(1440) + side[::-1]
+        for n,m,signs in ((19712,16,first),(19744,16,second),
+                         (39424,17,[v for s in first for v in (s,-s)])):
+            self.assertEqual(rows[n][:2], [m,m])
+            entry, = re.findall(rf'<p\b[^>]* id="entry-{n}"[^>]*>(.*?)</li>', qi.DRAWN[0], re.S)
+            self.assertIn(qi.code_of(signs,m), entry)
 
     def test_proofs_open_from_the_appendix_and_match_the_changelog(self):
         # Replicata: render the appendix's own bound and proof links for each length.
@@ -241,7 +267,8 @@ class ClassBoundsPageQuals(unittest.TestCase):
         days = qi.changelog_by_day()
         changes = days['2026-11-29'] | days['2026-11-30']
         rows = qi.mstar_rows(qi.mstar_data())
-        for n in (2240, 2400, 3168, 3264, 3456, 6560, 6592, 13120, 13184):
+        for n in (2240, 2400, 3168, 3264, 3456, 4384, 4400, 4448, 6560, 6592, 13120, 13184,
+                  19712, 19744, 39424):
             lo, hi, _, (kind, path) = rows[n]
             self.assertEqual(kind, 'proof', n)
             self.assertEqual(changes[n], (lo, hi))
@@ -315,8 +342,8 @@ class ClassBoundsPageQuals(unittest.TestCase):
 
     def test_first_excess_127_attains_its_earliest_catalogue_exponent(self):
         # Replicata: subtract the displayed products from 2^k and compare the
-        # rest with the six-word construction's exact threshold. Expectata:
-        # the resulting word reaches the claimed excess, and the catalogue
+        # rest with the six-block construction's exact threshold. Expectata:
+        # the resulting join reaches the claimed excess, and the catalogue
         # bound rules it out at every earlier exponent. Resultata before:
         # the lower endpoint had no worked example beyond the chart.
         fold, = re.findall(r'<p id="first-excess-127">(.*?)</p>', qi.page(), re.S)
@@ -336,8 +363,8 @@ class ClassBoundsPageQuals(unittest.TestCase):
         from pow2rate import first_at_bound
         parts = first_at_bound(k, t, 7360)
         allowed = {960, 1632, 1728, 7360, 7712, 7744, 7840}
-        self.assertTrue(all(c > 0 and len(word) == t and set(word) <= allowed for c, word in parts))
-        self.assertEqual(sum(c*prod(word) for c, word in parts), 2**k)
+        self.assertTrue(all(c > 0 and len(factors) == t and set(factors) <= allowed for c, factors in parts))
+        self.assertEqual(sum(c*prod(factors) for c, factors in parts), 2**k)
 
     def test_frequency_of_earliest_catalogue_firsts(self):
         # Replicata: read the four lengths and their residue offsets from the
@@ -361,9 +388,9 @@ class ClassBoundsPageQuals(unittest.TestCase):
             self.assertEqual((7360*2**offset-b) % 9, 0)
             parts = first_at_bound(k, t, b)
             self.assertIn((copies, [1728]*t), parts)
-            self.assertTrue(all(c > 0 and len(word) == t and
-                                set(word) <= {960, 1632, 1728, *heads} for c, word in parts))
-            self.assertEqual(sum(c*prod(word) for c, word in parts), 2**k)
+            self.assertTrue(all(c > 0 and len(factors) == t and
+                                set(factors) <= {960, 1632, 1728, *heads} for c, factors in parts))
+            self.assertEqual(sum(c*prod(factors) for c, factors in parts), 2**k)
             self.assertLess(2**(15*(k-1)), 7360**(15*t-1))
         for k, t, _ in cases:
             self.assertIn(rf'K_{{{15*t-k}}}={k}', page)
@@ -434,7 +461,7 @@ class ClassBoundsPageQuals(unittest.TestCase):
     def test_upper_bounds_and_symmetric_search_targets(self):
         # Replicata: take the contrapositive of each proposed join at 3056, then
         # add each proposed order-16 center to the existing exact centers.
-        # Expectata: the words supply each summand and fill the stated tails.
+        # Expectata: the witnesses supply each summand and fill the stated tails.
         # Resultata before: none of the four trial cutoffs or the contrapositives
         # appeared in the discussion of the open cells.
         text, = re.findall(r'<p id="conditional-centers">(.*?)</p>', qi.page(), re.S)

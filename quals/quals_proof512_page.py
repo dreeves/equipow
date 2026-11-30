@@ -8,7 +8,7 @@ display the square and cube targets for the exceptional indices.
 """
 
 from itertools import combinations_with_replacement, product
-from math import comb
+from math import comb, gcd
 from pathlib import Path
 import re
 import unittest
@@ -48,6 +48,39 @@ def exceptional_count(start, n):
 
 
 class Proof512PageQuals(unittest.TestCase):
+    def test_mod9_subclass_counts_at_736_and_1472(self):
+        """Recompute the two displayed shortages and check the preceding orders."""
+        fold, = re.findall(r'<div\b[^>]*\bid="class9"[^>]*>(.*?)</div>',
+                           PAGE.read_text(), re.S)
+        for n, m in ((736, 11), (1472, 12)):
+            for order in (m-1, m):
+                kernel = [(-1)**(order-j)*comb(order, j) for j in range(order+1)]
+                g = [sum(kernel[r::3]) for r in range(3)]
+                scale = gcd(*g)
+                step = gcd(g[0]-g[1], g[1]-g[2])
+                self.assertTrue(all(sum(kernel[r::9]) % 3 == 0 for r in range(9)))
+                sizes = [len(range(r, n, 3)) for r in range(3)]
+                choices = [range(-s, s+1, 2) for s in sizes]
+                profiles = [(a, b, -a-b) for a in choices[0] for b in choices[1]
+                            if -a-b in choices[2] and a % scale == b % scale == 0
+                            and (a-b) % step == (2*a+b) % step == 0]
+                self.assertTrue(profiles)
+                survivors = []
+                for profile in profiles:
+                    sufficient = True
+                    for r, d in enumerate(profile):
+                        sub = [len(range(i, n, 9)) for i in range(r, 9, 3)]
+                        least = [min(e for e in range(3) if (s-2*e)%3 == 0) for s in sub]
+                        budget = (sizes[r]-abs(d))//2
+                        if sum(least) > budget:
+                            sufficient = False
+                            if order == m:
+                                for v in (sub, least):
+                                    self.assertIn('('+','.join(map(str,v))+')', fold)
+                                self.assertIn(str(sum(least))+ '>' + str(budget), fold)
+                    survivors.append(sufficient)
+                self.assertEqual(any(survivors), order < m)
+
     def test_displayed_class_difference_on_generators(self):
         subscript = r'[A-Za-z]_\{?([012])\}?'
         identity = subscript + '-' + subscript + r'=(?:.*?=)?(-?\d+)(?:\\cdot)?' + subscript

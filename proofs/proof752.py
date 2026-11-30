@@ -43,11 +43,12 @@ Every match is rechecked on all eleven certificates in Python integers. No place
 either profile. This proves the upper bound 10.
 """
 
+from bisect import bisect_right
+from collections import defaultdict
 from fractions import Fraction
 from itertools import combinations, product
 from math import comb, lcm, prod
 
-import numpy as np
 
 
 N = 752
@@ -241,6 +242,7 @@ class Side:
         self.moduli, self.buckets = tuple(moduli), buckets
         self.prefix = prod(moduli[:-1])
         self.sizes = bucket_counts([key[-1] for key in keys], constant[-1], buckets)
+        import numpy as np
         mu = np.array(moduli, dtype=np.int64)
         elements = np.array(keys, dtype=np.int64)
         a, b = np.triu_indices(m, 1)
@@ -275,6 +277,7 @@ class Side:
 
     def bucket(self, q):
         """The packed keys of bucket q's subsets, with their pairs' indices, checked."""
+        import numpy as np
         v = (q - self.low_bucket) % self.buckets
         runs = self.later[v, self.b]
         low = np.repeat(self.pairs, runs)
@@ -296,6 +299,7 @@ class Side:
 def meet(left, constant, right, moduli, buckets):
     """Every pair (S, T) of 4-subsets of the left and right indices with constant + sum_S left =
     sum_T right, componentwise modulo the moduli."""
+    import numpy as np
     sides = (Side(left, constant, moduli, buckets),
              Side(right, (0,) * len(moduli), moduli, buckets))
     pairs, totals = [], (0, 0)
@@ -351,7 +355,113 @@ def verify_all():
                 placements=sum(a * b for a, b in subsets), survivors=0)
 
 
+def four_supports(case, target):
+    """All four exceptions in one class whose certificate values match the prescribed target."""
+    cls, = case.classes
+    sign, = case.signs
+    require(case.minority == (4,))
+    keys = {p: tuple(sign*v % mu for v, mu in zip(case.keys[p], case.moduli)) for p in cls}
+
+    def pair(a, b):
+        return tuple((x + y) % mu for x, y, mu in zip(keys[a], keys[b], case.moduli))
+
+    groups = defaultdict(list)
+    for c, d in combinations(cls, 2):
+        groups[pair(c, d)].append((c, d))
+    for a, b in combinations(cls, 2):
+        want = tuple((t - x) % mu for t, x, mu in zip(target, pair(a, b), case.moduli))
+        matches = groups.get(want, ())
+        first = bisect_right(matches, (b, cls[-1]))
+        for c, d in matches[first:]:
+            yield a, b, c, d
+
+
+def matched_supports(case, sides, target):
+    """Join the surviving individual supports on the full two-class congruences."""
+    def partial(s, sign):
+        return tuple(sign * sum(row) % mu
+                     for row, mu in zip(zip(*(case.keys[p] for p in s)), case.moduli))
+
+    left, right = sides
+    groups = defaultdict(list)
+    for s in left:
+        groups[partial(s, case.signs[0])].append(s)
+    matches = []
+    for t in right:
+        want = tuple((u - v) % mu
+                     for u, v, mu in zip(target, partial(t, case.signs[1]), case.moduli))
+        matches.extend((s, t) for s in groups.get(want, ()))
+    require(all(case.holds(placement, target) for placement in matches))
+    return matches
+
+
+def free_jets(fixed, r, total):
+    """Taylor coefficients of the signs at 3t+r, from the other signs and the polynomial's Taylor coefficients."""
+    jets = []
+    for k, rhs in enumerate(total):
+        values = [comb(3*t + r, k) for t in range(k + 1)]
+        coeffs = []
+        while values:
+            coeffs.append(values[0])
+            values = [y - x for x, y in zip(values, values[1:])]
+        # Newton interpolation: C(3t+r,k) = sum_j coeffs[j] C(t,j).
+        require(coeffs[-1] == 3**k)
+        known = sum(s * comb(i, k) for i, s in fixed.items())
+        numerator = rhs - known - sum(x*y for x, y in zip(coeffs, jets))
+        z, rem = divmod(numerator, coeffs[-1])
+        require(rem == 0)
+        jets.append(z)
+    return tuple(jets)
+
+
+def cubic_coset(n, jets):
+    """All cubic sign margins compatible with specified Taylor coefficients through degree h-1."""
+    h = len(jets)
+    require(h > 0)
+    folded = [0, 0, 0]
+    for j, c in enumerate(jets):
+        for k in range(j + 1):
+            folded[k % 3] += c * comb(j, k) * (-1)**(j - k)
+    sizes = [len(range(r, n, 3)) for r in range(3)]
+    choices = [range(-t, t + 1, 2) for t in sizes]
+    spread, divisor = 3**(h//2), 3**((h-1)//2)
+    out = []
+    for a, b in product(*choices[:2]):
+        c = jets[0] - a - b
+        v = tuple(u - t for u, t in zip((a, b, c), folded))
+        if c in choices[2] and all(x % divisor == 0 and (x-v[0]) % spread == 0 for x in v):
+            out.append((a, b, c))
+    return out
+
+
+def leading_unit():
+    """Astra's strengthening: 3 does not divide the leading Taylor coefficient of any 752:10 Littlewood polynomial.
+
+    If 3 divides c10, subtract (c10/3)(x^3-1)(x-1)^9. The result has order at
+    least eleven and the original polynomial's cubic class sums, so count_vectors()
+    applies without imposing an eleventh exact moment on the original polynomial.
+    """
+    results = []
+    for counts in count_vectors():
+        singles = tuple(Case(N, 10, 3, counts, (r,)) for r in (0, 1))
+        sides = tuple(list(four_supports(c, c.target)) for c in singles)
+        case = Case(N, 10, 3, counts, (0, 1))
+        matches = matched_supports(case, sides, case.target)
+        survivors = 0
+        for placement in matches:
+            fixed = {p: -sgn for cls, sgn in zip(case.classes, case.signs) for p in cls}
+            for positions in placement:
+                for p in positions:
+                    fixed[p] *= -1
+            jets = free_jets(fixed, 2, (0,) * 10)
+            survivors += len(cubic_coset(250, jets))
+        results.append((tuple(map(len, sides)), len(matches), survivors))
+    require(results == [((11407, 11407), 8, 0)] * 2)
+    return tuple(results)
+
+
 if __name__ == '__main__':
+    leading_unit()
     result = verify_all()
     # State the proved bound, with the number of count vectors, placements tried, and
     # placements surviving behind it.

@@ -1338,8 +1338,9 @@ def kinds_past(cols):
     orders = {n: c[0] for n, c in enumerate(cols, 1)}
     for row in rows:
         n, _, _, reason, _ = row
-        if reason[0] == 'product':
-            row[1] = sum(orders[k] for k in reason[1:])
+        if reason[0] in ('product', 'join'):
+            combine = {'product': sum, 'join': min}[reason[0]]
+            row[1] = combine(orders[k] for k in reason[1:])
         orders[n] = row[1]
     return rows
 
@@ -3471,7 +3472,15 @@ def q_example_at_1440_settles_a_15():
     higher = {n: m for n, m, *_ in mstar_data()['past'] if m >= 16}
     with open(os.path.join(HERE, 'proofs', 'symcenters.json'), encoding='utf-8') as src:
         centers = json.load(src)
-    assert higher == {int(n): c['order'] for n, c in centers.items()}, higher
+    from runpy import run_path
+    witness = run_path(os.path.join(HERE, 'proofs', 'cubicedge.py'))['higher_witness']
+    cubic = {19712: 16, 19744: 16, 39424: 17}
+    for n, m in cubic.items():
+        w = witness(n)
+        assert len(w) == n and set(w) == {-1, 1}
+        moments = [sum(s*math.comb(i,j) for i,s in enumerate(w)) for j in range(m+1)]
+        assert moments[:m] == [0]*m and moments[m] != 0, n
+    assert higher == {int(n): c['order'] for n, c in centers.items()} | cubic, higher
     assert min(n for n, c in rows.items() if c[0] >= 16) == min(n for n, c in rows.items() if c[1] >= 16) == 1440
     assert any(d == '2026-11-04' and '\\(a(15) = 1440\\)' in rest for d, rest in changelog()), changelog()[:3]
     # Spec change (2026-11-07; dreeves, of quals that failed on his rewrite of the OEIS notes: "if i wrote something, that
