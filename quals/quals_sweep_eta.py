@@ -835,7 +835,8 @@ def q_through_a_recorded_stage_the_bands_hold_what_it_took():
     # tenths of what they took at more than half the estimates.
     # Resultata on 2026-11-28: the bands held the truth at 41 and 36 of the 44; with the plan's unbegun lists left out,
     # at 6 and 20.  (That morning, with the kind's measure in place of prices, the median ran from 0.9 to 4.6 times
-    # the truth.)
+    # the truth.)  Since that night's forecast by cost (a priced list by its price and its ratio so far): at 44 and 36,
+    # and at 8 and 19.
     ests, nodes, end, cosets = replayed(False)
     es, hs = ests[:-1], replayed(True)[0][:-1]        # the estimate at the stage's end is the next qual's
     held = lambda xs: (sum(e['total']['lo'] <= nodes <= e['total']['hi'] for e in xs), sum(e['to_go']['lo'] <= end - e['at'] <= e['to_go']['hi'] for e in xs))
