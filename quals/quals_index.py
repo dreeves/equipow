@@ -1762,7 +1762,9 @@ def q_changelog_brings_every_new_result_up_to_date():
     own = ({n for n in cells if n <= NMAX and cols[n - 1][2][0] not in BUILT} |
            {n for n in cells if n > NMAX and pows[n.bit_length() - 2][2] == ['joins', [[[n, cells[n][0]]]]]})
     proved = {n for n in cells if n <= NMAX and cols[n - 1][3][0] == 'page'}
-    first = {2 ** k for k in firsts(cells).values()}
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, who cut the changelog's lines for the 21 firsts past 2^128 that day, asked whether this should cover only the firsts up to 2^128,
+    # the ones it covered before: "sure".  Every first of the theorem until then.)
+    first = {2 ** k for k in firsts(cells).values() if k <= 128}
     stale = sorted({n for n in own if state.get(n) != cells[n]} |
                    {n for n in proved if state.get(n, (0, math.inf))[1] != cells[n][1]} |
                    {n for n in first if state.get(n, (0, math.inf))[0] != cells[n][0]})
@@ -3092,6 +3094,29 @@ ENTRIES_FROM = 21      # the entries of the powers of 2 past 2^20 follow the sch
 def pow2_entries(text):
     """The k of the remarks' entries of 2^k that follow the scheme, rising."""
     return sorted(k for k in map(int, re.findall(r'<p class="entry">\\\(n = 2\^\{(\d+)\}\\\)', text)) if k >= ENTRIES_FROM)
+
+
+def figures_reach(text):
+    """{figure: (the last number of its section's heading, the last number of its canvas's accessible description)}, figure mstar or pow2, as the page's text has them."""
+    last = lambda t: int(re.findall(r'\d+', t)[-1])
+    out = {}
+    for name in ('mstar', 'pow2'):
+        [title] = re.findall(rf'<h2 id="{name}-title">(.*?)</h2>', text, re.S)
+        [label] = re.findall(rf'<canvas id="{name}-chart"[^>]* aria-label=\'([^\']*)\'', text)
+        out[name] = (last(title), last(label))
+    return out
+
+
+def q_figures_state_how_far_they_reach():
+    # 2026-11-29 (Opus 5.5; Astra's review of that night: the accessible description of Figure 2 still ended at 128 when its data had come to reach 256).
+    # Replicata: the headings of the two figures' sections and the accessible descriptions of their canvases; mstar.js's nmax and pow2.js's kmax.
+    # Expectata: the last number of each heading and of each description is the last column of the figure's data: 4096 and 256 that day.  Control: the page before that
+    # review's fix, whose Figure 2 description ended at 128, fails.
+    # Resultata before: the heading of Figure 2 said 256 and its description, the one thing a reader of a screen reader gets of it, 128.
+    reach = {'mstar': (mstar_data()['nmax'],) * 2, 'pow2': (pow2_data()['kmax'],) * 2}
+    assert figures_reach(page()) == reach, (figures_reach(page()), reach)
+    stale = page().replace('for k from 1 to 256;', 'for k from 1 to 128;')
+    assert stale != page() and figures_reach(stale) != reach
 
 
 def q_exponents_of_two_digits_are_braced():
@@ -5941,9 +5966,9 @@ def q_row_box_is_its_row_of_the_smallest_lengths():
         assert figures(said['row-symmetry']) == figures(f'{m}, \\(n \\ge\\) {five[1]}.'), (m, said['row-symmetry'], five)   # M, then n >= N, N Table 5's
         assert P['links'] == ['https://oeis.org/A323395', '#symmetry-title', f'#{proof}'] + [f'#n{n}m{m}' for n in opened], (m, P['links'])
         assert [(cls.split()[1], href) for cls, href in P['cells']] == [(kind_of(cols, n, m, data['ifsym']), f'#n{n}m{m}') for n in opened], (m, P['cells'])
-    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the row's open cells go on past 2048, so the first of them alone, 480, is held here, which the next line
-    # needs; until then they were the two, 480 and 864, that the columns up to 2048 had.  The loop above holds the box's list to the chart's.)
-    assert next(n for n in range(1, DATA_NMAX + 1) if cols[n - 1][0] < 13 <= cols[n - 1][1]) == 480, 'the first open cell of row 13'
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the row's open cells go on past 2048, where the loop above holds the box's list to the chart's, so here
+    # those up to 2048, 480 and 864, as they were; Astra's review that night: until 2026-11-29 the line held only those, all there were, and for some hours that evening the first alone.)
+    assert [n for n in range(1, CAP + 1) if cols[n - 1][0] < 13 <= cols[n - 1][1]] == [480, 864], 'the open cells of row 13 up to 2048'
     assert B[(None, 13)]['cells'][0] == [B[(480, 13)]['swatch']['cls'], '#n480m13'] and B[(480, 13)]['swatch']['cls'] == 'swatch ifsym record', B[(None, 13)]['cells']
 
 

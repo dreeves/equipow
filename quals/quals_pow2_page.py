@@ -26,7 +26,7 @@ Where a comment quotes a sentence, the qual holds the sentence's figures, its nu
 import sys
 sys.dont_write_bytecode = True
 import os, re, json, html, time, shutil, tempfile, traceback, subprocess, itertools
-from math import prod, floor
+from math import ceil, floor, prod
 from PIL import Image
 import quals_index as qi                      # read only: page_css, page_scripts, copy_page_dir (the page's files, page/), COLUMNS
 
@@ -97,7 +97,8 @@ def theme_blocks():
 
 def pow2_of(js):
     """POW2 as the browser sees it: node runs the text of a pow2.js and prints POW2 as JSON."""
-    p = subprocess.run(['node', '-e', js + '\nprocess.stdout.write(JSON.stringify(POW2))'], capture_output=True,
+    # (from stdin since 2026-11-29, a command line's argument until then, which 883 KB of made-up data near the system's limit of 1 MB)
+    p = subprocess.run(['node', '-'], input=js + '\nprocess.stdout.write(JSON.stringify(POW2))', capture_output=True,
                        text=True, timeout=60)
     assert p.returncode == 0, p.stderr[-2000:]
     return json.loads(p.stdout)
@@ -187,11 +188,11 @@ NO_GAP = 1 + max(c[0] - k for k, c in enumerate(qi.pow2_data()['cols'], 1))
 BOX_TARGETS = BOX_FIXED + ringed_targets() + [[30, None], [None, 3], [None, NO_GAP]]
 
 
-def check_readouts(data, reads):
-    """Assert that reads, [k, e, {text, children}] for every cell, are each that cell's readout (see
-    q_hover_reads_out_every_cell)."""
+def check_readouts(data, reads, columns=None):
+    """Assert that reads, [k, e, {text, children}] for every cell (of the columns given, every column of data if none), are each
+    that cell's readout (see q_hover_reads_out_every_cell)."""
     E, cols, meaning, notes = data['etop'], data['cols'], {}, {}
-    assert sorted((k, e) for k, e, _ in reads) == [(k, e) for k in range(1, len(cols) + 1) for e in range(1, E + 1)]
+    assert sorted((k, e) for k, e, _ in reads) == [(k, e) for k in columns or range(1, len(cols) + 1) for e in range(1, E + 1)]
     gold = {(k, e): role for k, e, role in ring_cells(data)}      # the smallest cells, ringed in gold, by role
     for k, e, r in reads:
         lo, hi, lw, hw = cols[k - 1]
@@ -241,14 +242,17 @@ def f_power(L, j):
 
 def kinds_cols():
     """Made-up columns that follow the contract and use every kind of reason: k <= 9 from Thue-Morse, settled by each
-    kind of the m*(n) chart's hiWhy; then lo = k + floor(k / 24) (Thue-Morse, then f^{#L} # τ_j written out as a join,
+    kind of the m*(n) chart's hiWhy; then lo = k + min(floor(k / 24), 5) (Thue-Morse, then f^{#L} # τ_j written out as a join,
     f_power) and hi the norm bound for p = 3, but for a few columns with other joins, of τ_j (j above 9) and columns of
     mstar.js (the last, 1024, at order 11, the page's example p_1024), Stong's among them; residue chains; the norm
     bound for p = 5 and 7.  (Until 2026-10-29 those joins of f were the kind power, f^{#L} # τ_j, and two joins had f
     as a block.)"""
     cols = []
     for k in range(1, KINDS_K + 1):
-        L, j = divmod(k, 24)
+        # at most 5 factors f, 2^5 products a column (2026-11-29, a harness change: floor(k / 24) of them until then, as every k up to 143 has; 2^10 products at k = 240 and up,
+        # and the data no longer fit a command line, when the chart came to run to 2^256)
+        L = min(k // 24, 5)
+        j = k - 24 * L
         cols.append([k + L, norm(2 ** k, 3), ['joins', f_power(L, j)] if L else ['thue-morse'], ['norm', 3]])
     whys = {1: ['two'], 2: ['norm', 3], 3: ['table2'], 4: ['page', 's'], 5: ['residue', 9],
             6: ['page', 'c'], 7: ['residue', 3], 8: ['table2'], 9: ['page', 'j']}
@@ -290,10 +294,11 @@ VIOLATIONS = {   # name: (a change that breaks the contract, what the page's err
     'joins length': column(30, [31, 37, ['joins', [[[2 ** 24, 24], [32, 5]]]], ['norm', 3]]),
     'joins lo': column(30, [32, 37, ['joins', [[[2 ** 24, 24], [64, 6]]]], ['norm', 3]]),
     'joins f': column(30, [31, 37, ['joins', [[F, [64, 6]]]], ['norm', 3]]),       # f, a block until 2026-10-29
-    # [4096, 13] since 2026-11-10: [2048, 12], the block here until then, is a column of the m*(n) chart since it reaches 2048 ([BOU])
-    'joins block': column(30, [31, 37, ['joins', [[[4096, 13], [262144, 18]]]], ['norm', 3]]),
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": [8192, 14] since then, whose order is not the longer example's 15 and which is no column: [4096, 13] is a column of the m*(n)
+    # chart since it reaches 4096, as [2048, 12] is since it reaches 2048, 2026-11-10, [BOU].)
+    'joins block': column(30, [31, 37, ['joins', [[[8192, 14], [131072, 17]]]], ['norm', 3]]),
     'joins empty': column(30, [31, 37, ['joins', []], ['norm', 3]]),
-    'mstar above 11': column(12, [12, 12, ['thue-morse'], ['mstar', ['residue', 3]]]),   # above 10, at k = 11, until 2026-11-10 ([BOU])
+    'mstar above 12': column(13, [13, 13, ['thue-morse'], ['mstar', ['residue', 3]]]),   # (Spec change, Opus 5.5, 2026-11-29: past 4096, where the m*(n) chart's data end, "worth it"; above 11, at k = 12, until then; above 10, at k = 11, until 2026-11-10, [BOU])
     'mstar kind': column(5, [5, 5, ['thue-morse'], ['mstar', ['guess']]]),
     'mstar two': column(2, [2, 2, ['thue-morse'], ['mstar', ['two']]]),
     'norm composite': column(30, [31, 37, C30[2], ['norm', 9]]),
@@ -729,6 +734,19 @@ async function main() {
         R.strips[part] = await ev(strip);
       }
     }
+    if (C.tap) {                      // (2026-11-29) the columns past the view as the page loads, of C.farCols, every cell of each, under the largest cap; then that view again
+      await ev(() => [...document.querySelectorAll('#pow2-caps button')].at(-1).click());
+      await ev(FRAMES);
+      const G2 = await ev(GEOMETRY), [L2, , W2] = G2.plot;
+      R.farTaps = [];
+      for (const k of C.farCols) for (const [e, top, bottom] of G2.rows) {
+        await input.touch(L2 + (k - 0.5) * W2 / C.N, (top + bottom - C.GAP) / 2);
+        R.farTaps.push([k, e, await ev(READ, TEXT)]);
+      }
+      await ev(k => [...document.querySelectorAll('#pow2-caps button')].find(b => +b.dataset.cap === k).click(), C.K);
+      await ev(FRAMES);
+      await input.touch(x, y);        // the outline's cell again, for the swipe
+    }
     if (C.swipe) {                    // a finger's swipe up 200 px that starts on cell C.swipeFrom, then the readout
       const [, , sx, sy] = cells.find(([k, e]) => k === C.swipeFrom[0] && e === C.swipeFrom[1]);
       const from = await ev(() => scrollY);
@@ -751,7 +769,7 @@ async function main() {
       R.mstar.push([k, m, await ev(() => document.getElementById('mstar-readout').textContent)]);
     }
     if (C.zoom) {                     // each chart's zoom buttons and keys zoom that chart (2026-10-30): R.zoom's steps
-      R.zoom = {looks: await ev(LOOKS), steps: []};
+      R.zoom = {looks: null, steps: []};
       const show = id => ev(i => { document.getElementById(i).scrollIntoView({block: 'center'}); }, id).then(() => ev(FRAMES));
       const click = async (id, at = [0.5, 0.5]) => {     // a real click at element id's middle, or at the fractions at of it
         await show(id);
@@ -825,6 +843,7 @@ async function main() {
       // (the largest since 2026-11-23, when a zoomed-in chart came to have no cap pressed: the one pressed until then)
       await ev(() => { [...document.querySelectorAll('#mstar-caps button')].at(-1).id = 'mstar-cap-last'; });
       await step('mstar cap', () => click('mstar-cap-last'));
+      R.zoom.looks = await ev(LOOKS);       // (2026-11-29: here, both charts on their largest caps, so both − disabled; before the steps until then, when both charts opened on every column)
       // A corner of a zoomed view read out, then that view panned by the keys alone until the corner's column is out of
       // view (2026-11-02, [HOV], q_axes_tag_the_cell_read_out): a click of this chart's + from the full view that its ↺
       // left ((12, 48) with 72 columns, until 2026-11-23); a click on the chart, for the keys; a mouse move to the top-left
@@ -834,7 +853,9 @@ async function main() {
       await click('pow2-zoom-in');
       await grab();
       const G = await ev(GEOMETRY), [, top, bottom] = G.rows.at(-1);   // the view's top row
-      await input.mouse(G.plot[0] + 0.5, (top + bottom - C.GAP) / 2);
+      // (2026-11-29: the middle of its first column whose middle is in view, where the k tag shows; the cell half a CSS px in until then, which is cut past its middle at 256 columns)
+      const u0 = (C.K - C.K / 1.5) / 2, first = Math.ceil(u0 - 0.5), away = G.plot[0] + (first + 0.5 - u0) * G.plot[2] / (C.K / 1.5);
+      await input.mouse(away, (top + bottom - C.GAP) / 2);
       const corner = await read();
       for (let i = 0; i < 8; i++) await key('ArrowRight', 'ArrowRight', 39);
       R.zoom.away = {corner, away: await read()};
@@ -957,6 +978,11 @@ def opening_cap():
     return int(k)
 
 
+def far_columns(data, opening):
+    """The columns past the opening view (1 to opening) that the phone's run taps under the largest cap: the first, every 32nd and the last of data's."""
+    return sorted({*range(opening + 1, len(data['cols']) + 1, 32), len(data['cols'])})
+
+
 def in_view(data, k):
     """data cut to columns 1 to k, the view of a cap: its kmax, its columns and its rows, one more than the largest excess their upper bounds allow, as the page's
     rows follow the view (the whole data's own when k is its kmax)."""
@@ -995,7 +1021,7 @@ def run(name):
         cfg = {k: c[k] for k in ('width', 'height', 'dpr', 'mobile', 'theme', 'drawn', 'hover', 'tap', 'swipe', 'zoom')} | dict(
             panels=c.get('panels', False), fragment=c.get('fragment', ''), boxes=BOX_TARGETS,
             zoomView=zoom_views(len(data['cols']) if data else K)[0][6],
-            chrome=CHROME, headless=qi.HEADLESS, dir=d, urls=urls, K=len(data['cols']) if data else K, N=len(full['cols']) if full else K, E=data['etop'] if data else 0, GAP=gap(c['dpr']), outline=OUTLINE,
+            chrome=CHROME, headless=qi.HEADLESS, dir=d, urls=urls, K=len(data['cols']) if data else K, N=len(full['cols']) if full else K, farCols=far_columns(full, len(data['cols'])) if full and c['tap'] else [], E=data['etop'] if data else 0, GAP=gap(c['dpr']), outline=OUTLINE,
             swipeFrom=SWIPE, shots=shots, mstarCells=mstar, mstarLayout=MSTAR_LAYOUT, mstarCols=MSTAR_COLUMNS)
         try:
             p = subprocess.run(['node', '--input-type=module', '-e', DRIVER], input=json.dumps(cfg),
@@ -1374,6 +1400,8 @@ def q_tap_reads_out_every_cell():
     # over every cell of the whole chart.)
     R = valid('phone')
     check_readouts(R['data'], R['taps'])
+    # (2026-11-29 night, after Astra's review: and, under the largest cap, every cell of a few columns past that view, so that a tap reads out the cells there too.)
+    check_readouts(R['full'], R['farTaps'], far_columns(R['full'], len(R['data']['cols'])))
 
 
 def q_swipe_scrolls_and_keeps_readout():
@@ -1591,7 +1619,9 @@ def q_axes_tag_the_cell_read_out():
     end = plus
     for _ in range(8): end = (min(max(end[0] + end[1] / 8, 0), n - end[1]), end[1])
     a, b = R['zoom']['away']['corner'], R['zoom']['away']['away']
-    k, top = floor(plus[0] + 0.5 * plus[1] / a['plot'][2]) + 1, len(a['rows'])      # its top row, the view's last (E until 2026-11-23)
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 2^256: "worth it": the first column whose middle is in view, column ceil(u0 - 1/2) counting from 0; the one half a CSS px in until then,
+    # whose middle 256 columns put out of view.)
+    k, top = ceil(plus[0] - 0.5) + 1, len(a['rows'])      # its top row, the view's last (E until 2026-11-23)
     g = READOUT.fullmatch(a['text'])
     assert (int(g[1]), int(g[4])) == (k, top) and b['text'] == a['text'], (k, top, a['text'], b['text'])
     assert check_tags(R, a, a['plot'], a['rows'], plus, k, top), a
@@ -1702,11 +1732,11 @@ def q_zoom_controls_zoom_their_own_chart():
     # the k read out half a CSS px in from each end of each view: column floor(u) + 1 at u = u0 + x * span / W (targetAt)
     ks = [(floor(u0 + 0.5 * t / s['pow2Plot'][2]) + 1, floor(u0 + (s['pow2Plot'][2] - 0.5) * t / s['pow2Plot'][2]) + 1)
           for (u0, t), s in zip(views, Z['steps'])]
-    ns = [(2, 2048)] * 2 + [(176, 1680)] * 6 + [(2, 2048)]      # (2, 1024) and (168, 856) until 2026-11-12, with 257 columns
-    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the m*(n) chart's own opening cap, 2^11, shows less than its data, so its −
-    # is live at its load view and after its cap: the fourth of each row, true in the first, second and last rows until then.)
+    ns = [(2, 2048)] * 2 + [(176, 1680)] * 6 + [(2, 4096)]      # (2, 1024) and (168, 856) until 2026-11-12, with 257 columns; its last cap 4096 since 2026-11-29
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the m*(n) chart opens at 2^11, which shows less than its data, so its − is live until its largest cap, 4096, is pressed, the
+    # last step: the fourth of each row, true in the first, second and last rows until then.)
     disabled = [[False, True, False, False], [False, False, False, False]] + [[False] * 4] * 4 + [
-        [True, False, False, False], [False, True, False, False], [False, True, False, False]]
+        [True, False, False, False], [False, True, False, False], [False, True, False, True]]
     got = [(s['name'], tuple(int(re.match(r'k = (\d+),', t)[1]) for t in s['pow2']),
             tuple(int(re.match(r'n = (\d+),', t)[1]) for t in s['mstar']), s['disabled']) for s in Z['steps']]
     assert got == list(zip(names, ks, ns, disabled)), got
@@ -1716,7 +1746,9 @@ def q_zoom_controls_zoom_their_own_chart():
     # from its first + on until its largest cap is clicked; the m*(n) chart's none from its + until its own is.
     full = [True, False, False, False, False, False, False, True, True]          # this chart's view every column
     mfull = [True, True, False, False, False, False, False, False, True]         # the m*(n) chart's
-    assert [s['caps'] for s in Z['steps']] == [[[2048] * f, [len(cols)] * g] for f, g in zip(mfull, full)], [s['caps'] for s in Z['steps']]
+    # (Spec change, Opus 5.5, 2026-11-29; dreeves, of a cap at 4096: "worth it": the m*(n) chart's cap pressed as the page loads is 2048 and the one clicked last is the largest, 4096; 2048 both, until then.)
+    mcaps = [[2048], [2048]] + [[]] * 6 + [[4096]]
+    assert [len(c) for c in mcaps] == [int(f) for f in mfull] and [s['caps'] for s in Z['steps']] == [[c, [len(cols)] * g] for c, g in zip(mcaps, full)], [s['caps'] for s in Z['steps']]
     limit = Z['steps'][6]['x']
     assert limit['clicks'] == clicks, (limit['clicks'], clicks)
     u0, span = views[6]
