@@ -1,4 +1,5 @@
 """The short symmetric centers for orders 17, 18 and 19 in Table 6."""
+import html
 import math
 import re
 import sys
@@ -7,6 +8,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'proofs'))
+
+
+def table_cells(text):
+    """The three displayed cells of each Table 6 body row, in source TeX."""
+    [table] = re.findall(r'<caption\b[^>]*\bid="symmetry-table"[^>]*>.*?</table>', text, re.S)
+    [body] = re.findall(r'<tbody\b[^>]*>(.*?)</tbody>', table, re.S)
+    rows = [[html.unescape(re.sub(r'<[^>]+>', '', cell)).strip()
+             for cell in re.findall(r'<t[dh]\b[^>]*>(.*?)</t[dh]>', row, re.S)]
+            for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>', body, re.S)]
+    assert rows and all(len(row) == 3 for row in rows), rows
+    return rows
 
 
 class SymmetricCenterQuals(unittest.TestCase):
@@ -72,8 +84,8 @@ class SymmetricCenterQuals(unittest.TestCase):
         import symcenters as proof
         text = (ROOT / 'index.html').read_text()
         table, = re.findall(r'<caption id="symmetry-table">.*?</table>', text, re.S)
-        rows = {int(m):int(re.sub(r',|<wbr>', '', v)) for m,v in
-                re.findall(r'<tr data-proof="[^"]+"><td>(1[6-9])</td><td>(.*?)</td></tr>', table)}
+        # 2026-11-30: Table 6 now also displays E_m. Keep checking N, in the second cell.
+        rows = {int(m): int(n.replace(',', '')) for m, n, _ in table_cells(table) if re.fullmatch(r'1[6-9]', m)}
         self.assertEqual(rows, proof.cutoffs())
         # Independently fill a bounded list of attainable lengths by addition.
         # Its checked interval beyond the last gap includes a full repeat period.

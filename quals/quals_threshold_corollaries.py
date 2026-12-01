@@ -21,6 +21,63 @@ def fold(anchor):
 
 
 class ThresholdCorollaries(unittest.TestCase):
+    def test_uniform_cutoff_is_defined_at_first_use_and_reachable_from_both_results(self):
+        # Replicata: open the proof on its own, or follow either changelog fragment.
+        # Expectata: the first cutoff symbol is defined there and each result links to it.
+        # Resultata before: the first symbol was E_{13}; its definition was in another fold.
+        section = re.sub(r'<!--.*?-->', '', fold('three-bound'), flags=re.S)
+        body = section.partition('id="three-bound"')[2]
+        definition = re.search(r'<dfn\b[^>]*\bid="([^"]+)"[^>]*>(.*?)</dfn>', body, re.S)
+        self.assertIsNotNone(definition, 'no local definition of E_m')
+        self.assertIn('E_m', definition[2])
+        self.assertNotRegex(body[:definition.start()], r'\bE_(?:m|\d|\{)')
+        for target in ('exact-cutoffs', 'uniform-base'):
+            with self.subTest(target=target):
+                entry = body.partition(f'id="{target}"')[2]
+                subsection = re.split(r'<h[1-6]\b', entry, maxsplit=1)[0]
+                self.assertIn(f'href="#{definition[1]}"', subsection)
+
+    def test_displayed_small_order_cutoffs_match_the_exact_witness_checker(self):
+        # 2026-11-30: dreeves approved one lookup in Table 6. Expand its order
+        # ranges and match its E_m values to the checker, as for the former proof table.
+        from exactcutoffs import cutoffs
+        from quals_symmetry import account, from_table
+        exact = cutoffs()
+        rows = [(m, int(re.sub(r'\\[()]|\{,\}|,|\s+', '', e)))
+                for a, z, _, e in from_table(account(PAGE))[:-1]
+                for m in range(a, z + 1) if m in exact]
+        self.assertCountEqual(rows, exact.items())
+
+    def test_displayed_length_divisors_cover_each_order(self):
+        # Replicata: match the order ranges with the sequence of T values in the proof.
+        # Expectata: every order has the least power of two greater than itself.
+        # Resultata before: the old table gave no divisor for orders 13 through 31.
+        section = fold('exact-cutoffs').split('id="exact-cutoffs"', 1)[1].split('<h4', 1)[0]
+        numbered = r'T\s*=\s*([\d\s,]+)'
+        paragraphs = [p for p in re.findall(r'<p\b[^>]*>(.*?)</p>', section, re.S)
+                      if re.search(numbered, p)]
+        self.assertEqual(len(paragraphs), 1, 'no unique list of divisors at the exact cutoffs')
+        paragraph = re.sub(r'<[^>]+>', '', paragraphs[0])
+        values = re.search(numbered, paragraph)
+        divisors = map(int, values[1].split(','))
+        ranges = re.findall(r'(\d+)(?:\s*[-–]\s*(\d+))?', paragraph[:values.start()])
+        displayed = [(m, t) for (a, z), t in zip(ranges, divisors, strict=True)
+                     for m in range(int(a), int(z or a) + 1)]
+        self.assertEqual(displayed, [(m, 1 << m.bit_length()) for m in range(1, 32)])
+
+    def test_displayed_center_cutoffs_use_the_shortest_verified_constructions(self):
+        # Replicata: pair each displayed order with its sufficient cutoff.
+        # Expectata: the pairs use the shorter constructions at orders 30 and 31.
+        # Resultata before: the numbered list still gave both superseded cutoffs.
+        from centerlifts import shorter
+        from symthreshold_finite import center_cutoffs
+        from quals_symmetry import account, from_table
+        lengths = {m: n for m, (n, _) in shorter().items()}
+        # 2026-11-30: dreeves approved moving the same twelve values to Table 6.
+        rows = [(m, n) for a, z, n, _ in from_table(account(PAGE))[:-1]
+                for m in range(a, z + 1) if m in lengths]
+        self.assertCountEqual(rows, center_cutoffs(lengths).items())
+
     def test_three_to_the_order_covers_every_admissible_length(self):
         # Replicata: start with the twelve physical centers, then recompute
         # the reflection recurrence through the analytic handoff at 89.

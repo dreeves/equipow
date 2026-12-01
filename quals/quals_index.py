@@ -5954,6 +5954,34 @@ def q_column_box_opens_from_its_n_label():
     assert P['entries'] == ['entry-1024'] and P['copies'] == [], (P['entries'], P['copies'])
 
 
+def q_symmetry_table_and_the_exact_cutoff_explanation_link_to_each_other():
+    # Replicata: start at Table 6's new E_m column or at the exact-cutoffs fragment.
+    # Expectata: the column leads to the definition, and the explanation leads to the table.
+    # Resultata before: Table 6 had no E_m column. The explanation had a second lookup table.
+    source = blank_comments(page())
+    table = source.split('id="symmetry-table"', 1)[1].split('</table>', 1)[0]
+    header = table.split('<thead>', 1)[1].split('</thead>', 1)[0]
+    cells = re.findall(r'<th\b[^>]*>(.*?)</th>', header, re.S)
+    assert len(cells) == 3, cells
+    definition, = re.findall(r'<a\b[^>]*href="#([^"]+)"[^>]*>', cells[2])
+    assert re.search(rf'<dfn\b[^>]*id="{re.escape(definition)}"[^>]*>[^<]*E_m', source), cells[2]
+    explanation = source.split('id="exact-cutoffs"', 1)[1].split('<h4', 1)[0]
+    assert 'href="#symmetry-table"' in explanation
+
+
+def q_symmetry_table_fits_a_narrow_phone():
+    # Replicata: render Table 6 at 320 CSS pixels, including its formulas and longest cutoff.
+    # Expectata: all three columns fit inside the section's text area.
+    # Resultata before: the table was 338 pixels wide in a 288-pixel text area.
+    left, right, section_left, section_right, formulas = framed(320, """
+  await document.fonts.ready;
+  const table = document.getElementById('symmetry-table').closest('table');
+  const r = table.getBoundingClientRect(), s = table.parentElement.getBoundingClientRect();
+  parent.postMessage(JSON.stringify([r.left, r.right, s.left, s.right,
+    table.querySelectorAll('.katex').length]), '*');""")
+    assert formulas and section_left - 0.5 <= left < right <= section_right + 0.5, (left, right, section_left, section_right, formulas)
+
+
 def q_row_box_is_its_row_of_the_smallest_lengths():
     # Replicata: the boxes run: clicks on the strip of the m labels, left of the plot, at rows 12, 13 and 16; and the
     # page's own table of smallest lengths and its Table 5, as drawn.
@@ -5985,7 +6013,10 @@ def q_row_box_is_its_row_of_the_smallest_lengths():
     assert firsts[0] == 1 and firsts == sorted(set(firsts)), firsts         # the orders of Table 5's rows, from 1 up
     # each row's proof: the first quote of the Symmetry section through order 14, Fable 5.2's proof from 15 (2026-11-18)
     # The constructive thresholds (2026-11-26, dreeves: "get all that on the page") have their own linked proofs.
-    proofs = dict.fromkeys(range(1, 15), 'symsmall') | dict.fromkeys((15, 16), 'sym15') | dict.fromkeys((17, 18, 19), 'symcenters') | {20: 'symtransport'}
+    # 2026-11-30: dreeves approved adding E_m. The box still cites N's proof from the second column.
+    proofs = (dict.fromkeys(range(1, 15), 'symsmall') | dict.fromkeys((15, 16), 'sym15')
+              | dict.fromkeys(range(17, 20), 'symcenters') | dict.fromkeys(range(20, 32), 'cutoff-reflection')
+              | {32: 'uniform-base'})
     assert R['table5proofs'] == [proofs[first] for first in firsts], R['table5proofs']
     for m, term, ifterm in ((12, '\\(a(11) = 480\\)', '\\(a(11) = 480\\)'), (13, '\\(480 \\le a(12) \\le 672\\)', '\\(a(12) = 672\\)'),
                             (16, '\\(a(15) = 1440\\)', '\\(a(15) = 1440\\)')):

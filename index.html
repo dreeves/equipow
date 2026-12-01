@@ -636,7 +636,7 @@ Click a formula using those operators to see its derivation.
 <summary>Astra on the exact maxima at 4384, 4400 and 4448</summary>
 <blockquote class="claude">
 <div class="proof-body" id="cubic-edge">
-<p>“The largest possible order at lengths <a href="#entry-4384">4384</a>, <a href="#entry-4400">4400</a> and <a href="#entry-4448">4448</a> is thirteen. Doubling the order-twelve witnesses at 2192 and 2224 attains it at the first and last lengths. The middle length is the reflected join \(960+2480+960\). The three witnesses have exact order thirteen. In particular \(E_{14}\ge4449\).</p>
+<p>“The largest possible order at lengths <a href="#entry-4384">4384</a>, <a href="#entry-4400">4400</a> and <a href="#entry-4448">4448</a> is thirteen. Doubling the order-twelve witnesses at 2192 and 2224 attains it at the first and last lengths. The middle length is the reflected join \(960+2480+960\). The three witnesses have exact order thirteen. In particular the <a href="#exact-order-cutoff">exact-order cutoff</a> satisfies \(E_{14}\ge4449\).</p>
 <p>At order fourteen the cubic sums would be \((1458,-729,-729)\) up to sign and placement, with 1458 in the even-sized class. At 4384 that class has 1462 positions, leaving just two minority signs. Its subclasses modulo nine contain 488, 487 and 487 positions. Since \(x^9-1=(x-1)^9\) modulo three, all three sums must be divisible by three. That needs at least one, two and two minority signs respectively.</p>
 <p>At 4400 and 4448 the saturated class has size \(S=1466,1482\), respectively. Write its indices as \(r+3t\) and sum over its \((S-1458)/2\) minority positions. The required residues of \(\sum t,\sum\binom t2,\sum\binom t3,\sum\binom t4\), with moduli \(9,9,3,3\), are \((5,1,2,0)\) and \((3,4,0,2)\). To verify them, the <a href="#class2240">period-27 argument</a> supplies weights \(t,\binom t2,\binom t3,1-729\binom t4\) on this one class, zero on the other two. Their thirteenth finite differences vanish modulo \(9,9,3,2187\) respectively, so their signed sums vanish. The unsigned sum of \(\binom tj\) is \(\binom S{j+1}\). Subtract twice the sum over minority positions to get the four residues.</p>
 <p>Write \(t=x+3y\) with \(x\in\{0,1,2\}\), and let \(b,c\) count the exceptions with \(x=1,2\). Put \(Y=\sum y\) and \(Z=\sum xy\) modulo three. The last two residues give \(Y,Z\), by the base-three binomial identities. The first two are \(b+2c+3Y\) and \(c+3(Y+Z)\) modulo nine. At 4400 they force \(c=4\), accounting for all four exceptions. Then \(Z=2Y\ne0\), whereas the fourth residue is zero. At 4448 they force \(c\equiv b\equiv7\pmod9\), requiring at least fourteen exceptions when twelve are available. The <a data-checker href="https://github.com/dreeves/equipow/blob/main/proofs/cubicedge.py">integer checker</a> verifies the differences and all three exclusions. The same four residues admit a digit profile at 4432.</p>
@@ -1916,44 +1916,190 @@ such that the Symmetry Conjecture holds for lengths \(n \ge N\).
 </p>
 <table>
 <caption id="symmetry-table"><span class="sc">Table 6.</span></caption>
-<thead><tr><th>\(m\)</th><th>\(N\)</th></tr></thead>
+<!-- TODO: Use the column labels approved by dreeves and link the exact-order cutoff to its definition. -->
+<thead><tr>
+<th scope="col">Order \(m\)</th>
+<th scope="col">Symmetry Conjecture proved from \(N\) onward</th>
+<th scope="col"><a href="#exact-order-cutoff">Exact-order existence cutoff \(E_m\)</a></th>
+</tr></thead>
 <tbody>
-<tr data-proof="symsmall"><td>1–11</td><td>1</td></tr>
-<tr data-proof="symsmall"><td>12</td><td>529</td></tr>
+<tr data-proof="symsmall"><td>1–2</td><td>1</td><td>1</td></tr>
+<tr data-proof="symsmall"><td>3</td><td>1</td><td>5</td></tr>
+<tr data-proof="symsmall"><td>4</td><td>1</td><td>9</td></tr>
+<tr data-proof="symsmall"><td>5</td><td>1</td><td>25</td></tr>
+<tr data-proof="symsmall"><td>6</td><td>1</td><td>57</td></tr>
+<tr data-proof="symsmall"><td>7</td><td>1</td><td>185</td></tr>
+<tr data-proof="symsmall"><td>8</td><td>1</td><td>177</td></tr>
+<tr data-proof="symsmall"><td>9</td><td>1</td><td>305</td></tr>
+<tr data-proof="symsmall"><td>10</td><td>1</td><td>513</td></tr>
+<tr data-proof="symsmall"><td>11</td><td>1</td><td>785</td></tr>
+<tr data-proof="symsmall"><td>12</td><td>529</td><td>1473</td></tr>
 <!-- Fable 5.2, 2026-11-21: order 13's N fell from 3665 to 3537 with the antisymmetric sequences of order 13 at 2480 and 2512 above (the largest length left open below its tail's threshold is 3536, not 3664; quals_symmetry.q_symmetry_table_gives_each_order_s_length) -->
 <!-- Opus 5.5, 2026-11-29: order 13's N fell from 3537 to 3057 with the eight antisymmetric sequences of order 13 from 3088 to 3536 above (the largest length left open below its tail's threshold, 3696, is 3056, not 3536; quals_symmetry.q_symmetry_table_gives_each_order_s_length) -->
-<tr data-proof="symsmall"><td>13</td><td>3057</td></tr>
+<tr data-proof="symsmall"><td>13</td><td>3057</td><td>\([2241,3057]\)</td></tr>
 <!-- Opus 5.5, 2026-11-19: order 14's N fell from 7329 to 7121 with the antisymmetric sequences of order 13 at 2528, 2608, 2800 and 2992 above (its tail's A from 3680 to 3360, its threshold from 8560 to 7920; quals_symmetry.q_symmetry_table_gives_each_order_s_length) -->
 <!-- Opus 5.5, 2026-11-22: order 14's N fell from 7121 to 6113 with the symmetric sequence of order 14 at 1104 above, an odd multiple of 16 (its tail's b from 1200 to 1104, A from 3104 to 3072, its threshold from 7408 to 7248; the largest length left open below it is 6112; quals_symmetry.q_symmetry_table_gives_each_order_s_length) -->
-<tr data-proof="symsmall"><td>14</td><td>6113</td></tr>
-<tr data-proof="sym15"><td>15</td><td>542,321</td></tr>
-<tr data-proof="sym15"><td>16</td><td>21,473</td></tr>
-<tr data-proof="symcenters"><td>17</td><td>381,729</td></tr>
-<tr data-proof="symcenters"><td>18</td><td>1,297,697</td></tr>
-<tr data-proof="symcenters"><td>19</td><td>4,438,881</td></tr>
-<tr data-proof="symtransport"><td>\(\ge 20\)</td><td>\(2^{O(m)}\)</td></tr>
+<tr data-proof="symsmall"><td>14</td><td>6113</td><td>\([4449,6113]\)</td></tr>
+<tr data-proof="sym15"><td>15</td><td>542,321</td><td>\(\le N\)</td></tr>
+<tr data-proof="sym15"><td>16</td><td>21,473</td><td><a href="#symcenters">\(\le N\)</a></td></tr>
+<tr data-proof="symcenters"><td>17</td><td>381,729</td><td>\(\le N\)</td></tr>
+<tr data-proof="symcenters"><td>18</td><td>1,297,697</td><td>\(\le N\)</td></tr>
+<tr data-proof="symcenters"><td>19</td><td>4,438,881</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>20</td><td>18,841,889</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>21</td><td>53,906,145</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>22</td><td>154,944,545</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>23</td><td>588,404,961</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>24</td><td>2,679,210,017</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>25</td><td>7,789,105,377</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>26</td><td>21,614,440,481</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>27</td><td>72,830,103,777</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>28</td><td>273,118,982,177</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>29</td><td>1,072,721,473,761</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>30</td><td>2,583,665,831,969</td><td>\(\le N\)</td></tr>
+<tr data-proof="cutoff-reflection"><td>31</td><td>11,853,531,230,433</td><td>\(\le N\)</td></tr>
+<tr data-proof="uniform-base"><td>\(\ge 32\)<br><small><a href="#uniform-base">uniform bound</a></small></td><td>\(\lfloor(27/10)^m\rfloor\)</td><td>\(\le N\)</td></tr>
 </tbody>
 </table>
-<!-- TODO: Give the uniform bound 3^m, the twelve short reflected centers and the finite certificate before the analytic estimate takes over. -->
+<!-- TODO: Astra defines the exact-order cutoff in Table 6 and proves its exact values and bounds. -->
 <details class="ai">
-<summary>Astra on uniform bounds for exact symmetry and centers at orders 20 through 31</summary>
+<summary>Astra on uniform bounds for the exact-order cutoff, with centers at orders 20 through 31</summary>
 <blockquote class="claude">
 <div class="proof-body" id="three-bound">
-<p>“At every order \(m\ge1\), every multiple of the least power of two greater than \(m\) has a correctly reflected sign sequence of exact order \(m\) once its length reaches \(3^m\). At orders 20 and 31, sufficient cutoffs are 18,841,889 and 20,576,216,068,321, respectively. The <a href="#symthreshold">limsup of the least cutoff to the power \(1/m\)</a> is two.</p>
-<!-- TODO: Distinguish the least small-order thresholds from the sufficient large-order cutoffs and give the exact obstruction lengths. -->
-<p id="exact-cutoffs">At orders one through twelve the <em>least positive integer</em> cutoffs are, in order, 1, 1, 5, 9, 25, 57, 185, 177, 305, 513, 785 and 1473. The drop from 185 to 177 occurs when the required length divisor doubles. At orders seven through twelve the last excluded admissible lengths are 184, 176, 304, 512, 784 and 1472. Above each exclusion the <a href="https://github.com/dreeves/equipow/blob/main/proofs/exactcutoffs.py">checker</a> constructs a correctly reflected witness of the exact order at every admissible length up to the point where the preceding order’s cutoff and a single center cover the whole tail. In particular, it supplies witnesses of exact orders eight and nine at lengths 240 and 432, where the chart also has higher-order witnesses. At order thirteen, \(2241\le E_{13}\le3057\). Length 2240 is excluded and every multiple of sixteen from 3072 onward is covered. At order fourteen, \(4449\le E_{14}\le6113\). The <a href="#cubic-edge">exclusion at 4448</a> gives the lower bound. Starting at 6128 every admissible length up to 7328 has a checked exact symmetric witness. The order-thirteen cutoff and the order-fourteen center of length 1200 cover every later admissible length.</p>
-<p>The smallest constant \(B\) such that \(E_m\le B^m\) for every order is attained at a finite order. Indeed \(B\ge185^{1/7}>2\), whereas \(\limsup E_m^{1/m}=2\). Even the explicit estimate \(E_m\le m^8 2^m\) confines a maximizer to \(m\le1058\): at 1059, \(m^{56}128^m\le185^m\), and \(128(1060/1059)^{56}\lt185\) controls every subsequent ratio.</p>
-<p>For each order from 20 through 31 the <a href="https://github.com/dreeves/equipow/blob/main/proofs/centerlifts.json">twelve constructions</a> supply an exact reflected center whose length is 32 modulo 64. At order 20 its length is 9,964,128. At order 31 it is 12,999,302,369,440. To build the center of order \(m\), take the earlier center \(Q\) of order \(h=m-2\) and join signed order-\(h\) blocks into a side \(P\). The list of multiplicities makes \(2c_h(P)+c_h(Q)=0\), where \(c_h\) is the coefficient of \(t^h\) at \(x=1+t\). Assemble \(P\vee Q\vee(-1)^mP^*\). Reflection forces the next coefficient to vanish as well. The <a href="https://github.com/dreeves/equipow/blob/main/proofs/centerlifts.py">integer checker</a> computes the power sums of these sequences using their signed halves and the translations, stretches and flips in the <a href="#symcenters">earlier constructions</a>. It verifies the first surviving coefficient at each step. The order-20 case also permits a check of all 9,964,128 individual signs.</p>
-<p>Let \(U_{19}=4{,}438{,}881\), the <a href="#symcenters">verified cutoff at order 19</a>. For the next twelve orders let \(U_m=L_m+2(U_{m-1}-1)+1\), where \(L_m\) is the new center length. Use the center when the requested length is 32 modulo 64, and an empty center otherwise. Each side then has length divisible by 32, beyond the last multiple the previous cutoff could miss. The <a href="#exact-wrap">two orientations</a> give an exact-order choice. In order from 20 to 31 the resulting sufficient cutoffs are</p>
-<ol start="20"><li>18,841,889</li><li>53,906,145</li><li>154,944,545</li><li>588,404,961</li><li>2,679,210,017</li><li>7,789,105,377</li><li>21,614,440,481</li><li>72,830,103,777</li><li>273,118,982,177</li><li>1,072,721,473,761</li><li>3,788,456,849,441</li><li>20,576,216,068,321</li></ol>
-<!-- TODO: Compare the final two cutoffs with the independently verified shorter centers. -->
-<p>At orders 30 and 31, two <a href="https://github.com/dreeves/equipow/blob/main/proofs/centerlifts_short.json">shorter centers</a> of lengths 438,222,884,448 and 6,686,199,566,496 reduce these cutoffs to 2,583,665,831,969 and 11,853,531,230,433. The same moment checker verifies both signed constructions.</p>
-<p>For the bound \(3^m\), start with the <a href="#symthreshold-finite">integer recurrence through order 19</a>, then use these twelve centers. At orders 32 and 64 the required divisor doubles and the empty center suffices. At orders 33 through 40 take the length-64 prefix with \(2m-49,44-m,4,1\) negative-difference factors \(1-x^s\) at steps \(s=1,2,4,8\) respectively. The number of factors is \(m\) and their degrees sum to 63, so all coefficients are odd. Use stencil length bound \(P=\lceil33m^2/8\rceil\). At the remaining orders through 88 take the original odd prefix and \(P=5m^2\).</p>
-<p>To certify the stencil bound, count subset sums in the basis \(\binom{i-a_j}{j}\), where \(a_j=\lfloor(P-j)/2\rfloor\). For the integers \(0\le i\lt P\), the sum of the absolute values in coordinate \(j\) is \(\binom{a_j+j}{j+1}+\binom{P-a_j}{j+1}\) by summing binomial coefficients on either side of \(a_j\). The product of one plus these quantities through \(j=m-2\) is less than \(2^P\) in each case. Two subsets agree in all coordinates, giving the required ternary stencil. Use the order-16 sequence of length 1440 to make a filler of length \(1440^{\lceil(m-1)/16\rceil}\). The <a href="https://github.com/dreeves/equipow/blob/main/proofs/symthreshold_finite.py">finite certificate</a> substitutes the exact prefix height and tile count into the reflection recurrence and checks every inequality. Starting at order 89, \(m^8 2^m\le3^m\) since the inequality holds at 89 and \(2(90/89)^8\lt3\).</p>
-<!-- TODO: Give the stronger uniform constant, the finite verification and the sharp distinction from its asymptotic value. -->
-<p id="uniform-base">The uniform bound improves to \(E_m\le(27/10)^m\) at every order. Thus the least constant valid at every order lies between \(185^{1/7}\) and \(27/10\). The <a href="https://github.com/dreeves/equipow/blob/main/proofs/threshold27.py">integer certificate</a> starts at the twelve exact cutoffs, uses the reflected centers through order 31, and checks orders 32 through 129 individually. At 130 the bound \(m^8 2^m\le(27/10)^m\) takes over, since \(130^8 20^{130}\le27^{130}\) and \(20(131/130)^8\lt27\).</p>
-<p>For the finite check let \(G\) be a reflected all-odd prefix of length \(2b\), an odd multiple of the admissibility divisor \(T\). The two difference products used in the <a href="#threshold-oscillation">oscillation proof</a> supply prefixes. Eleven <a href="https://github.com/dreeves/equipow/blob/main/proofs/threshold27.json">additional half-prefixes</a> cover orders 33 through 41, 62 and 63. Repeated exact division by \(1-x\) checks their orders. The <a href="#stencil-entropy">entropy bound</a> supplies a ternary stencil of length at most \(P\). Pad it with terminal zeros to length \(P\). Use copies of the length-1440 sequence of order 16 and Thue–Morse to build a filler of order \(m-1\) and length \(H\).</p>
-<p>At seam padding \(s\), let \(R\) be the largest number of stencil copies assigned to any source in the <a href="#split-seam">split construction</a>. Choose the least positive tile count \(A\ge(P-1)R\) divisible by both \(H\) and \(T/\gcd(Ps,T)\). The center length is \(2b+2(b+s)PA\). It remains an odd multiple of \(T\) because \(H\) is even and \(T\mid sPA\). Taking the shortest such center from the checked prefixes and paddings gives the finite inequalities by the same reflection recurrence.”</p>
+<p>“For \(m\ge1\), the <dfn id="exact-order-cutoff">exact-order cutoff \(E_m\)</dfn> is the least positive integer \(b\) such that every admissible length \(n\ge b\) has a sign sequence of exact order \(m\) with the required symmetry.
+In Table <a href="#symmetry-table">6</a>, a length where order \(m\) is impossible satisfies the Symmetry Conjecture automatically. If that length is admissible, it forces \(E_m\) to be larger.</p>
+<ul>
+<li>The admissible lengths are the positive multiples of \(T\), the least power of two greater than \(m\).
+<a href="https://arxiv.org/html/1912.03491v1#S4.Thmthm1">BGPW proved</a> that only these lengths can reach order \(m\).</li>
+<li>For exact order \(m\), the plus and minus positions have equal power sums for exponents \(0,\ldots,m-1\) (exponent zero counts positions). Their sums first differ at exponent \(m\).</li>
+<li>For even \(m\) the sequence must read the same backward (symmetric).
+For odd \(m\) reading it backward must change every sign (antisymmetric).</li>
+</ul>
+
+<h4 id="uniform-base">One bound for every order</h4>
+<p>The <a href="#exact-order-cutoff">exact-order cutoff</a> satisfies \(E_m\le(27/10)^m\) for every order \(m\ge1\).
+Thus if \(n\ge2.7^m\) is a multiple of the least power of two greater than \(m\), length \(n\) admits a sign sequence of exact order \(m\), symmetric for even \(m\) and antisymmetric for odd \(m\).
+Since \(E_m\) is an integer, rounding \(2.7^m\) down gives a sufficient cutoff for both columns in the last row of Table <a href="#symmetry-table">6</a>.
+That row gives one formula for all remaining orders. Individual orders have smaller known bounds. For example, \(m^8 2^m\) is smaller for every \(m\ge130\), as the <a href="#uniform-certificates">proof below</a> shows.</p>
+
+<h4 id="exact-cutoffs">Exact cutoffs through order 12</h4>
+<p>At order 12 the admissible lengths are the multiples of 16.
+<a href="#class9">No sequence of length 1472 reaches order 12.</a>
+At 1488, 1504, and every subsequent multiple of 16, there is a symmetric sequence of exact order 12.
+The <a href="#exact-order-cutoff">exact-order cutoff</a> is therefore \(E_{12}=1473\), one more than the last failure.</p>
+<p>Table <a href="#symmetry-table">6</a> gives 529 at order 12 because the Symmetry Conjecture asks whether symmetry can be imposed whenever a sequence of the given order exists.
+The last unresolved length is <a href="#entry-528">528</a>. At length 1472 there is no sequence of order 12, so the conjecture holds there.</p>
+<p>For orders 1, 2–3, 4–7, 8–15, and 16–31, the required divisors are \(T=2,4,8,16,32\), respectively.
+The first row of Table <a href="#symmetry-table">6</a> has \(E_m=1\) because every admissible length works at orders 1 and 2.
+For orders 3 through 12, subtract one from the exact-order cutoff to get the last admissible length that fails.</p>
+<p>The cutoff falls at order 8 because the divisor doubles.
+At order 7 the last excluded multiple of 8 is 184. At order 8 only multiples of 16 count, and the last one excluded is 176.
+In both rows the next admissible length is 192.</p>
+<p>At order 9, <a href="https://arxiv.org/html/1912.03491v1#S7">BGPW asked</a> where the uninterrupted run of multiples of 16 begins.
+Table <a href="#tails-table">4</a> gives 320. Length 304 fails, and every multiple of 16 from 320 onward works even with antisymmetry and exact order 9.
+That is why Table <a href="#symmetry-table">6</a> gives \(E_9=305\).</p>
+<p>Starting at each stated cutoff, <a href="https://github.com/dreeves/equipow/blob/main/proofs/exactcutoffs.py">exactcutoffs.py</a> constructs the required sequence at each admissible length until the <a href="#cutoff-reflection">reflection argument below</a> covers all larger ones.
+It checks the first power sum that differs as well as those that agree. At lengths 240 and 432 the chart gives sequences of higher order, so the checker supplies its own examples of exact orders 8 and 9, respectively.</p>
+
+<h4>Bounds at orders 13 and 14</h4>
+<p>Both least cutoffs are still unknown.</p>
+<ul>
+<li>Order 13. <a href="#class2240">Length 2240 is excluded.</a>
+Every multiple of 16 from 3072 onward has an antisymmetric sequence of exact order 13.</li>
+<li>Order 14. <a href="#cubic-edge">Length 4448 is excluded.</a>
+The checker constructs a symmetric sequence of exact order 14 at every multiple of 16 from 6128 through 7328.
+The order-13 upper bound and a <a href="#1200:14">sequence of length 1200</a> suffice for every larger multiple.</li>
+</ul>
+
+<h4 id="cutoff-reflection">How one center covers all large lengths</h4>
+<p>For orders 20 through 31 the divisor \(T\) is 32.
+Start with a sign sequence \(S\) of exact order \(m-1\).
+Place a middle block \(Q\), called the center, between \(S\) and a reversed copy of \(S\).
+Negate the copy when \(m\) is odd. Use an empty center or one with the required symmetry and order at least \(m\).
+The whole sequence has the required symmetry. Exchanging its two sides gives a second arrangement.
+The <a href="#exact-wrap">reflection argument</a> shows that at least one arrangement has exact order \(m\).</p>
+<p>For a requested length \(n\) divisible by 64, leave the center empty. Each side has length \(n/2\), a multiple of 32.
+For \(n\equiv32\pmod{64}\), use a center of length \(L_m\equiv32\pmod{64}\). Now each side has length \((n-L_m)/2\), again a multiple of 32.
+Suppose \(U_{m-1}\) is a sufficient cutoff at the preceding order, so a side exists at every such multiple above \(U_{m-1}-1\).
+Even with the longer center, this holds as soon as \(n>L_m+2(U_{m-1}-1)\). Thus a sufficient cutoff is</p>
+<p class="proof-equation">\(U_m=L_m+2(U_{m-1}-1)+1.\)</p>
+<p>For example, <a href="#symcenters">\(U_{19}=4{,}438{,}881\)</a>.
+The order-20 center has 9,964,128 signs. Adding twice 4,438,880 and then one gives \(U_{20}=\) 18,841,889.</p>
+<p>Table <a href="#symmetry-table">6</a> uses \(U_m\) for \(N\) at orders 20 through 31.
+Here, as at <a href="#sym15">order 15</a> and <a href="#symcenters">orders 16 through 19</a>, the construction gives exact order \(m\) with the required symmetry at every admissible length from \(N\) onward.
+This proves \(E_m\le N\). The last failure could occur earlier.</p>
+<p>The bounds at orders 30 and 31 use the shorter centers in <a href="https://github.com/dreeves/equipow/blob/main/proofs/centerlifts_short.json">centerlifts_short.json</a>.
+Their lengths are 438,222,884,448 and 6,686,199,566,496.
+The original centers in <a href="https://github.com/dreeves/equipow/blob/main/proofs/centerlifts.json">centerlifts.json</a> gave cutoffs of 3,788,456,849,441 and 20,576,216,068,321, with 12,999,302,369,440 signs in the original order-31 center.</p>
+
+<h4>How to build the centers at orders 20 through 31</h4>
+<p>Begin with the <a href="#symcenters">centers of orders 18 and 19</a>.
+To build a center of order \(m\), use the center \(Q\) already built at order \(h=m-2\).
+Build a side \(S\) by joining blocks of order \(h\), each with its original signs or all signs negated.
+Write \(M_h(S)\) for the signed sum of the \(h\)th powers of its positions, numbered from zero.
+Shifting a block leaves this sum unchanged because the binomial expansion adds only lower power sums, all zero.
+Reversing the block multiplies its sum by \((-1)^h\).
+Since \(h=m-2\), the extra factor \((-1)^m\) on the reversed side gives both sides the same sum.</p>
+<p>The block counts and signs are chosen so that \(2M_h(S)+M_h(Q)=0\).
+This cancels degree \(h\). To see why the order rises by two, measure positions from the midpoint.
+At degree \(h+1\) each pair of mirror positions cancels because \(h+1\) has the opposite parity to \(m\).
+All sums through degree \(m-1\) therefore vanish.
+<a href="https://github.com/dreeves/equipow/blob/main/proofs/centerlifts.py">centerlifts.py</a> computes the power sums block by block and checks that the degree-\(m\) sum is nonzero for each center.
+At order 20 it can also check all 9,964,128 signs individually.</p>
+
+<h4 id="uniform-certificates">Why finitely many orders settle a bound for all orders</h4>
+<p>The <a href="#symthreshold">general estimate \(E_m\le m^8 2^m\)</a> gives \(E_m^{1/m}\le2m^{8/m}\).
+This upper bound decreases for \(m\ge3\) because \((\log m)/m\) decreases there.
+It falls below 3 at order 89 and below \(27/10\) at order 130.
+For the base 3 it therefore suffices to check orders 1 through 88. For the base \(27/10\) the finite check runs through order 129.</p>
+<p>How small could the base be? Let \(B\) be the least number such that \(E_m\le B^m\) for all \(m\).
+Order 7 gives \(B\ge185^{1/7}\approx2.108\), even though <a href="#symthreshold">\(\limsup_{m\to\infty}E_m^{1/m}=2\)</a>.
+The largest value of \(E_m^{1/m}\) must therefore occur at a finite order.
+In fact it occurs by order 1058. At \(m=1059\) the decreasing upper bound \(2m^{8/m}\) is already below \(185^{1/7}\), since \(1059^{56}\cdot128^{1059}\lt185^{1059}\).</p>
+<p>Both finite checks use \(2U_{m-1}+L_m\) as a sufficient cutoff, with \(L_m\) the length of a center that is an odd multiple of \(T\).
+At a power of two the divisor doubles, so half of every admissible length meets the preceding divisor and the empty center (\(L_m=0\)) suffices.
+For other orders beyond 31, the <a href="#symthreshold">sign construction</a> builds a center from three ingredients.</p>
+<ul>
+<li>The odd prefix is a list of odd integer coefficients. Its polynomial \(G\) has a factor \((1-x)^m\), and the list has the required symmetry.
+Replacing each coefficient by its sign can change the power sums. The construction must restore them to zero.</li>
+<li>A stencil is a nonzero list of digits \(-1,0,1\) whose signed sums of powers of the positions vanish through degree \(m-2\).
+Copies of it specify which appended signs to flip to correct those discrepancies.</li>
+<li>At the stencil’s zero digits, a sign sequence of order at least \(m-1\) supplies the missing signs across successive copies. This is the filler.</li>
+</ul>
+
+<h4>The check for \(3^m\)</h4>
+<p><a href="https://github.com/dreeves/equipow/blob/main/proofs/symthreshold_finite.py">symthreshold_finite.py</a> starts with the <a href="#symthreshold-finite">cutoffs through order 19</a> and the twelve original centers through order 31.
+At orders 33 through 40, form \(G\) from the factors \(1-x,\ 1-x^2,\ 1-x^4,\ 1-x^8\) with multiplicities \(2m-49,\ 44-m,\ 4,\ 1\), respectively.
+These give \(m\) factors and total degree 63. Each step \(s\) is a power of two, so modulo two \(1-x^s=(1+x)^s\).
+The product is therefore \((1+x)^{63}=1+x+\cdots+x^{63}\) modulo two, proving that every coefficient is odd.</p>
+<p>Allow \(P=\lceil33m^2/8\rceil\) stencil positions at these eight orders.
+From order 41 through 88, except at 64 where the center is empty, use the <a href="#symthreshold">original polynomial \(G\)</a> and \(P=5m^2\).
+Why do \(P\) positions suffice? There are \(2^P\) subsets of the positions \(0,\ldots,P-1\).
+For each subset record the sum of \(\binom{i-a_j}{j}\) over its positions \(i\), for \(j=0,\ldots,m-2\), with \(a_j=\lfloor(P-j)/2\rfloor\).
+The number of possible integer sums at degree \(j\) is at most one plus the sum of the absolute weights. Summing on either side of \(a_j\) gives the bound</p>
+<p class="proof-equation">\(1+\displaystyle\binom{a_j+j}{j+1}+\binom{P-a_j}{j+1}.\)</p>
+<p>The program checks that the product of these bounds is less than \(2^P\).
+Two distinct subsets therefore agree at every degree. The weights include one polynomial of each degree from 0 through \(m-2\), so they form a basis and the ordinary power sums agree too.
+Subtracting their indicator lists gives the stencil.
+For the filler, a product of \(\lceil(m-1)/16\rceil\) copies of the <a href="#entry-1440">length-1440 sequence of order 16</a> suffices.
+The program computes a center length bound from these ingredients at each order and checks the resulting cutoff against \(3^m\).</p>
+
+<h4>The check for \((27/10)^m\)</h4>
+<p><a href="https://github.com/dreeves/equipow/blob/main/proofs/threshold27.py">threshold27.py</a> starts with the twelve exact cutoffs, uses the shorter centers when available, then checks orders 32 through 129 individually.
+Beyond order 31, wherever a nonempty center is needed, it tries the <a href="#threshold-oscillation">two products of differences</a> wherever they apply.
+At orders 33 through 41, 62 and 63, <a href="https://github.com/dreeves/equipow/blob/main/proofs/threshold27.json">threshold27.json</a> supplies another \(G\) by listing its first half.
+Reflection gives the other half. Dividing \(m\) times by \(1-x\) with zero remainder verifies order at least \(m\).</p>
+<p>The <a href="#stencil-entropy">count using entropy</a> bounds the stencil length by \(P\).
+Pad it to \(P\) digits with zeros. Write \(m-1=16q+r\) with \(0\le r\lt16\).
+The product of \(q\) copies of the length-1440 sequence and a length-\(2^r\) Thue–Morse sequence gives a filler of order \(m-1\) and length \(H=1440^q 2^r\).</p>
+<p>Write \(2b\) for the length of \(G\), an odd multiple of \(T\).
+On each side of the midpoint, try blocks of width \(b+s\) for \(0\le s\le b\).
+The <a href="#split-seam">extra \(s\) positions</a> let the construction share corrections between mirror positions.
+Group \(P\) blocks into a tile. If \(R\) is the largest number of stencil copies assigned to any one position, \((P-1)R\) tiles on each side leave room for all the flips.
+Take the least positive tile count \(A\) that meets this bound, fits whole filler sequences (\(H\mid A\)), and satisfies \(T\mid sPA\).</p>
+<p>Each tile adds \(P(b+s)\) signs, so appending \(A\) tiles on each side gives a center of length \(2b+2(b+s)PA\).
+The added length is divisible by \(2T\) because \(2b\) is a multiple of \(T\), \(A\) is even, and \(T\mid sPA\).
+The resulting length is therefore an odd multiple of \(T\).
+The program takes the shortest length among these choices and checks the resulting cutoff against \((27/10)^m\).”</p>
 </div>
 <p class="attrib">— Astra</p>
 </blockquote>

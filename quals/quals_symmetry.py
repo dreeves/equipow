@@ -38,6 +38,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repos
 sys.path.insert(0, os.path.join(HERE, 'pagegen'))   # mstar.py's directory since 2026-11-10 ([REF]); the root until then
 import mstar
 import quals_index as qi                      # read only: page, blank_comments, mstar_data, copy_page_dir, chrome, DATA, POW2
+from quals_symcenters import table_cells
 from math import cos, pi                      # by name: math, below, is the account's formulas
 sys.path.insert(0, os.path.join(HERE, 'proofs'))
 import symlarge                               # the objects of the proof of every sufficiently large length (2026-11-09)
@@ -286,19 +287,46 @@ def q_order_12_is_down_to_528():
 ORDER_13 = (1488, 720, 3696)
 ORDER_14 = (3360, 1200, 7920)
 FROM = 7936
-FROM_TABLE = re.compile(r'<table>\s*<caption id="symmetry-table">.*?</table>', re.S)
 
 
 def from_table(sec):
-    """The rows of the account's table of lengths, [(a, z, N)]: the orders a to z of a row's first cell (an order, a
-    range a–z, or \\(\\ge a\\), whose z is None), and its second cell's N, a whole number written out or as \\(2^{E}\\),
-    or None for any other."""
-    [table] = FROM_TABLE.findall(sec)
-    rows = re.findall(r'<tr[^>]*><td>(.*?)</td><td>(.*?)</td></tr>', table, re.S)   # (a row's attributes since 2026-11-18: its proof, data-proof)
-    assert rows, table
-    cell = lambda t: re.fullmatch(r'\\\(2\^\{(\d+)\}\\\)|([\d,]+)', t.replace('<wbr>', '').strip())
+    """Each row's first and last orders, its numerical N, and the text of its E_m cell.
+    The all-larger-orders row has no last order and no numerical N."""
+    cell = lambda t: re.fullmatch(r'\\\(2\^\{(\d+)\}\\\)|([\d,]+)', t)
     value = lambda c: c and (2 ** int(c[1]) if c[1] else int(c[2].replace(',', '')))
-    return [(int(re.findall(r'\d+', a)[0]), None if '\\ge' in a else int(re.findall(r'\d+', a)[-1]), value(cell(n))) for a, n in rows]
+    return [(int(re.findall(r'\d+', a)[0]), None if '\\ge' in a else int(re.findall(r'\d+', a)[-1]),
+             value(cell(n)), e) for a, n, e in table_cells(sec)]
+
+
+def q_symmetry_table_distinguishes_least_exact_cutoffs_from_bounds():
+    # Replicata: read Table 6's E_m column as a reader choosing a particular order.
+    # Expectata: exact values, intervals and upper bounds agree with their respective proofs.
+    # Resultata before: the table gave only N, even when the two cutoffs differ.
+    import exactcutoffs
+    section = account()
+    rows = from_table(section)
+    finite = {m: e for a, z, _, e in rows[:-1] for m in range(a, z+1)}
+    assert set(finite) == set(range(1, 32)), finite
+    # Compare the statement's mathematics independently of links, digit grouping or TeX spacing.
+    def normalize(e):
+        e = re.sub(r'\s|\\[()]|\\left|\\right', '', e).replace(r'\,', '').replace('{,}', ',')
+        return re.sub(r'\\leq?(?![a-z])', '≤', e)
+    for m, E in exactcutoffs.cutoffs().items():
+        assert normalize(finite[m]).replace(',', '') == str(E), (m, finite[m], E)
+    for m in (13, 14):
+        lo, hi = exactcutoffs.bounds(m)
+        shown = normalize(finite[m]).replace(f'{lo:,}', str(lo)).replace(f'{hi:,}', str(hi))
+        assert shown in (f'[{lo},{hi}]', rf'{lo}≤E_{{{m}}}≤{hi}', f'{lo}≤E_m≤{hi}'), (m, shown, lo, hi)
+    # q_symmetry_table_gives_each_order_s_length independently computes the N to
+    # which each upper bound refers, including those from the shorter centers.
+    for first, last, n, cell in rows:
+        if first >= 15:
+            claim = normalize(cell).removeprefix('E_m')
+            assert claim == '≤N' or (n is not None and claim.replace(',', '') == f'≤{n}'), (first, last, cell)
+    a, z, _, _ = rows[-1]
+    assert (a, z) == (32, None)
+    bound = normalize(table_cells(section)[-1][1])
+    assert bound in (r'\lfloor(27/10)^m\rfloor', r'\lfloor2.7^m\rfloor'), bound
 
 
 def q_symmetry_table_gives_each_order_s_length():
@@ -359,9 +387,15 @@ def q_symmetry_table_gives_each_order_s_length():
     # Spec change (Fable 5.2, 2026-11-21; dreeves, of replacing the pins of each day's firsts by quals that hold the page to the generated data: "that's fine, i think, if it's as much of a no-brainer question as it sounds like"; quals_index's q_powers_of_2_on_the_page_follow_pow2_js): the table is held to the reduction, below,
     # whatever it gives (until then also to the literals [529, 3537, 7121] for orders 12 to 14, which each new sequence past the chart may lower).
     rows = from_table(account(text))
-    said = [(m, n) for a, z, n in rows[:-1] for m in range(a, z + 1)]
+    # 2026-11-30: dreeves approved comparing N and E_m in Table 6. The individual
+    # rows now run through 31. Keep the earlier asymptotic result in its proof.
+    from centerlifts import shorter
+    from symthreshold_finite import center_cutoffs
+    lengths = {m: n for m, (n, _) in shorter().items()}
+    want.extend(center_cutoffs(lengths).items())
+    said = [(m, n) for a, z, n, _ in rows[:-1] for m in range(a, z + 1)]
     assert said == want, ([(m, n, w) for (m, n), (_, w) in zip(said, want) if n != w], said[:3], len(said))
-    assert rows[-1][:2] == (20, None) and r'2^{O(m)}' in FROM_TABLE.search(account(text))[0], rows[-1]
+    assert rows[-1][:2] == (32, None) and r'2^{O(m)}' in history, rows[-1]
     bare = re.sub(r'<code id="2192:12">[0-9A-F]+</code>', '', text)
     assert bare != text and reduction(bare, MAXM=12, N=2240)[12][3] == [528, 2192]
 
@@ -409,7 +443,7 @@ def q_order_15_cutoff_links_the_shortest_checked_center():
     line, = re.findall(r'<p id="sym15-current">(.*?)</p>', text, re.S)
     assert f'href="#entry-{n}">{n:,}</a>' in line
     assert f'href="pagedata/{n}.hex" download' in line
-    cutoff, = [z for m, _, z in from_table(text) if m == 15]
+    cutoff, = [z for m, _, z, _ in from_table(text) if m == 15]
     # Spec change (Fable 5.2, 2026-11-27; dreeves, of this line against quals_index.q_tables_and_figures_are_numbered,
     # his rule that a link to a table ends with the table's number, which it had kept red since 2026-11-26: "sounds like
     # astra was confused about wolf-crying quals?").  The paragraph states the cutoff of the table's row of order 15,
