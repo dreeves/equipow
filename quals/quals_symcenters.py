@@ -79,6 +79,26 @@ class SymmetricCenterQuals(unittest.TestCase):
         bound = symtransport.seed_length(20) + 2*(cutoffs()[19]-1) + 1
         self.assertIn(f'{bound:,}', paragraph.replace('<wbr>', ''))
 
+    def test_page_centers_are_symmetric_of_exact_order_16(self):
+        # Replicata: decode each of the checker's centers of order 16 from the page (symcenters.PAGE_CENTERS) by the
+        # paper's Table 5 convention, apart from the checker's own decoding.
+        # Expectata: a symmetric sequence of its length, an odd multiple of 32, first sign +1, whose power sums vanish
+        # below degree 16 and not at 16.  Control: the same sequence with one mirror pair flipped fails.
+        # Resultata before (2026-12-02, Opus 5.5): the checker had no centers of order 16 but 1440's.
+        import symcenters as proof
+        text = (ROOT / 'index.html').read_text()
+        def order(signs):
+            return next(k for k in range(40) if sum(s*i**k for i, s in enumerate(signs)))
+        for n in proof.PAGE_CENTERS:
+            digits, = re.findall(rf'<code id="{n}:16">([0-9A-F]+)</code>', text)
+            half = [1 if b == '1' else -1 for b in f'{int(digits, 16):0{4*len(digits)}b}'[:n//2]]
+            signs = half + half[::-1]
+            self.assertEqual((len(signs), n % 64, signs[0]), (n, 32, 1))
+            self.assertEqual(order(signs), 16)
+            flipped = list(signs)
+            flipped[1], flipped[-2] = -flipped[1], -flipped[-2]
+            self.assertLess(order(flipped), 16)
+
     def test_table_thresholds_follow_the_checked_center_lengths(self):
         # Replicata: read the four rows and reconstruct the reflection bound using the checker inputs.
         # Expectata: the previous cutoff and an available center imply each displayed cutoff.

@@ -2,6 +2,7 @@
 from itertools import product
 from math import comb
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -66,13 +67,16 @@ class NestedJets(unittest.TestCase):
         # order 22 and 23 and none of order 24. The counts, which each new
         # sequence moves (225, 15 and 0 that day; 225, 12 and 0 before it), are
         # pinned on the data of the morning before the batch, run by today's code.
-        # 2026-12-02 (Opus 5.5): order 24 is excluded no longer. One pair is flagged at least 24, and it needs both
-        # 1920:17 and 3744:16 among the sources, as #nested-lift says: with either taken away, none (until then the
-        # flagged set was asserted empty).
-        self.assertTrue(states[0] and states[1])
-        self.assertEqual(len(states[2]),1)
+        # 2026-12-02 (Opus 5.5; dreeves: "yes", to the best-of-both-worlds form): on today's data the order-24 set
+        # is not empty, and every pair in it needs each sequence that #nested-lift names ("length-N sequence of
+        # order M"): with any one of them taken away from the sources, none is flagged.  Until then the set was
+        # asserted empty, which the frozen control below still checks on the data it was proved for.
+        self.assertTrue(states[0] and states[1] and states[2])
         self.assertIn((0,0),states[0])
-        for n,h in ((1920,17),(3744,16)):
+        fold=(ROOT/'index.html').read_text().split('id="nested-lift"',1)[1].split('</blockquote>',1)[0]
+        named={(int(n),int(m)) for n,m in re.findall(r'length-(\d+) sequence of order (\d+)',fold)}
+        self.assertTrue(named)
+        for n,h in sorted(named):
             code=('import sys; sys.path.insert(0,"proofs"); import catalogue_cancellation as cc; full=cc.atoms; '
                   f'cc.atoms=lambda: {{a for a in full() if a!=({n},{h})}}; import nestedjets; nestedjets.atoms=cc.atoms; '
                   'from nestedmixed import verify; print(*map(len,verify()))')

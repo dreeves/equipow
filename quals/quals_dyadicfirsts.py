@@ -8,6 +8,23 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'proofs'))
 
 
+
+def frozen_changes():
+    """The rows that the first four odd-width seeds and then the cubic seeds change, as test_odd_width_centers... computes
+    them, by today's code on the data of quals_index.BEFORE_BATCH: numbers that never move."""
+    import json, subprocess
+    sys.path.insert(0, str(ROOT/'quals'))
+    import quals_index as qi
+    code = ('import json,sys; sys.path.insert(0,"proofs"); from dyadicfirsts import seeds, closed_rows; '
+            'first_four=[(622,726),(627,732),(633,739),(651,762)]; cubic=[(598,698),(603,704),(611,713),(616,719)]; '
+            'regular=[s for s in seeds() if not s[3].startswith(("split-odd","split-entropy"))]; previous=closed_rows(regular); '
+            'first=closed_rows(regular+[s for s in seeds() if s[3]=="split-odd" and s[:2] in first_four]); '
+            'current=closed_rows(regular+[s for s in seeds() if s[3]=="split-odd" and s[:2] in cubic+first_four]); '
+            'ch=lambda a,b: [(d,old[2],k) for old,(d,c,k,*_) in zip(a,b) if k!=old[2]]; '
+            'print(json.dumps([ch(previous,first),ch(first,current)]))')
+    with qi.frozen_tree(qi.BEFORE_BATCH) as root:
+        return json.loads(subprocess.run([sys.executable,'-B','-c',code],cwd=root,capture_output=True,text=True,check=True).stdout)
+
 class DyadicFirsts(unittest.TestCase):
     def test_product_radix_has_the_sum_of_its_factors_exact_orders(self):
         # Replicata: verify the 1920 radix, then alter its order or the 960 factor's signs.
@@ -132,11 +149,17 @@ class DyadicFirsts(unittest.TestCase):
             self.assertTrue(any(spec and len(spec[2])==2 and spec[2][0]%3==0
                                 for _,_,_,parts in stages for _,_,_,spec in parts))
         current=closed_rows(regular+[s for s in seeds() if s[3]=='split-odd' and s[:2] in cubic+first_four])
-        self.assertEqual([(d,old[2],k) for old,(d,c,k,*_) in zip(previous,first)
-                          if k!=old[2]],[(104,623,622),(105,628,627),(106,634,633),(111,652,651)])
-        self.assertEqual([(d,old[2],k) for old,(d,c,k,*_) in zip(first,current)
-                          if k!=old[2]],[(100,599,598),(101,604,603),(102,612,611)])   # (103,617,616) until 2026-12-02, when excess
-        # 103's catalogue first moved to 2^615, before the cubic seed's 2^616 (Opus 5.5)
+        # 2026-12-02 (Opus 5.5; dreeves: "yes, best of both worlds is always great"): the improvements are measured
+        # against tables that count the catalogue firsts, which only move earlier, so on today's data each family's
+        # improvements are some of those it made on the data of the morning of 2026-12-01 (quals_index.BEFORE_BATCH),
+        # where today's code must give exactly the lists below.  Until then they were pinned on the live data, and
+        # excess 103's catalogue first moved from 2^617 to 2^615 that day, before the cubic seed's 2^616.
+        changes=lambda a,b: [(d,old[2],k) for old,(d,c,k,*_) in zip(a,b) if k!=old[2]]
+        then=frozen_changes()
+        self.assertEqual(then,[[[104,623,622],[105,628,627],[106,634,633],[111,652,651]],
+                               [[100,599,598],[101,604,603],[102,612,611],[103,617,616]]])
+        self.assertTrue(set(changes(previous,first))<=set(map(tuple,then[0])))
+        self.assertTrue(set(changes(first,current))<=set(map(tuple,then[1])))
 
     def test_shorter_odd_receipts_retain_the_original_exponent(self):
         from dyadicfirsts import seeds, check_seed, closed_rows

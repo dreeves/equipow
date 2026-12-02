@@ -222,18 +222,12 @@ def at_commit(commit, path):
 
 @contextlib.contextmanager
 def frozen_tree(commit):
-    """A temporary tree of today's proof programs (proofs/*.py) on the data of commit (index.html, pagedata/ and
-    proofs/*.json as they were then): today's code on that day's data, for a control whose numbers never move."""
+    """A temporary tree of today's proof programs (proofs/*.py) on the data of commit (index.html, pagedata/ and the
+    rest of proofs/ as they were then): today's code on that day's data, for a control whose numbers never move."""
     with tempfile.TemporaryDirectory() as root:
-        data = subprocess.run(['git', '-C', HERE, 'archive', commit, 'index.html', 'pagedata'], capture_output=True,
-                              check=True).stdout
+        data = subprocess.run(['git', '-C', HERE, 'archive', commit, 'index.html', 'pagedata', 'proofs'],
+                              capture_output=True, check=True).stdout
         subprocess.run(['tar', '-x', '-C', root], input=data, check=True)
-        os.mkdir(os.path.join(root, 'proofs'))
-        names = subprocess.run(['git', '-C', HERE, 'ls-tree', '--name-only', commit, 'proofs/'], capture_output=True,
-                               text=True, check=True).stdout.split()
-        for name in [n for n in names if n.endswith('.json')]:
-            with open(os.path.join(root, name), 'w') as f:
-                f.write(at_commit(commit, name))
         for name in [n for n in os.listdir(os.path.join(HERE, 'proofs')) if n.endswith('.py')]:
             shutil.copy(os.path.join(HERE, 'proofs', name), os.path.join(root, 'proofs'))
         yield root
