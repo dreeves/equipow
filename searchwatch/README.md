@@ -1,4 +1,4 @@
-This file is all Claude (Fable 5.2).
+This file is all Claude (Fable 5.2, Opus 5.5).
 
 # What runs and watches the searches
 
@@ -85,6 +85,13 @@ Until then the watcher surveyed each kind of search with code of its own. Nothin
 
 ## Scheduling
 
+- [bandit.py](bandit.py): the Bayesian bandit that chooses what to search (2026-12-01). Each black cell of Figure 1 has a worth, the points of what a find there would change on the page: 10 a gold ring moved or settled, on either figure, 1 a cell colored in the figure's opening view, 0.1 a cell past it. An arm is a cell and a window of the tilted search; its hours to a find are unknown, with a prior fitted on the 121 logged settings of that search, and every hour without a find is evidence. The list is each cell's best arm by score, the points an hour that its next run would bring. The grinder keeps its slots busy with the top of the list, checks each find apart from the search, and writes the list to `scratch/bandit.md` and the finds to `runs/bandit/finds.jsonl`.
+
+      python3 -B searchwatch/bandit.py list
+      nohup nice -n 5 python3 -B searchwatch/bandit.py grind SLOTS >> runs/bandit/grind.log 2>&1 &
+
+  One grinder at a time; `kill` of its pid stops it, and the runs under way end with their slices. Everything it knows is in the records and the runs' directories, so it goes on where it was. It is also the estimator of its runs (basis `bandit`): the time to go is the posterior's, given that a sequence exists, and P(exists) falls as the hours pass.
+- [arms.jsonl](arms.jsonl): the arms, a line each, read at every look, so a line added is in the list at once. [reach.py](reach.py) makes one: `reach.py N M W` prints the line of the cell N:M at window W from one setup of the search, with nothing searched.
 - [shepherd.py](shepherd.py): keeps the registered searches running: it launches one that can be launched, and stops searches when the disk runs low. It never deletes anything and never launches a search that was stopped. All four of its searches are stopped now, so it launches nothing.
 - [shepherd.log](shepherd.log) and [shepherd.err](shepherd.err): its log of each change of a search's status, and what it wrote to standard error.
 
