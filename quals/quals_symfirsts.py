@@ -3,6 +3,7 @@ from itertools import product
 from math import prod
 from pathlib import Path
 import json
+import re
 import sys
 import unittest
 
@@ -54,11 +55,17 @@ class SymmetricFirsts(unittest.TestCase):
             list(six_products(1,32))
 
     def test_exact_atoms_and_all_record_certificates(self):
-        from symfirsts import firsts, check, certified, check_atom
-        missing = {22,37,45,50,61,69,151,424,1201,1694,1837,2256,2972,3783}
+        from symfirsts import firsts, check, certified, check_atom, by_transport
         got = certified()
-        self.assertEqual(set(firsts())-got,missing)
-        self.assertEqual((sum(k<=256 for k in got),len(got),4096-len(missing)),(35,672,4082))
+        # 2026-12-01 (Opus 5.5; dreeves, "ok fine", to asserting the real claim
+        # strictly and the page's split as the checker computes it): centered
+        # certificates and transport together leave exactly the eight firsts
+        # through 424, so 4088 exponents. Which first takes which proof is no
+        # longer pinned here (until then the firsts the centered certificates miss
+        # and the counts (35, 672, 4082); 2400:17 moved 1397, 1672 and 3085 to
+        # transport that day, (35, 669, 4079)); test_visible_report_matches_certificates
+        # holds the page's split to the checker.
+        self.assertEqual(sorted(set(firsts())-got-by_transport()),[22,37,45,50,61,69,151,424])
         rows = json.loads((ROOT/'proofs/symfirsts.json').read_text())
         ks,drop,center,sides,tail = next(r for r in rows if 34 in r[0])
         # Removing one compulsory side term, or overstating the order of a
@@ -74,7 +81,12 @@ class SymmetricFirsts(unittest.TestCase):
         from symfirsts import firsts, certified, by_transport
         from sharpdyadic import certified_length
         extra = by_transport()
-        self.assertEqual(extra,{1201,1694,1837,2256,2972,3783})
+        # 2026-12-01 (Opus 5.5; as above): the page lists them as the checker finds
+        # them (until then pinned, 1201, 1694, 1837, 2256, 2972, 3783, and 1397, 1672
+        # and 3085 since that day).
+        lists = [[int(k) for k in s.replace('\\allowbreak','').split(',')]
+                 for s in re.findall(r'\\\(k=((?:\d|,|\\allowbreak)+)\\\)', fold('symfirsts'))]
+        self.assertIn(sorted(extra),lists)
         self.assertTrue(all(2**(k-1)>=certified_length(firsts()[k]-1) for k in extra))
         self.assertGreater(certified_length(firsts()[424]-1),2**423)
         known = certified()|extra
@@ -83,15 +95,24 @@ class SymmetricFirsts(unittest.TestCase):
         body = fold('symfirsts')
         for number in (len(known),4096-len(missing)):
             self.assertIn(str(number),body)
+        self.assertIn([max(missing)],lists)
         self.assertIn('href="#dyadic-sharp"',body)
 
     def test_visible_report_matches_certificates(self):
         from symfirsts import firsts, certified
+        from pow2rate import chart
         body = fold('symfirsts')
         missing = sorted(set(firsts())-certified())
         self.assertIn(','.join(map(str,missing)),body.replace(' ',''))
         self.assertIn(str(4096-len(missing)),body)
         self.assertIn(str(len(certified())),body)
+        # 2026-12-01 (Opus 5.5): the split inside Figure 2 and past it, as computed
+        # (35 of 42 and 634 of 644 that day).
+        kmax = len(chart('pow2')['cols'])
+        inside = [k for k in firsts() if k<=kmax]
+        done = [k for k in inside if k in certified()]
+        for number in (len(done),len(inside),len(certified())-len(done),len(firsts())-len(inside)):
+            self.assertIn(str(number),body)
         self.assertIn('— Astra',body)
         for where in ('#catalogue-prefix','#exact-wrap',HUB+'proofs/symfirsts.py',HUB+'proofs/symfirsts.json'):
             self.assertIn(f'href="{where}"',body)

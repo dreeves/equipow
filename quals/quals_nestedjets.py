@@ -2,12 +2,14 @@
 from itertools import product
 from math import comb
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'proofs'))
 from nestedjets import Catalogue,leading,physical,ninth_profiles,firsts
+import quals_index as qi
 
 
 class NestedJets(unittest.TestCase):
@@ -58,8 +60,19 @@ class NestedJets(unittest.TestCase):
     def test_final_two_grade_lift_uses_exact_orders(self):
         from nestedmixed import verify
         states=verify()
-        self.assertEqual(tuple(map(len,states)),(225,12,0))
+        # 2026-12-01 (Opus 5.5; dreeves, of the pins that each batch moves: "if
+        # there's a best-of-all-worlds way to make these less wolf-crying, that
+        # would be good"): on today's data the conclusion alone, pairs of exact
+        # order 22 and 23 and none of order 24. The counts, which each new
+        # sequence moves (225, 15 and 0 that day; 225, 12 and 0 before it), are
+        # pinned on the data of the morning before the batch, run by today's code.
+        self.assertTrue(states[0] and states[1] and not states[2])
         self.assertIn((0,0),states[0])
+        with qi.frozen_tree(qi.BEFORE_BATCH) as root:
+            run=subprocess.run([sys.executable,'-B','-I','-S','-c','import sys; sys.path.insert(0,"proofs"); '
+                                'from nestedmixed import verify; print(*map(len,verify()))'],
+                               cwd=root,capture_output=True,text=True,check=True)
+        self.assertEqual(run.stdout.split(),['225','12','0'])
 
     def test_mixed_algebra_against_literal_coefficients(self):
         from nestedmixed import signed, unpack, joined, multiplied

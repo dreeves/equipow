@@ -54,14 +54,12 @@ PAST_GRAY = (1056, 1104, 1440, 1920)
 # Beyond the chart, two exact order-14 products and their order-15 doubles.
 PAST_PRODUCTS = [[n, m, m, ['product', 2, n//2], ['proof', 'proofs/primepower.py']]
                  for n, m in ((6560, 14), (6592, 14), (13120, 15), (13184, 15))]
-CUBIC_EDGE_ROWS = [[n, m, m, witness, ['proof', 'proofs/cubicedge.py']]
-                   for n, m, witness in ((4384, 13, ['product', 2, 2192]),
-                                         (4400, 13, ['join', 960, 2480, 960]),
-                                         (4448, 13, ['product', 2, 2224]),
-                                         (19712, 16, ['example', 'proofs/cubicedge.py']),
-                                         (19744, 16, ['example', 'proofs/cubicedge.py']),
-                                         (39424, 17, ['product', 2, 19712]))]
-CUBIC_DERIVED = [r for r in CUBIC_EDGE_ROWS if r[3][0] != 'example']
+# The lengths past the chart that Astra's cubic-edge proofs settle, at these orders.  A row's witness is the
+# generator's, read from mstar.js and rebuilt from its actual signs by q_cubic_edge_rows_have_both_unconditional_bounds
+# (2026-12-01, Opus 5.5; dreeves, of the pins that each batch moves: "if there's a best-of-all-worlds way to make these
+# less wolf-crying, that would be good"; until then each witness was pinned as well, and 3056:13 had changed 4400's
+# that day from the join 960+2480+960 to 672+3056+672).
+CUBIC_EDGE = ((4384, 13), (4400, 13), (4448, 13), (19712, 16), (19744, 16), (39424, 17))
 CENTER_ROWS = [[n, m, hi, ['file', 'proofs/symcenters.py', f'pagedata/{n}.hex'], reason]
                for n, m, hi, reason in ((338784, 17, 28, ['residue', 5]), (362784, 17, 28, ['residue', 5]),
                                          (1208928, 18, 30, ['prop44']), (2186400, 19, 30, ['prop44']))]
@@ -71,6 +69,17 @@ CENTER_ROWS = [[n, m, hi, ['file', 'proofs/symcenters.py', f'pagedata/{n}.hex'],
 def cols():
     """mstar.py's columns, computed once per run of the quals."""
     return mstar.columns()
+
+
+def cubic_edge_rows():
+    """[n, m, m, witness, ['proof', 'proofs/cubicedge.py']] for each length of CUBIC_EDGE, its witness mstar.js's."""
+    past = {r[0]: r for r in disk()[1]['m']['past']}
+    return [[n, m, m, past[n][3], ['proof', 'proofs/cubicedge.py']] for n, m in CUBIC_EDGE]
+
+
+def cubic_derived():
+    """The rows of cubic_edge_rows whose witness is a product or a join of shorter sequences."""
+    return [r for r in cubic_edge_rows() if r[3][0] != 'example']
 
 
 @lru_cache(maxsize=None)
@@ -1071,13 +1080,18 @@ def q_residue_proofs_close_seven_cells_above_2048():
     # checker and retains its lower construction. A stronger claim fails.
     # Resultata before: 2240, 2400, 3264 and 3456 had upper bounds 13, 21, 18, 18.
     _, got = disk()
-    cases = ((2240, 12, 12, 'proof2240.py'), (2400, 15, 18, 'proof2400.py'),
-             (3264, 16, 16, 'proof3264_3456.py'), (3456, 16, 17, 'proof3264_3456.py'))
-    for n, lower, hi, name in cases:
+    # 2026-12-01 (Opus 5.5; dreeves, of the pins that each batch moves: "if there's a best-of-all-worlds way to make
+    # these less wolf-crying, that would be good"): each proved upper bound and its checker pinned; the lower bound
+    # and its construction the generator's own from explicit sequences alone (mstar.explicit_lo), which no proof
+    # changes (until then the lower bounds were pinned too, 12, 15, 16 and 16; 2400's became 17 that day by its example).
+    lo_x, why_x = mstar.explicit_lo()
+    cases = ((2240, 12, 'proof2240.py'), (2400, 18, 'proof2400.py'),
+             (3264, 16, 'proof3264_3456.py'), (3456, 17, 'proof3264_3456.py'))
+    for n, hi, name in cases:
         file = 'proofs/' + name
         assert mstar.PROOFS.get(n) == (hi, file), (n, mstar.PROOFS.get(n))
-        lo, upper, _, why = got['m']['cols'][n-1]
-        assert (lo, upper, why) == (lower, hi, ['proof', file]), (n, lo, upper, why)
+        lo, upper, lw, why = got['m']['cols'][n-1]
+        assert (lo, lw, upper, why) == (lo_x[n], why_x[n], hi, ['proof', file]), (n, lo, lw, upper, why)
         mstar.proved(n, hi, file)
         expect_assertion(lambda: mstar.proved(n, hi-1, file))
 
@@ -1100,7 +1114,7 @@ def q_cubic_edge_rows_have_both_unconditional_bounds():
     # The same checker must reject every claimed stricter upper bound.
     _, got = disk()
     past = {r[0]: r for r in got['m']['past']}
-    for row in CUBIC_EDGE_ROWS:
+    for row in cubic_edge_rows():
         n, m, hi, witness, (_, file) = row
         assert past.get(n) == row and mstar.PROOFS.get(n) == (hi, file), (n, past.get(n))
         if witness[0] == 'example':
@@ -1263,7 +1277,7 @@ def q_past_lists_the_example_of_order_16_at_1440():
     # 2026-11-30: also list the proved products and the four Table 6 centers.
     assert sorted([[n, mstar.order(a), label] for (n, label), a in far.items()]
                   + [[n, lo, lw[1]] for n, lo, _, lw, _ in PAST_PRODUCTS]
-                  + [[n, lo, lw[1]] for n, lo, _, lw, _ in CUBIC_DERIVED + CENTER_ROWS]
+                  + [[n, lo, lw[1]] for n, lo, _, lw, _ in cubic_derived() + CENTER_ROWS]
                   + [[n, 15, 'proofs/sym15.py'] for n in published_lengths()]) == listed, list(far)
     at = [a for (n, label), a in mstar.explicit().items() if (n, label) == (1440, 'equipow p1440')]
     assert len(at) == 1 and all(mstar.order(a) == 16 and len(a) == 1440 and a == a[::-1] for a in at), len(at)
@@ -1371,7 +1385,7 @@ def q_lengths_past_the_chart_have_rows():
     tests = lambda n: ([(mstar.two(n), ['two'])] + [(mstar.residue3(n), ['residue', 3]) for _ in [0] if n % 2 == 0 and n % 3]
                        + [(mstar.norm(n, p), ['norm', p]) for p in mstar.PRIMES if n % p]
                        + [(m - 1, ['residue', chain[-1]]) for k, (m, chain, _) in mstar.RESIDUE.items() if k == n]
-                       + [(hi, hw) for k, _, hi, _, hw in CUBIC_EDGE_ROWS if k == n] + [(mstar.prop44(n), ['prop44'])])
+                       + [(hi, hw) for k, _, hi, _, hw in cubic_edge_rows() if k == n] + [(mstar.prop44(n), ['prop44'])])
     rows = []
     for n in far:
         [(label, a)] = [(label, a) for (k, label), a in mstar.explicit().items() if k == n]
@@ -1379,7 +1393,7 @@ def q_lengths_past_the_chart_have_rows():
         rows.append([n, exact_order_div(a), hi, ['example', label], hw])
     # 2026-11-26: the file-backed example has a separate hex download, checked sign by sign above.
     # 2026-11-30: retain the exact product and certificate as well as every previous row.
-    assert M['past'] == sorted(rows + PAST_PRODUCTS + CUBIC_DERIVED + CENTER_ROWS + [[n, 15, 15, ['file', 'proofs/sym15.py', f'pagedata/{n}.hex'], ['two']] for n in published_lengths()]), M['past']
+    assert M['past'] == sorted(rows + PAST_PRODUCTS + cubic_derived() + CENTER_ROWS + [[n, 15, 15, ['file', 'proofs/sym15.py', f'pagedata/{n}.hex'], ['two']] for n in published_lengths()]), M['past']
     # (Fable 5.2, 2026-11-21: and m*(n) = 13 at 2480 and 2512, whose sequences the Symmetry section has since then.)
     # Spec change (Fable 5.2, 2026-11-21; dreeves, of replacing the pins of each day's firsts by quals that hold the page to the generated data: "that's fine, i think, if it's as much of a no-brainer question as it sounds like"; quals_index's q_powers_of_2_on_the_page_follow_pow2_js): the rows are held to the page's sequences and
     # the chart's tests, above, whichever they are (until then also to a literal list of the nine of that day, each upper bound the residue condition's).

@@ -253,7 +253,7 @@ def first_at_bound(k, t, b):
 
 
 def first_joins():
-    """The seven new joins used by the firsts, expanded entirely into known blocks.
+    """The eight new joins used by the firsts, expanded entirely into known blocks.
 
     Each row specifies k,j,t,h and product lengths to subtract from 2^k.
     Then subtract e copies of 2^j·1728^t, with e chosen mod 5^h. The
@@ -265,6 +265,8 @@ def first_joins():
         (283,0,22,0, []),
         (289,7,22,4, [[2528]+[2368]*3+[7360]*19]),
         (294,12,22,3, [[2432]+[960]*2+[7360]*20, [2368,7840]+[7360]*21]),
+        # (Opus 5.5, 2026-12-01: excess 52 at 314, possible since the antisymmetric sequence of order 17 at 2400)
+        (314,6,24,3, [[7360]*21+[2368]*3+[1552], [7360]*22+[2400]*2+[2,2]]),
         (318,10,24,3, [[7744]+[2368]*2+[7360]*22, [2368,2432]+[960]*2+[7360]*21]),
         (342,9,26,3, [[2368]*3+[7360]*24, [2432]+[2368]*2+[960]*2+[7360]*22]),
     ]

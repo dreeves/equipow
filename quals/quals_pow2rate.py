@@ -198,23 +198,35 @@ class PowerOfTwoRate(unittest.TestCase):
         self.assertEqual(first_exponents(), exponents)
 
     def test_new_joins_sum_to_their_power_with_verified_factor_orders(self):
-        # Replicata: evaluate every product of the seven new joins using
+        # Replicata: evaluate every product of the new joins using
         # factor orders from the two chart datasets, then concatenate them.
-        # Expectata: exact powers of two with the asserted excesses.
+        # Expectata: exact powers of two, each at a catalogue first of
+        # pagedata/pow2-firsts.txt and reaching that first's excess.
         # Resultata before: the five mixed-order joins had no certificate.
+        # 2026-12-01 (Opus 5.5; dreeves, of the pins that each batch moves: "if
+        # there's a best-of-all-worlds way to make these less wolf-crying, that
+        # would be good"): the exponents and excesses read from the firsts file,
+        # until then pinned (last as 261:43, 270:45, 283:47, 289:48, 294:49,
+        # 314:52, 318:53, 342:57; 314:52, a join of 22 products, came that day
+        # with 2400:17). Control: the least join, its excess one more, is flagged.
         from math import prod
         from pow2rate import chart, first_joins
         data = chart('mstar')
         orders = {n:row[0] for n,row in enumerate(data['cols'],1)}
         orders.update((n,m) for n,m,*_ in data['past'])
         orders.update((1<<k,row[0]) for k,row in enumerate(chart('pow2')['cols'],1))
-        expected = {261:43, 270:45, 283:47, 289:48, 294:49, 318:53, 342:57}
+        rows = (ROOT/'pagedata/pow2-firsts.txt').read_text().splitlines()[1:]
+        excess = {k:d for d,k in (map(int,row.split()) for row in rows)}
         joins = first_joins()
-        self.assertEqual(set(joins), set(expected))
+        self.assertTrue(joins)
         for k,parts in joins.items():
             self.assertTrue(all(count > 0 for count,factors in parts))
             self.assertEqual(sum(count*prod(factors) for count,factors in parts), 1<<k)
-            self.assertEqual(min(sum(orders[n] for n in factors) for _,factors in parts), k+expected[k])
+        reached = {k:min(sum(orders[n] for n in factors) for _,factors in parts) for k,parts in joins.items()}
+        wrong = lambda excess: [k for k in joins if k not in excess or reached[k] != k+excess[k]]
+        self.assertEqual(wrong(excess), [])
+        k = min(joins)
+        self.assertEqual(wrong({**excess, k:excess[k]+1}), [k])
 
     def test_alphabet_with_no_coprime_pair(self):
         # Replicata: take 6,10,15 and all its t-factor products. Enumerate

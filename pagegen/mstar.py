@@ -269,7 +269,9 @@ NEW = {240: (10, 10, 'c'), 288: (9, 9, 'j'),
        # (Opus 5.5, 2026-11-24, later: 2^127, the first for excess 21, by Codex's join of 4 products of that night)
        2 ** 127: (148, 159, 'ca'),
        # (Opus 5.5, 2026-11-29: the firsts for excess 22 to 42, once Figure 2 reaches 2^256, joins of few products found by Astra's method)
-       2 ** 135: (157, 169, 'ca'), 2 ** 140: (163, 175, 'ca'), 2 ** 148: (172, 185, 'ca'), 2 ** 151: (176, 189, 'ca'), 2 ** 159: (185, 199, 'ca'), 2 ** 164: (191, 205, 'ca'), 2 ** 172: (200, 215, 'ca'), 2 ** 176: (205, 221, 'ca'), 2 ** 180: (210, 225, 'ca'), 2 ** 188: (219, 235, 'ca'), 2 ** 193: (225, 242, 'ca'), 2 ** 201: (234, 252, 'ca'), 2 ** 204: (238, 256, 'ca'), 2 ** 212: (247, 266, 'ca'), 2 ** 217: (253, 272, 'ca'), 2 ** 225: (262, 282, 'ca'), 2 ** 230: (268, 289, 'ca'), 2 ** 236: (275, 296, 'ca'), 2 ** 241: (281, 303, 'ca'), 2 ** 249: (290, 313, 'ca'), 2 ** 254: (296, 319, 'ca')}
+       2 ** 135: (157, 169, 'ca'), 2 ** 140: (163, 175, 'ca'), 2 ** 148: (172, 185, 'ca'), 2 ** 151: (176, 189, 'ca'), 2 ** 159: (185, 199, 'ca'), 2 ** 164: (191, 205, 'ca'), 2 ** 172: (200, 215, 'ca'), 2 ** 176: (205, 221, 'ca'), 2 ** 180: (210, 225, 'ca'), 2 ** 188: (219, 235, 'ca'), 2 ** 193: (225, 242, 'ca'), 2 ** 201: (234, 252, 'ca'), 2 ** 204: (238, 256, 'ca'), 2 ** 212: (247, 266, 'ca'), 2 ** 217: (253, 272, 'ca'), 2 ** 225: (262, 282, 'ca'), 2 ** 230: (268, 289, 'ca'), 2 ** 236: (275, 296, 'ca'), 2 ** 241: (281, 303, 'ca'), 2 ** 249: (290, 313, 'ca'), 2 ** 254: (296, 319, 'ca'),
+       # (Opus 5.5, 2026-12-01: the firsts for excess 15 and 24 since the sequence of order 17 at 2400, joins of few products found by Astra's method)
+       2 ** 93: (108, 116, 'ca'), 2 ** 147: (171, 184, 'ca')}
 # EXAMPLE_BY[n]: who found the example of order NEW[n][0] at n, as the page's remarks credit it, for each n whose lo
 # is that cited value (no sequence of that order is here; columns() asserts that these are exactly those n).  A cited
 # lo's ["page", who] names whose example it is, and a cited hi's whose proof, the cell's class.  At 496 they differ:

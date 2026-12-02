@@ -400,11 +400,12 @@ def q_symmetry_table_gives_each_order_s_length():
     assert bare != text and reduction(bare, MAXM=12, N=2240)[12][3] == [528, 2192]
 
 
-@lru_cache(maxsize=1)
-def order14_sides():
-    """An order-14-or-higher side for every multiple-of-16 residue modulo 960."""
+@lru_cache(maxsize=2)
+def order14_sides(text=None):
+    """An order-14-or-higher side for every multiple-of-16 residue modulo 960, from the codes of index.html (or of
+    text, another version of it)."""
     limit = 7072   # The previous proof already gives sides of every residue by this length.
-    lo, _, build = closure(sources(N=limit), N=limit)
+    lo, _, build = closure(sources(text, N=limit), N=limit)
     assert holds(build(None, 960), 14)
     sides = [0]   # The center alone
     for r in range(16, 960, 16):
@@ -414,11 +415,11 @@ def order14_sides():
     return sides
 
 
-def order15_cutoff(centers):
-    """One more than the last length missed by these centers and the 60 verified sides."""
+def order15_cutoff(centers, text=None):
+    """One more than the last length missed by these centers and the 60 verified sides (of index.html, or of text)."""
     odd = tuple(centers)
     assert odd and all(n % 32 == 16 for n in odd)
-    wraps = [n + 2*s for n in (960, *odd) for s in order14_sides()]
+    wraps = [n + 2*s for n in (960, *odd) for s in order14_sides(text)]
     first = [min(n for n in wraps if n % 1920 == r) for r in range(0, 1920, 16)]
     return max(first) - 1920 + 1
 
@@ -427,10 +428,18 @@ def q_order_15_centers_can_cover_each_others_gaps():
     # Replicata: use one center from the earlier batch, then the two nearby centers
     # found in the next run. Expectata: each may cover a gap left by the other.
     # Resultata before: a calculation using the shortest center alone overshot the cutoff by 672.
-    assert order15_cutoff([795280]) == 807505
-    assert order15_cutoff([795280, 535440]) == 547665
-    assert order15_cutoff([535440, 531920]) == 544145
-    assert order15_cutoff([535440, 531984, 531920]) == 543473
+    # 2026-12-01 (Opus 5.5; dreeves, of the pins that each batch moves: "if there's a best-of-all-worlds way to make
+    # these less wolf-crying, that would be good"): the four cutoffs pinned on the codes of the morning before the
+    # bandit's first batch (quals_index's BEFORE_BATCH), where 531984 covers a gap that 535440 and 531920 leave; on
+    # today's codes, which only add sides, each no larger than then and none larger than any of its centers' alone
+    # (807025, 547185, 543665 and 543473 that day; the pins until then).  Neither pair covers a gap of the other on
+    # either day: 535440 alone gives the pair's cutoff with 795280, and 531920 alone the pair's with 535440.
+    then = qi.at_commit(qi.BEFORE_BATCH, 'index.html')
+    sets = ([795280], [795280, 535440], [535440, 531920], [535440, 531984, 531920])
+    assert [order15_cutoff(c, then) for c in sets] == [807505, 547665, 544145, 543473]
+    for c in sets:
+        now = order15_cutoff(c)
+        assert now <= order15_cutoff(c, then) and all(now <= order15_cutoff([n]) for n in c), (c, now)
 
 
 def q_order_15_cutoff_links_the_shortest_checked_center():

@@ -234,7 +234,13 @@ class ClassBoundsPageQuals(unittest.TestCase):
         qi.smallest_table()
         data = qi.mstar_data()
         m, _, witness, _ = qi.mstar_rows(data)[4400]
-        self.assertEqual(witness, ['join', 960, 2480, 960])
+        # 2026-12-01 (Opus 5.5): the join the exposition names is the chart's
+        # own witness, read from the data (until then pinned as 960+2480+960,
+        # which 3056:13 replaced as the chart's witness that day).
+        kind, a, b, c = witness
+        self.assertEqual((kind, a), ('join', c))
+        fold, = re.findall(r'<div class="proof-body" id="cubic-edge">(.*?)</div>', qi.page(), re.S)
+        self.assertIn(rf'\({a}+{b}+{a}\)', fold)
         signs = sum((qi.column_signs(data, k) for k in witness[1:]), [])
         entry, = re.findall(r'<p\b[^>]* id="entry-4400"[^>]*>(.*?)</li>', qi.DRAWN[0], re.S)
         self.assertIn(qi.code_of(signs, m), entry)
@@ -260,12 +266,16 @@ class ClassBoundsPageQuals(unittest.TestCase):
     def test_proofs_open_from_the_appendix_and_match_the_changelog(self):
         # Replicata: render the appendix's own bound and proof links for each length.
         # Expectata: the bound leads to a single exposition with its executable checker,
-        # and the day's numerical statement agrees with the column.
+        # and the changelog's latest numerical statement of the length agrees with the column.
         # Resultata before: these entries gave the old upper bounds; none linked a proof.
         qi.smallest_table()
         html = qi.DRAWN[0]
         days = qi.changelog_by_day()
-        changes = days['2026-11-29'] | days['2026-11-30']
+        # 2026-12-01 (Opus 5.5): each length's latest statement, of any day
+        # (2400's of 2026-12-01 among them; until then those of 2026-11-29 and 30).
+        changes = {}
+        for d, said in sorted(days.items()):
+            changes |= said
         rows = qi.mstar_rows(qi.mstar_data())
         for n in (2240, 2400, 3168, 3264, 3456, 4384, 4400, 4448, 6560, 6592, 13120, 13184,
                   19712, 19744, 39424):
@@ -307,19 +317,43 @@ class ClassBoundsPageQuals(unittest.TestCase):
             available, required = flip_bounds(n, m)
             self.assertIn(rf'{available}\lt{required}', formulae('class3264-3456'))
 
-    def test_order_thirteen_search_would_improve_two_power_columns(self):
-        # Replicata: substitute the proposed order at 2288 in the two displayed
-        # constructions. Expectata: each clears the published lower bound by one.
-        # Resultata before: neither consequence was on the page.
+    def test_order_thirteen_search_would_improve_a_power_column(self):
+        # Replicata: substitute the proposed order at 2288 in the displayed
+        # construction of 2^33, then multiply it by every column of Figure 2.
+        # Expectata: it raises 2^33's lower bound; the paragraph shows a product
+        # 2^{33+j}=2^{33}2^{j} for exactly the other columns it raises; and the
+        # parts' orders, the excess at 33 and that excess's current first are
+        # the data's. Resultata before: the consequence was not on the page.
+        # 2026-12-01 (Opus 5.5; dreeves: "yes", to computing every column): until
+        # then two columns were pinned, 2^33 and 2^94 = 2^33 2^61, which the first
+        # for excess 15 at 2^93 (2400:17) left no gain.
+        import json, subprocess
         fold, = re.findall(r'<p id="order13-targets">(.*?)</p>', qi.page(), re.S)
-        cols = qi.mstar_data()['cols']
         self.assertIn(r'2^{33}=2288^2\cdot1568+240\cdot1104\cdot1440', fold)
         self.assertEqual(2288**2*1568 + 240*1104*1440, 2**33)
-        order = min(2*13 + cols[1568-1][0], sum(cols[n-1][0] for n in (240, 1104, 1440)))
-        data = qi.pow2_data()['cols']
-        self.assertEqual((order, order+data[61-1][0]), (38, 109))
-        self.assertEqual((order-data[33-1][0], order+data[61-1][0]-data[94-1][0]), (1, 1))
-        self.assertIn(r'2^{94}=2^{33}2^{61}', fold)
+        shown = {(int(k), int(j)) for k, j in re.findall(r'2\^\{(\d+)\}=2\^\{33\}2\^\{(\d+)\}', fold)}
+        self.assertTrue(all(k == 33+j for k, j in shown), shown)
+
+        def raised(cols, rows):
+            """The parts' orders, the lower bounds (lo[k] at 2^k) and the columns past 33 raised."""
+            parts = (2*13 + cols[1568-1][0], sum(cols[n-1][0] for n in (240, 1104, 1440)))
+            lo = [0] + [row[0] for row in rows]
+            return parts, lo, {33+j for j in range(1, len(lo)-33) if min(parts) + lo[j] > lo[33+j]}
+
+        parts, lo, more = raised(qi.mstar_data()['cols'], qi.pow2_data()['cols'])
+        self.assertGreater(min(parts), lo[33])
+        self.assertEqual({k for k, _ in shown}, more)
+        excess = min(parts) - 33
+        first = next(k for k in range(1, len(lo)) if lo[k] - k >= excess)
+        for x in parts + (excess, first):
+            self.assertIn(rf'\({x}\)', fold)
+        # Control: the data of 38cb052, before 2400:17, where the witness raised 2^94
+        # too, which this paragraph no longer shows.
+        old = lambda f: qi.at_commit(qi.BEFORE_BATCH, 'pagedata/' + f)
+        node = lambda src, name: json.loads(subprocess.run(
+            ['node', '-e', src + f'\nprocess.stdout.write(JSON.stringify({name}))'],
+            capture_output=True, text=True, timeout=60, check=True).stdout)
+        self.assertEqual(raised(qi.mstar_of(old('mstar.js'))['cols'], node(old('pow2.js'), 'POW2')['cols'])[2], {94})
 
     def test_first_length_targets_agree_with_the_chart(self):
         # Replicata: take the first open and witnessed lengths from the chart.
@@ -429,48 +463,61 @@ class ClassBoundsPageQuals(unittest.TestCase):
         self.assertIn(r'2^{21}=2336\cdot832+2400\cdot64', detail)
         self.assertEqual(2336*832+2400*64, 2**21)
         cols = qi.mstar_data()['cols']
-        self.assertEqual([cols[n-1][:2] for n in (2336, 2400)], [[12, 13], [15, 18]])
+        # 2026-12-01 (Opus 5.5): each length open and admitting the order the
+        # sum needs (until then pinned at [12, 13] and [15, 18]; 2400 is [17, 18]).
+        self.assertTrue(all(cols[n-1][0] < m <= cols[n-1][1] for n, m in ((2336, 13), (2400, 18))))
         self.assertEqual(min(13+cols[832-1][0], 18+cols[64-1][0])-21, 3)
         first = next(k for k, row in enumerate(qi.pow2_data()['cols'], 1) if row[0] >= k+3)
         self.assertEqual(first, 22)
         self.assertIn(rf'\({first}\)', detail)
 
     def test_order_thirteen_targets_have_the_stated_consequences(self):
-        # Replicata: read the two proposed order-13 searches, their target cells
-        # and the next threshold. Expectata: each cell is open; the additions are
-        # witnessed, and the two largest outstanding lengths give the cutoffs.
-        # Resultata before: the conditional consequences were absent.
+        # Replicata: read the proposed order-13 searches, their target cells
+        # and the next threshold. Expectata: each cell is open; the examples
+        # beside it are witnessed, and the two largest outstanding lengths give
+        # the cutoff. Resultata before: the conditional consequences were absent.
+        # 2026-12-01 (Opus 5.5): the targets read from the reduction (until then
+        # pinned at 3056 and 2960, both witnessed that day).
         import quals_symmetry as sym
         page = qi.page()
         fold, = re.findall(r'<p id="order13-targets">(.*?)</p>', page, re.S)
         symmetry, = re.findall(r'<p id="order13-symmetry">(.*?)</p>', page, re.S)
         cols = qi.mstar_data()['cols']
         self.assertEqual(re.findall(r'href="#entry-(\d+)"', fold), ['2288'])
-        self.assertEqual(re.findall(r'href="#entry-(\d+)"', symmetry), ['3056', '2992', '3088'])
-        self.assertTrue(all(cols[n-1][0] >= 13 for n in (2992, 3088)))
-        targets = [3056, 2288]
-        self.assertTrue(all(cols[n-1][:2] == [12, 13] for n in targets))
-        for n in (2960, 3056):
-            add = n-2288
-            self.assertIn(rf'\({n}=2288+{add}\)', fold)
-            self.assertGreaterEqual(cols[add-1][0], 13)
         uncovered = sym.reduction(MAXM=13, N=sym.FROM)[13][3]
-        self.assertEqual(uncovered[-2:], [2960, 3056])
+        last = uncovered[-1]
+        links = [int(n) for n in re.findall(r'href="#entry-(\d+)"', symmetry)]
+        self.assertEqual(links[0], last)
+        self.assertTrue(all(cols[n-1][0] >= 13 for n in links[1:]) and len(links) == 3)
+        self.assertTrue(all(cols[n-1][:2] == [12, 13] for n in (last, 2288)))
+        self.assertIn(rf'\({uncovered[-2]}\)', symmetry)
         self.assertIn(rf'\(N\le {1+uncovered[-2]}\)', symmetry)
 
     def test_upper_bounds_and_symmetric_search_targets(self):
-        # Replicata: take the contrapositive of each proposed join at 3056, then
+        # Replicata: take the contrapositive of each join the paragraph shows, then
         # add each proposed order-16 center to the existing exact centers.
         # Expectata: the witnesses supply each summand and fill the stated tails.
         # Resultata before: none of the four trial cutoffs or the contrapositives
         # appeared in the discussion of the open cells.
         text, = re.findall(r'<p id="conditional-centers">(.*?)</p>', qi.page(), re.S)
         cols = qi.mstar_data()['cols']
-        for n in (2288, 2336, 2384):
-            delta = 3056-n
-            self.assertIn(f'{n}+{delta}', text)
-            self.assertGreaterEqual(cols[delta-1][0],13)
-            self.assertEqual(cols[n-1][:2], [12, 13])
+        # 2026-12-01 (Opus 5.5; dreeves: "yes", to checking every join the
+        # paragraph shows): each join b=a+d=... is a live contrapositive, b and
+        # each a open at order 13 and each d known at order 13 or more (until then
+        # the joins at 3056 were pinned; its order-13 witness of that day made them
+        # vacuous, and they left the page). Control: the paragraph of 38cb052, live
+        # with that commit's data and stale with today's.
+        def stale(paragraph, cols):
+            joins = [(int(b), int(a), int(d)) for b, rest in re.findall(r'\\\((\d+)((?:=\d+\+\d+)+)\\\)', paragraph)
+                     for a, d in re.findall(r'=(\d+)\+(\d+)', rest)]
+            return [(b, a, d) for b, a, d in joins
+                    if not (a+d == b and cols[b-1][:2] == cols[a-1][:2] == [12, 13] and cols[d-1][0] >= 13)]
+
+        self.assertEqual(stale(text, cols), [])
+        old = lambda f: qi.at_commit(qi.BEFORE_BATCH, f)
+        then, = re.findall(r'<p id="conditional-centers">(.*?)</p>', old('index.html'), re.S)
+        self.assertEqual(stale(then, qi.mstar_of(old('pagedata/mstar.js'))['cols']), [])
+        self.assertEqual(stale(then, cols), [(3056, 2288, 768), (3056, 2336, 720), (3056, 2384, 672)])
         sides = [960, 1440, 1632, 1728, 2016, 2784, 7360, 7712, 7840, 8192]
         rows = qi.mstar_rows(qi.mstar_data())
         self.assertTrue(all(rows[n][0] >= 15 for n in sides))

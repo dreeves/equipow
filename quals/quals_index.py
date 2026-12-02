@@ -208,6 +208,37 @@ def mstar_of(src):
     return json.loads(p.stdout)
 
 
+# The commit whose data the controls of 2026-12-01 run on (dreeves, of the pins that each batch of finds moved: "if
+# there's a best-of-all-worlds way to make these less wolf-crying, that would be good"): the morning of that day,
+# before the bandit's first batch (2400:17 and sixteen more).  A control's numbers there never move.
+BEFORE_BATCH = '38cb052'
+
+
+def at_commit(commit, path):
+    """The text of path, from the repository's root, as it was at commit (git show, which changes nothing)."""
+    return subprocess.run(['git', '-C', HERE, 'show', f'{commit}:{path}'], capture_output=True, text=True,
+                          check=True).stdout
+
+
+@contextlib.contextmanager
+def frozen_tree(commit):
+    """A temporary tree of today's proof programs (proofs/*.py) on the data of commit (index.html, pagedata/ and
+    proofs/*.json as they were then): today's code on that day's data, for a control whose numbers never move."""
+    with tempfile.TemporaryDirectory() as root:
+        data = subprocess.run(['git', '-C', HERE, 'archive', commit, 'index.html', 'pagedata'], capture_output=True,
+                              check=True).stdout
+        subprocess.run(['tar', '-x', '-C', root], input=data, check=True)
+        os.mkdir(os.path.join(root, 'proofs'))
+        names = subprocess.run(['git', '-C', HERE, 'ls-tree', '--name-only', commit, 'proofs/'], capture_output=True,
+                               text=True, check=True).stdout.split()
+        for name in [n for n in names if n.endswith('.json')]:
+            with open(os.path.join(root, name), 'w') as f:
+                f.write(at_commit(commit, name))
+        for name in [n for n in os.listdir(os.path.join(HERE, 'proofs')) if n.endswith('.py')]:
+            shutil.copy(os.path.join(HERE, 'proofs', name), os.path.join(root, 'proofs'))
+        yield root
+
+
 def pow2_data():
     """POW2 as the browser sees it: node runs pow2.js (beside index.html, made by pow2.py) and prints POW2 as JSON."""
     path = POW2
@@ -434,7 +465,8 @@ NOTEWORTHY = (('2026-10-04', 2 ** 24, (25, None), 'the first power of 2 known to
                'settles a(14) = 960 of OEIS A323395'),
               ('2026-11-04', 672, (13, 13), 'the smallest length known with order 13, down from 720'),
               ('2026-11-08', 288, (9, 9), "settles the paper's Table 2 entry, 9 or 10, the last of its entries that gave two "
-               'values'))
+               'values'),
+              ('2026-12-01', 2400, (17, 18), 'the smallest length known with order 17, down from 2880'))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -6699,9 +6731,17 @@ def q_smallest_lengths_go_past_the_chart():
     # which q_smallest_table_matches_mstar holds to the data, so this keeps the orders 14 to 19 as they were, the rest not pinned.)
     # 2026-11-29, dreeves: "make sure all that's on the page". The order-19
     # contradiction at 2400 moves the first possible length in three rows.
-    assert rows[13:21] == [['14', '720', '960', ''], ['15', '960', '960', '✓'], ['16', '1440', '1440', '✓'],
-                           ['17', '1440', '2880', ''], ['18', '1920', '5760', ''], ['19', '2880', '11520', ''],
-                           ['20', '2880', '23040', ''], ['21', '3360', '46080', '']], rows[13:]
+    # Spec change (Opus 5.5, 2026-12-01; dreeves: "B", a no-regression check in place of the rows of orders 14 to 21 as
+    # they were, which 2400:17 moved that day at orders 17 to 21, 2880 ... 46080 to 2400 ... 38400): the table against
+    # its own rows at 38cb052, that morning, computed here from that commit's mstar.js.  At every order of both, the
+    # first length not ruled out is no smaller, the smallest length known no larger, and every check mark still there.
+    # Control: the same comparison run backwards, that commit's table held to today's, fails (at order 17 that day,
+    # 2880 against 2400).
+    then = smallest_rows(mstar_of(at_commit(BEFORE_BATCH, 'pagedata/mstar.js')))
+    worse = lambda a, b: [y[0] for x, y in zip(a, b)        # the orders at which b's rows are worse than a's
+                          if not (x[0] == y[0] and int(y[1]) >= int(x[1]) and int(y[2]) <= int(x[2]) and (y[3] or not x[3]))]
+    assert worse(then, rows) == [], (worse(then, rows), then, rows)
+    assert worse(rows, then), (then, rows)
 
 
 def q_smallest_known_is_the_least_product_of_the_chart_s_lengths():

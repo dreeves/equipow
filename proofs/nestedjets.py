@@ -328,9 +328,9 @@ def firsts():
     g=grammar()
     assert all(cap(k)<k+3 for k in range(1,16))
     rows=[]
-    for k in range(16,22):
+    # The parse depths: 2^21 needs seven levels since 2400:17 (Opus 5.5, 2026-12-01).
+    for k,depth in zip(range(16,22),(1,2,3,4,5,7)):
         assert g.contains(1<<k,k+2) and not g.contains(1<<k,k+3)
-        depth=k-15
         jets=g.jets(1<<k,k+2,depth)
         assert jets and 0 not in jets
         rows.append((k,depth,jets))
@@ -341,7 +341,7 @@ def first_pairs():
     """Two-order lifts excluded in the unrestricted-source grammar."""
     g=grammar()
     rows=[]
-    for k,depth,M in [(16,3,3),(17,4,3),(18,8,3),(19,9,3),(20,12,3)]:
+    for k,depth,M in [(16,3,3),(17,4,3),(18,9,3),(19,10,3),(20,14,3)]:  # 9, 10, 14 for 8, 9, 12 since 2400:17
         vals=g.paired(1<<k,k+1,depth,M)
         assert vals and (0,0) not in vals
         rows.append((k,depth,M,vals))

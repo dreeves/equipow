@@ -1,14 +1,17 @@
 """Independent controls on the unrestricted candidate for dyadic excess three."""
 from itertools import product
+import json
 from math import comb
 from pathlib import Path
 import re
+import subprocess
 import sys
 import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'proofs'))
 from quals_symrays import order
 from pow2rate import chart
+import quals_index as qi
 
 
 class FirstSixteen(unittest.TestCase):
@@ -194,8 +197,21 @@ class FirstSixteen(unittest.TestCase):
         # A length-2 primitive (+,-) contributes 1 and 1 to maximum
         # contrast at the two starts, with its independently chosen signs.
         self.assertEqual(lossless(4,{2:[1,2,1]})[0],2)
-        self.assertEqual(check(12,False),(39366,34,(2601,0)))
-        self.assertEqual(check(11,True),(19683,32,(76,0)))
+        # 2026-12-01 (Opus 5.5; dreeves, of the pins that each batch moves: "if
+        # there's a best-of-all-worlds way to make these less wolf-crying, that
+        # would be good"): on today's data the conclusion alone, the bound
+        # attained and nothing left after degree 13. The counts on the way, which
+        # each new sequence moves (47 eligible lengths and 3956 arcs that day, 34
+        # and 2601 before it; 36 and 76, 32 and 76), are pinned on the data of the
+        # morning before the batch, run by today's code.
+        for d,mirror in ((12,False),(11,True)):
+            top,_,(_,left)=check(d,mirror)
+            self.assertEqual((top*(1+mirror),left),(39366,0))
+        with qi.frozen_tree(qi.BEFORE_BATCH) as root:
+            run=subprocess.run([sys.executable,'-B','-I','-S','-c','import json,sys; sys.path.insert(0,"proofs"); '
+                                'from first16 import check; print(json.dumps([check(12,False),check(11,True)]))'],
+                               cwd=root,capture_output=True,text=True,check=True)
+        self.assertEqual(json.loads(run.stdout),[[39366,34,[2601,0]],[19683,32,[76,0]]])
 
     def test_records_and_global_scope_are_visible(self):
         page=(ROOT/'index.html').read_text()
