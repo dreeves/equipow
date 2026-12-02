@@ -50,7 +50,7 @@ class GeometryQuals(unittest.TestCase):
                 self.assertTrue(all(len(m['A']) == 12 for m in models))
                 self.assertTrue(all(m['A'] == models[0]['A'] for m in models))
                 saved = json.loads((Path(d) / (phase + '.json')).read_text())
-                self.assertEqual(saved, dict(code=J.CODE, cases=result))
+                self.assertEqual(saved, dict(code=J.code(), cases=result))
 
     def test_worker_cycles_through_every_prepared_case(self):
         # Replicata: invoke the worker for more attempts than there are cases.
@@ -62,7 +62,7 @@ class GeometryQuals(unittest.TestCase):
             for attempt in range(8):
                 cases = [{'case': i} for i in range(3)]
                 (Path(d) / 'job.json').write_text(json.dumps(dict(
-                    code=J.CODE, prepared=cases, attempt=attempt)))
+                    code=J.code(), prepared=cases, attempt=attempt)))
                 with contextlib.redirect_stdout(io.StringIO()):
                     J.worker()
                 enum.assert_called_with(cases[attempt % 3], attempt)

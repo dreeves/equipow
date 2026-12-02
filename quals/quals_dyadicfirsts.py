@@ -135,7 +135,8 @@ class DyadicFirsts(unittest.TestCase):
         self.assertEqual([(d,old[2],k) for old,(d,c,k,*_) in zip(previous,first)
                           if k!=old[2]],[(104,623,622),(105,628,627),(106,634,633),(111,652,651)])
         self.assertEqual([(d,old[2],k) for old,(d,c,k,*_) in zip(first,current)
-                          if k!=old[2]],[(100,599,598),(101,604,603),(102,612,611),(103,617,616)])
+                          if k!=old[2]],[(100,599,598),(101,604,603),(102,612,611)])   # (103,617,616) until 2026-12-02, when excess
+        # 103's catalogue first moved to 2^615, before the cubic seed's 2^616 (Opus 5.5)
 
     def test_shorter_odd_receipts_retain_the_original_exponent(self):
         from dyadicfirsts import seeds, check_seed, closed_rows

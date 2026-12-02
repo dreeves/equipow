@@ -65,7 +65,10 @@ class SymmetricFirsts(unittest.TestCase):
         # and the counts (35, 672, 4082); 2400:17 moved 1397, 1672 and 3085 to
         # transport that day, (35, 669, 4079)); test_visible_report_matches_certificates
         # holds the page's split to the checker.
-        self.assertEqual(sorted(set(firsts())-got-by_transport()),[22,37,45,50,61,69,151,424])
+        # 2026-12-02 (Opus 5.5): nine, 843 among them (eight until then): that day's sequences moved excess 141's
+        # catalogue first from 2^844, which had a centered certificate, to 2^843, where symtail.py and symcert.py
+        # find none and transport does not reach (scratch/grind-20261201/NOTES.md).
+        self.assertEqual(sorted(set(firsts())-got-by_transport()),[22,37,45,50,61,69,151,424,843])
         rows = json.loads((ROOT/'proofs/symfirsts.json').read_text())
         ks,drop,center,sides,tail = next(r for r in rows if 34 in r[0])
         # Removing one compulsory side term, or overstating the order of a
@@ -91,7 +94,7 @@ class SymmetricFirsts(unittest.TestCase):
         self.assertGreater(certified_length(firsts()[424]-1),2**423)
         known = certified()|extra
         missing = sorted(set(firsts())-known)
-        self.assertEqual(missing,[22,37,45,50,61,69,151,424])
+        self.assertEqual(missing,[22,37,45,50,61,69,151,424,843])   # 843 since 2026-12-02 (above)
         body = fold('symfirsts')
         for number in (len(known),4096-len(missing)):
             self.assertIn(str(number),body)

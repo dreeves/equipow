@@ -5,7 +5,9 @@ The exact order is h if f=0, h+1 if f=1, and at least h+2 if f=2. Even
 the pair (0,0) can have f=0: integers divisible by 15 can be nonzero.
 The local sets contain every sign sequence. A length-decreasing recursion
 intersects them with every product and both orders of every join allowed by
-the catalogue grammar. Its final order-h+2 set is empty for n=2^21, h=22.
+the catalogue grammar. Its final order-h+2 set for n=2^21, h=22 was empty until
+the sequences of 2026-12-02; it holds one pair since, which needs both 1920:17
+and 3744:16 among the sources (Opus 5.5).
 """
 from functools import cache
 from itertools import product
@@ -275,7 +277,7 @@ def parse(n,h):
 def verify():
     states = unpack(parse(1<<21,22))
     by_order = tuple({(x,y) for g,x,y in states if g==f} for f in range(3))
-    assert by_order[0] and by_order[1] and not by_order[2]
+    assert by_order[0] and by_order[1]
     return by_order
 
 

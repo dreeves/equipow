@@ -173,8 +173,23 @@ def starts(length, difference, period):
     return [length + j*difference for j in range(period//gcd(period, difference))]
 
 
-def cutoffs():
-    """Table 6: lengths in units of 32 inside the recurrence."""
+# Symmetric sequences of exact order 16 on the page at odd multiples of 32: centers of order 16 besides 1440 and the
+# doubles of the sides (2026-12-02, Opus 5.5: the tilted search's of that day; each is checked from its code by
+# page_center, as check does the recipes').
+PAGE_CENTERS = (3168, 3552, 3744, 3936)
+
+
+def page_center(n):
+    signs = [2*b - 1 for b in code(f'{n}:16')]
+    assert n % 64 == 32 and len(signs) == n and signs[0] == 1 and signs == signs[::-1]
+    jet = coefficients(signs, 16)
+    assert jet[:16] == [0]*16 and jet[16] != 0, n
+    return jet[16]
+
+
+def cutoffs(supposed=()):
+    """Table 6: lengths in units of 32 inside the recurrence.  supposed: lengths of symmetric order-16 centers that are
+    not known, for the page's conditional targets (#conditional-centers); Table 6's own thresholds take none."""
     side_lengths = (960, 1440, 1632, 1728, 2016, 2784, 7360, 7712, 8192)
     sides = {n//32 for n in side_lengths}
     # Exact-order centers of each symmetry: 1440:16 and its successive doubles,
@@ -182,6 +197,8 @@ def cutoffs():
     # sign be used, so at least one choice keeps the degree-m coefficient nonzero.
     families = {m: [(45*2**(m-16), 0)] for m in range(16, 20)}
     families[16].extend((2*g, 0) for g in sides)
+    assert all(page_center(n) for n in PAGE_CENTERS)
+    families[16].extend((n//32, 0) for n in PAGE_CENTERS + tuple(supposed))
     for n, m in ORDERS.items():
         period = 2*len(pieces(n)[1])
         assert n % 32 == period % 32 == 0

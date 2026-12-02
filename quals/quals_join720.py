@@ -87,7 +87,7 @@ class JoinQuals(unittest.TestCase):
         control = J.model('calibration')['p'] + mstar.explicit()[336, 'equipow q336']
         return [dict(event='header', version=J.VERSION, n=720, order=11,
                      total=J.TOTAL, control_total=J.CONTROL_TOTAL, seconds=J.SECONDS,
-                     code=J.CODE, libraries=J.LIBRARIES, time=1, pid=1),
+                     code=J.code(), libraries=J.LIBRARIES, time=1, pid=1),
                 dict(event='session', time=1, pid=1),
                 dict(event='phase', phase='calibration', time=1, pid=1),
                 dict(event='attempt_start', phase='calibration', attempt=0, time=2, pid=1),

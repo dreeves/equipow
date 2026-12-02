@@ -82,7 +82,8 @@ class CenterLifts(unittest.TestCase):
         self.assertEqual([n for n,c in verified.values()],[438222884448,6686199566496])
         self.assertTrue(all(c for n,c in verified.values()))
         upper=center_cutoffs({m:n for m,(n,_) in rows.items()})
-        self.assertEqual(upper[30],438222884448+2*(1072721473761-1)+1)
+        # 2026-12-02 (Opus 5.5): order 29's cutoff read from the same calculation (1072721473761 written until then).
+        self.assertEqual(upper[30],438222884448+2*(upper[29]-1)+1)
         self.assertEqual(upper[31],6686199566496+2*(upper[30]-1)+1)
 
     def test_a_changed_side_sign_and_wrong_length_are_rejected(self):

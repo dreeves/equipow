@@ -27364,7 +27364,7 @@ can you reconsider all the previous stuff you did and give a more concise answer
 <a class="anchor" href="#p1280" title="2026-12-02 Wednesday 06:38:09 UTC"><time datetime="2026-12-02T06:38:09.350000+00:00">06:38</time></a></header>
 <pre class="prompt">B</pre>
 <details>
-<summary><span class="chip"></span> <span class="agent">Claude Code</span> <span class="model">claude-opus-5-5</span> <span class="effort">(max)</span> <span class="elapsed">thought for 11m52s · 44m6s wall-clock time</span> <span class="diffstat">+31 −0 <span class="blocks" aria-hidden="true"><span class="add"></span><span class="add"></span><span class="add"></span><span class="add"></span><span class="add"></span></span></span></summary>
+<summary><span class="chip"></span> <span class="agent">Claude Code</span> <span class="model">claude-opus-5-5</span> <span class="effort">(max)</span> <span class="elapsed">thought for 12m27s · 1h4m19s wall-clock time</span> <span class="diffstat">+31 −0 <span class="blocks" aria-hidden="true"><span class="add"></span><span class="add"></span><span class="add"></span><span class="add"></span><span class="add"></span></span></span></summary>
 <div class="reply machine"><p>#14 is in, green, and its control fails as it should. The review is done, and the notes record your sign-offs. Next is the agreed rework of the pins in #1–#7, starting with #1 (quals_pow2rate).</p>
 <p>Added a shared helper to quals_index. It builds a temporary tree with today&#x27;s proof programs and 38cb052&#x27;s data. Running first16 and nestedmixed in that tree now to get the control&#x27;s numbers.</p>
 <p>Today&#x27;s code on 38cb052&#x27;s data gives the old brackets exactly: (2241, 3057) with tail 3953, and (4449, 6113) with tail 7313. Rewriting the two exact-cutoffs quals the same way.</p>
@@ -27382,7 +27382,12 @@ can you reconsider all the previous stuff you did and give a more concise answer
 <p>New names, yours to overrule:</p>
 <ul style="margin-left: 0ch"><li><code>BEFORE_BATCH</code> (= 38cb052), <code>at_commit</code> and <code>frozen_tree</code> in quals_index;</li><li><code>CUBIC_EDGE</code>, <code>cubic_edge_rows</code> and <code>cubic_derived</code> in quals_mstar.</li></ul>
 <p><strong>New find:</strong> the grinder found 2704:13, the order-13 target that #order13-symmetry names. It lowers Table 6&#x27;s order-13 N to 2657. I&#x27;ll record it as the next batch after you commit this one.</p>
-<p><strong>Full suite run:</strong> 100 of about 144 suites are done, with no reds besides the three already fixed. quals_codes gets rerun at the end.</p></div>
+<p><strong>Full suite run:</strong> 100 of about 144 suites are done, with no reds besides the three already fixed. quals_codes gets rerun at the end.</p>
+<p>One of the five failed: <code>q_residue_proofs_close_seven_cells_above_2048</code> at 2240. The chart has lower bound 12 from the product 2·1120, and <code>explicit_lo</code> disagrees in value or format. Checking which.</p>
+<p>A format mismatch, not a value one: <code>explicit_lo</code> returns each reason as a tuple, while mstar.js gives a list. Comparing them as tuples, then rerunning that qual.</p>
+<p>Four of #7&#x27;s five quals passed. The fifth failed on my own edit: it compared the chart&#x27;s lower-bound reason (a list) with the generator&#x27;s (a tuple), while the values themselves agree. I&#x27;ve fixed the comparison and the rerun is going; it takes about 10 minutes because the generator&#x27;s first pass is slow.</p>
+<p>The rerun passes, so all seven reworked pins are green. In a full quals_mstar run, <code>explicit_lo</code> is computed once and shared with the suite&#x27;s other quals, so this adds no time there (standalone it took 12 minutes).</p>
+<p>The full suite run is at 104 of about 144 suites, with no reds besides the three already fixed.</p></div>
 </details>
 </article>
 </main>

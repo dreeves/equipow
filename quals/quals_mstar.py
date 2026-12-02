@@ -1091,7 +1091,7 @@ def q_residue_proofs_close_seven_cells_above_2048():
         file = 'proofs/' + name
         assert mstar.PROOFS.get(n) == (hi, file), (n, mstar.PROOFS.get(n))
         lo, upper, lw, why = got['m']['cols'][n-1]
-        assert (lo, lw, upper, why) == (lo_x[n], why_x[n], hi, ['proof', file]), (n, lo, lw, upper, why)
+        assert (lo, tuple(lw), upper, why) == (lo_x[n], why_x[n], hi, ['proof', file]), (n, lo, lw, upper, why)
         mstar.proved(n, hi, file)
         expect_assertion(lambda: mstar.proved(n, hi-1, file))
 

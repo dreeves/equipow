@@ -22,7 +22,7 @@ START = dict(event='start', name='q', search='formtree', target='16:2', estimato
              cwd='/', found=None, adopted=False, pid=123, tracker=124, time=100.0)
 EST = dict(event='estimate', time=110.0, basis='formtree', unit='nodes', done=4, rate=2.0,
            total=dict(median=20, lo=10, hi=40), to_go=dict(median=8, lo=3, hi=18),
-           prior=.1, exists=.08, pending=2, finished=1)
+           prior=.1, exists=.08, finds=.08, pending=2, finished=1)   # finds as formtree_eta gives it, since 2026-12-02 (track.py has asked for it since 2026-11-27)
 
 
 def activation(t=120.0, path='/model/a.json', digest='a'*64):
@@ -162,7 +162,7 @@ class Model(unittest.TestCase):
                 stale = watch.snapshot(str(runs), str(cpu), procs, 1400, kept)
             self.assertEqual(stale, [initial[0] | dict(stale=120)])
             fresh = dict(EST, time=1410, done=8, rate=4.0, total=dict(median=24,lo=12,hi=48),
-                         to_go=dict(median=4,lo=1,hi=10), exists=.06, pending=1, finished=2)
+                         to_go=dict(median=4,lo=1,hi=10), exists=.06, finds=.06, pending=1, finished=2)
             write([START, EST, first_model, second_model, fresh])
             updated = watch.snapshot(str(runs), str(cpu), procs, 1420, kept)
             expected = watch.entry(('formtree','16:2'), [[START,EST,fresh]], procs, 1420, [])

@@ -7,6 +7,7 @@ reflection sign (-1)^m; the whole joined sequence need not have symmetry.
 Empty, timed-out, and completed pruned attempts never exclude any solution.
 """
 from contextlib import contextmanager
+from functools import cache
 from math import comb, gcd
 from pathlib import Path
 import fcntl
@@ -32,11 +33,25 @@ from overnight_v5 import gbinom
 WORK = ROOT / 'scratch' / 'join720'
 JOURNAL = ROOT / 'searches' / 'join720' / 'join720_journal.jsonl'
 VERSION, TOTAL, CONTROL_TOTAL, SECONDS, SEED = 1, 16, 14, 30, 20261021
-FIXED = {'calibration': (mstar.explicit()[192, 'equipow p192'], 336, 9),
-         'search': (mstar.build(336), 384, 10)}
-CODE = hashlib.sha256(b''.join((ROOT / p).read_bytes() for p in
-    ('searches/join720/join720.py', 'engine/lattice288.py', 'pagegen/mstar.py', 'engine/overnight_v5.py', 'engine/certbb.py'))
-    + json.dumps(FIXED, sort_keys=True).encode()).hexdigest()
+
+
+# The two sequences the joins start from, and the fingerprint that includes them, made on first use (since
+# 2026-12-02, Opus 5.5, at dreeves's "ok"; module constants until then): the geometry modules that import this one
+# for recenter, pruning_curve and working_precision need neither, and since 2026-11-30 mstar.build(336) takes
+# minutes, mstar.explicit_lo running every length up to 39424.
+@cache
+def fixed():
+    return {'calibration': (mstar.explicit()[192, 'equipow p192'], 336, 9),
+            'search': (mstar.build(336), 384, 10)}
+
+
+@cache
+def code():
+    return hashlib.sha256(b''.join((ROOT / p).read_bytes() for p in
+        ('searches/join720/join720.py', 'engine/lattice288.py', 'pagegen/mstar.py', 'engine/overnight_v5.py', 'engine/certbb.py'))
+        + json.dumps(fixed(), sort_keys=True).encode()).hexdigest()
+
+
 LIBRARIES = dict(fpylll=fpylll.__version__, sympy=sp.__version__)
 
 
@@ -53,7 +68,7 @@ def join_model(p, q_n, m):
 
 
 def model(phase):
-    p, q_n, m = FIXED[phase]
+    p, q_n, m = fixed()[phase]
     return join_model(p, q_n, m)
 
 
@@ -160,7 +175,7 @@ def prepare_models(models):
 
 def prepare(phase):
     prepared = prepare_models(residue_cases(residue_model(model(phase)), 7))
-    atomic_json(WORK / (phase + '.json'), dict(code=CODE, cases=prepared))
+    atomic_json(WORK / (phase + '.json'), dict(code=code(), cases=prepared))
     return prepared
 
 
@@ -252,7 +267,7 @@ def read_journal(path):
     assert h['event'] == 'header'
     assert (h['version'], h['n'], h['order'], h['total'], h['control_total'], h['seconds']) == (
         VERSION, 720, 11, TOTAL, CONTROL_TOTAL, SECONDS)
-    assert h['code'] == CODE and h['libraries'] == LIBRARIES
+    assert h['code'] == code() and h['libraries'] == LIBRARIES
     assert all(a['time'] <= b['time'] for a, b in zip(events, events[1:]))
     done = {'calibration': set(), 'search': set()}
     phase, active, pid, ended, control, witness = None, None, None, False, False, False
@@ -307,7 +322,7 @@ def record(event, **fields):
 
 
 def bounded(prepared, attempt):
-    atomic_json(WORK / 'job.json', dict(code=CODE, prepared=prepared, attempt=attempt))
+    atomic_json(WORK / 'job.json', dict(code=code(), prepared=prepared, attempt=attempt))
     start = time.monotonic()
     try:
         proc = subprocess.run([sys.executable, '-B', __file__, '--worker'],
@@ -323,7 +338,7 @@ def bounded(prepared, attempt):
 
 def worker():
     job = json.loads((WORK / 'job.json').read_text())
-    assert job['code'] == CODE
+    assert job['code'] == code()
     resource.setrlimit(resource.RLIMIT_CPU, (SECONDS + 5, SECONDS + 5))
     case = job['attempt'] % len(job['prepared'])
     result = enumerate_job(job['prepared'][case], job['attempt'])
@@ -334,7 +349,7 @@ def run():
     WORK.mkdir(parents=True, exist_ok=True)
     if not JOURNAL.exists():
         rows = [dict(event='header', version=VERSION, n=720, order=11, total=TOTAL,
-                     control_total=CONTROL_TOTAL, seconds=SECONDS, code=CODE,
+                     control_total=CONTROL_TOTAL, seconds=SECONDS, code=code(),
                      libraries=LIBRARIES, time=time.time(), pid=os.getpid()),
                 dict(event='session', time=time.time(), pid=os.getpid()),
                 dict(event='phase', phase='preparation', time=time.time(), pid=os.getpid())]

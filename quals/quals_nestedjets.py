@@ -66,8 +66,18 @@ class NestedJets(unittest.TestCase):
         # order 22 and 23 and none of order 24. The counts, which each new
         # sequence moves (225, 15 and 0 that day; 225, 12 and 0 before it), are
         # pinned on the data of the morning before the batch, run by today's code.
-        self.assertTrue(states[0] and states[1] and not states[2])
+        # 2026-12-02 (Opus 5.5): order 24 is excluded no longer. One pair is flagged at least 24, and it needs both
+        # 1920:17 and 3744:16 among the sources, as #nested-lift says: with either taken away, none (until then the
+        # flagged set was asserted empty).
+        self.assertTrue(states[0] and states[1])
+        self.assertEqual(len(states[2]),1)
         self.assertIn((0,0),states[0])
+        for n,h in ((1920,17),(3744,16)):
+            code=('import sys; sys.path.insert(0,"proofs"); import catalogue_cancellation as cc; full=cc.atoms; '
+                  f'cc.atoms=lambda: {{a for a in full() if a!=({n},{h})}}; import nestedjets; nestedjets.atoms=cc.atoms; '
+                  'from nestedmixed import verify; print(*map(len,verify()))')
+            run=subprocess.run([sys.executable,'-B','-c',code],cwd=ROOT,capture_output=True,text=True,check=True)
+            self.assertEqual(run.stdout.split()[2],'0',(n,h))
         with qi.frozen_tree(qi.BEFORE_BATCH) as root:
             run=subprocess.run([sys.executable,'-B','-I','-S','-c','import sys; sys.path.insert(0,"proofs"); '
                                 'from nestedmixed import verify; print(*map(len,verify()))'],

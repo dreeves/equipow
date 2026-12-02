@@ -74,7 +74,9 @@ class SymmetricCenterQuals(unittest.TestCase):
                     self.assertEqual(u[m]-v[m], -2*(length+len(middle))*jet[m-1])
                     controls.add((u[m] == 0, v[m] == 0))
         self.assertTrue({(True, False), (False, True)} <= controls)
-        bound = symtransport.seed_length(20) + 2*(4438881-1) + 1
+        # 2026-12-02 (Opus 5.5): the order-19 threshold read from the checker (4438881 until then, written here).
+        from symcenters import cutoffs
+        bound = symtransport.seed_length(20) + 2*(cutoffs()[19]-1) + 1
         self.assertIn(f'{bound:,}', paragraph.replace('<wbr>', ''))
 
     def test_table_thresholds_follow_the_checked_center_lengths(self):
@@ -101,6 +103,9 @@ class SymmetricCenterQuals(unittest.TestCase):
         side = [n//32 for n in (960, 1440, 1632, 1728, 2016, 2784, 7360, 7712, 8192)]
         centers = {m: {45*2**(m-16)} for m in range(16, 20)}
         centers[16].update(2*g for g in side)
+        # 2026-12-02 (Opus 5.5): the checker's other centers of order 16, the page's symmetric sequences of exact order 16
+        # at odd multiples of 32 (symcenters.PAGE_CENTERS; none until then).
+        centers[16].update(n//32 for n in proof.PAGE_CENTERS)
         for n,m in proof.ORDERS.items():
             period = 2*len(proof.pieces(n)[1])//32
             centers[m].update(range(n//32, limit+1, period))

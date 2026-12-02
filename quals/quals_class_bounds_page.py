@@ -518,23 +518,21 @@ class ClassBoundsPageQuals(unittest.TestCase):
         then, = re.findall(r'<p id="conditional-centers">(.*?)</p>', old('index.html'), re.S)
         self.assertEqual(stale(then, qi.mstar_of(old('pagedata/mstar.js'))['cols']), [])
         self.assertEqual(stale(then, cols), [(3056, 2288, 768), (3056, 2336, 720), (3056, 2384, 672)])
-        sides = [960, 1440, 1632, 1728, 2016, 2784, 7360, 7712, 7840, 8192]
-        rows = qi.mstar_rows(qi.mstar_data())
-        self.assertTrue(all(rows[n][0] >= 15 for n in sides))
-        limit = 24000
-        sums = {0}
-        for s in sides:
-            for n in range(s, limit+1, 32):
-                if n-s in sums:
-                    sums.add(n)
-        for c, cutoff in ((2208,20033),(3168,20033),(2592,20513),(2784,20513)):
-            self.assertIn(str(c), text)
-            self.assertIn(str(cutoff), text)
-            self.assertEqual(cols[c-1][:2], [15,16])
-            centers = [1440, c] + [2*s for s in sides]
-            covered = {2*s+j for s in sums for j in centers}
-            self.assertEqual(1+max(set(range(32, limit+1, 32))-covered), cutoff)
-            self.assertTrue(all(n in covered for n in range(limit-1920+32, limit+1,32)))
+        # 2026-12-02 (Opus 5.5): the order-16 targets read from the chart and the center calculation. Each odd
+        # multiple of 32 still open at order 16 is tried as one more center (symcenters.cutoffs(supposed)); the
+        # paragraph names every such length, and for each that lowers a threshold the thresholds it would give.
+        # Until then four targets were pinned with the nine sides and 7840: 2208 and 3168 giving 20033, 2592 and 2784
+        # giving 20513; that day's symmetric sequences of order 16 at 3168, 3552, 3744 and 3936 are centers now.
+        from sys import path
+        path.insert(0, str(Path(qi.HERE) / 'proofs'))
+        import symcenters
+        now = symcenters.cutoffs()
+        targets = [n for n in range(32, len(cols)+1, 64) if cols[n-1][0] < 16 <= cols[n-1][1]]
+        lower = {c: {m: v for m, v in symcenters.cutoffs((c,)).items() if v < now[m]} for c in targets}
+        figures = {int(x) for x in re.findall(r'\\\((\d+)\\\)', text)}
+        self.assertTrue(targets and set(targets) <= figures, (targets, figures))
+        self.assertTrue(any(lower.values()))
+        self.assertEqual({v for got in lower.values() for v in got.values()}, figures - set(targets) - {16, 17, 18, 19})
 
 
 if __name__ == '__main__':

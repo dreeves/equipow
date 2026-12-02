@@ -5,7 +5,7 @@ the exact perpendicular distance. This is preparation for a heuristic witness
 search, not an exclusion proof or a claim to cover every symmetric profile.
 """
 from fractions import Fraction
-from hashlib import sha256
+from functools import lru_cache
 import json
 from math import lcm
 from pathlib import Path
@@ -21,11 +21,6 @@ import lattice288
 
 
 PREPARED = ENGINE / '.lattice288_prepared.json'
-SOURCES = ('lattice288.py', 'overnight_v5.py', 'certbb.py')
-
-
-def source_hash():
-    return sha256(b''.join((ENGINE / name).read_bytes() for name in SOURCES)).hexdigest()
 
 
 def independent(rows):
@@ -43,13 +38,27 @@ def independent(rows):
 
 
 def target_cases():
-    return checked(json.loads(PREPARED.read_text()))
+    return checked(remade(json.loads(PREPARED.read_text())))
+
+
+@lru_cache(maxsize=1)
+def remake():
+    """lattice288.prepare() with today's sources, once a run (about 20 s)."""
+    return lattice288.prepare()
+
+
+def remade(prepared):
+    """The archived preparation, asserted equal to what today's lattice288.prepare makes, but for its recorded
+    fingerprint of the engine sources that made it (2026-12-02, Opus 5.5, at dreeves's "ok": until then that
+    fingerprint had to equal today's sources', which an edit of them that changes no case broke on 2026-11-26)."""
+    today = remake()
+    assert set(prepared) == set(today) and all(prepared[k] == today[k] for k in today if k != 'code')
+    return prepared
 
 
 def checked(prepared):
-    """Check the saved source identity, every exact coset, and every radius."""
+    """Check every exact coset and every radius."""
     assert set(prepared) == {'code', 'basis', 'free', 'fixed', 'cases'}
-    assert prepared['code'] == source_hash()
     free, fixed, basis, cases = (prepared[k] for k in ('free', 'fixed', 'basis', 'cases'))
     assert fixed == list(range(1, 144, 5))
     assert free == [p for p in range(144) if p not in fixed]

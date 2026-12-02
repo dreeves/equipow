@@ -466,7 +466,8 @@ NOTEWORTHY = (('2026-10-04', 2 ** 24, (25, None), 'the first power of 2 known to
               ('2026-11-04', 672, (13, 13), 'the smallest length known with order 13, down from 720'),
               ('2026-11-08', 288, (9, 9), "settles the paper's Table 2 entry, 9 or 10, the last of its entries that gave two "
                'values'),
-              ('2026-12-01', 2400, (17, 18), 'the smallest length known with order 17, down from 2880'))
+              ('2026-12-01', 2400, (17, 18), 'the smallest length known with order 17, down from 2880'),
+              ('2026-12-02', 1920, (17, 18), 'the smallest length known with order 17, down from 2400'))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -3478,8 +3479,10 @@ def q_example_at_1440_settles_a_15():
     text = page()
     section = re.search(r'<section class="smallest".*?</section>', text, re.S).group(0)
     codes = re.findall(r'\\\(p_\{(\d+)\}\\\) \\\(\(m = (\d+)\)\\\):</span>\n\s*<code id="(\d+:\d+)">([0-9A-F]+)</code>', section)
-    assert [c[:3] for c in codes] == [('1440', '16', '1440:16')], codes
-    h = codes[0][3]
+    # 2026-12-02 (Opus 5.5): the section holds 1440:16 among its codes (until then as its one code; p_1920, the smallest
+    # length known with order 17, is a code block of the section since that day).
+    assert ('1440', '16', '1440:16') in [c[:3] for c in codes], codes
+    h = next(c[3] for c in codes if c[2] == '1440:16')
     assert h == '9E21C6F54B340E3CAF46C59F362A518761CD3896A8DAB346DC58D731D72B46AC9A3630DAA94E91D235364CD316F68A7B8AF8E336A449B12CD9E0D6D51AA55C49AC65CCCB90F2D5EA2A166DB9936D0369D05CF5A95CA006EF87B2', h
     left = [1 if b == '1' else -1 for b in bin(int(h, 16))[2:].zfill(4 * len(h))]
     a = left + left[::-1]
@@ -6046,8 +6049,10 @@ def q_row_box_is_its_row_of_the_smallest_lengths():
     # each row's proof: the first quote of the Symmetry section through order 14, Fable 5.2's proof from 15 (2026-11-18)
     # The constructive thresholds (2026-11-26, dreeves: "get all that on the page") have their own linked proofs.
     # 2026-11-30: dreeves approved adding E_m. The box still cites N's proof from the second column.
-    proofs = (dict.fromkeys(range(1, 15), 'symsmall') | dict.fromkeys((15, 16), 'sym15')
-              | dict.fromkeys(range(17, 20), 'symcenters') | dict.fromkeys(range(20, 32), 'cutoff-reflection')
+    # 2026-12-02 (Opus 5.5): order 16's row cites the center calculation, symcenters, whose centers of order 16 gave
+    # 20033 that day (sym15, the transport proof's 21473, until then).
+    proofs = (dict.fromkeys(range(1, 15), 'symsmall') | dict.fromkeys((15,), 'sym15')
+              | dict.fromkeys(range(16, 20), 'symcenters') | dict.fromkeys(range(20, 32), 'cutoff-reflection')
               | {32: 'uniform-base'})
     assert R['table5proofs'] == [proofs[first] for first in firsts], R['table5proofs']
     for m, term, ifterm in ((12, '\\(a(11) = 480\\)', '\\(a(11) = 480\\)'), (13, '\\(480 \\le a(12) \\le 672\\)', '\\(a(12) = 672\\)'),

@@ -30,13 +30,22 @@ class TargetQuals(unittest.TestCase):
             self.assertEqual(model['target'], original['target'])
             self.assertEqual([p for p, s in model['fixed'] if s == 1], original['pair'])
 
-    def test_wrong_source_identity_is_rejected(self):
-        # Replicata: preparation claiming an unrelated source fingerprint.
-        # Expectata: rejection before any numerical search.
-        data = copy.deepcopy(self.prepared)
-        data['code'] = '0' * 64
+    def test_archive_that_today_s_code_does_not_remake_is_rejected(self):
+        # Replicata: the archive with its first two cases swapped, which every exact check of checked() accepts;
+        # and the archive with an unrelated recorded fingerprint.
+        # Expectata: remade rejects the first, today's lattice288.prepare making the cases in their own order, and
+        # accepts the second.
+        # Spec change (Opus 5.5, 2026-12-02; dreeves, "ok", to comparing the archive with what today's code makes in
+        # place of comparing fingerprints of the engine sources): until then a preparation claiming an unrelated
+        # source fingerprint was rejected before any numerical search (test_wrong_source_identity_is_rejected), and
+        # the archive itself had been rejected since an edit of overnight_v5.py on 2026-11-26 that changed no case.
+        swapped = copy.deepcopy(self.prepared)
+        swapped['cases'][:2] = swapped['cases'][1::-1]
+        target288.checked(swapped)
         with self.assertRaises(AssertionError):
-            target288.checked(data)
+            target288.remade(swapped)
+        other = dict(self.prepared, code='0' * 64)
+        self.assertIs(target288.remade(other), other)
 
     def test_wrong_kernel_is_rejected(self):
         # Replicata: an even perturbation of one stored lattice row.

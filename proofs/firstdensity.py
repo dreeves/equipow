@@ -174,8 +174,8 @@ def finite_orders(last):
 
 
 if __name__ == '__main__':
-    lo, hi = density_bounds(base_blocks(), 7)
-    assert Fraction('0.0287802') < lo < hi < Fraction('0.0287809')
+    lo, hi = density_bounds(base_blocks(), 8)
+    assert Fraction('0.0309136') < lo < hi < Fraction('0.0309137')
     orders = finite_orders(4096)
     assert orders[-1] == 4096+686
     print('d k')

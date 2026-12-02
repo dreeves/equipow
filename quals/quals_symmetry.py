@@ -372,13 +372,16 @@ def q_symmetry_table_gives_each_order_s_length():
             sums.add(n)
     assert 960 in seeds and all(n in sums for n in range(10048, 10048 + 960, 32))
     bound = 2*(10048 - 32) + 1440 + 1
-    want.append((16, bound))
     # 2026-11-30: the new explicit centers give smaller cutoffs. Keep checking
     # every numerical consequence of the original transport proof, now dated
     # in its exposition, and compare the current rows with the stronger proof.
     import symcenters
     current = symcenters.cutoffs()
-    assert current[16] == bound
+    # 2026-12-02 (Opus 5.5): order 16's row is the center calculation's, at most the transport proof's bound (until
+    # then equal to it, 21473; the symmetric sequences of order 16 at 3168, 3552, 3744 and 3936 of that day are four
+    # more centers, symcenters.PAGE_CENTERS, and give 20033).
+    assert current[16] <= bound
+    want.append((16, current[16]))
     history = account(text).split('id="symtransport"', 1)[1].split('</blockquote>', 1)[0]
     for m in range(17, 20):
         bound = symtransport.seed_length(m) + 64*((bound - 1)//32) + 1

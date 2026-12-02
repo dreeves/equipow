@@ -93,7 +93,9 @@ class ThresholdCorollaries(unittest.TestCase):
         self.assertLessEqual(89**8*2**89,3**89)
         self.assertLess(2*90**8,3*89**8)
         cutoffs=center_cutoffs(centers)
-        previous=4438881
+        # 2026-12-02 (Opus 5.5): order 19's threshold read from the center calculation (4438881 written until then).
+        from symcenters import cutoffs as order16to19
+        previous=order16to19()[19]
         for m,n in sorted(centers.items()):
             self.assertEqual(n%64,32)
             self.assertEqual(cutoffs[m],n+2*(previous-1)+1)
