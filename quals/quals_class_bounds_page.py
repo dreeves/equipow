@@ -289,6 +289,24 @@ class ClassBoundsPageQuals(unittest.TestCase):
             fold, = re.findall(rf'<div class="proof-body" id="{dest}">(.*?)</div>', qi.page(), re.S)
             self.assertIn(qi.REPO + path, fold)
 
+    def test_proofs_at_2400_and_3168_give_both_bounds(self):
+        # Replicata: compare the proof summaries with their chart columns and follow the lower bounds.
+        # Expectata: each summary gives the current bounds and the proof links a witness attaining its lower one.
+        # Resultata before: 3168's summary still allowed order 15, and neither proof linked its strongest witness.
+        page = qi.blank_comments(qi.page())
+        cols = qi.mstar_data()['cols']
+        for n in (2400, 3168):
+            prefix, rest = page.split(f'id="class{n}"', 1)
+            summary = prefix.rsplit('<summary>', 1)[1].split('</summary>', 1)[0]
+            proof = rest.split('</blockquote>', 1)[0]
+            lo, hi = cols[n-1][:2]
+            bounds = rf'm^*({n})={lo}' if lo == hi else rf'{lo}\lem^*({n})\le{hi}'
+            with self.subTest(n=n, check='summary'):
+                self.assertIn(bounds, re.sub(r'\s+', '', summary))
+            with self.subTest(n=n, check='witness'):
+                self.assertIn(f'href="#{n}:{lo}"', proof)
+                self.assertIn(f'id="{n}:{lo}"', page)
+
     def test_displayed_moment_and_flip_certificates(self):
         # Replicata: read the exceptional binomial sums, polynomial sums and flip
         # budgets shown in the expositions. Expectata: they equal integer arithmetic.

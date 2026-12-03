@@ -3236,6 +3236,19 @@ def q_changelog_keeps_the_firsts_of_their_days():
         assert {n: said.get(day, {}).get(n) for n in bounds} == bounds, (day, said.get(day))
 
 
+def q_changelog_records_the_december_first_improvements_in_figure_2():
+    # Compare the catalogue on either side of the December 1 batch, within the plotted range.
+    # Both earlier firsts belong in that day's changelog. Only excess 15 was recorded.
+    def firsts(commit):
+        lines = at_commit(commit, 'pagedata/pow2-firsts.txt').splitlines()[1:]
+        return dict(tuple(map(int, line.split())) for line in lines)
+    before, after = firsts(BEFORE_BATCH), firsts('50c7b65')
+    day = changelog_by_day()['2026-12-01']
+    for excess, k in after.items():
+        if k <= 256 and k < before[excess]:
+            assert day.get(2**k) == (k + excess, None), (excess, k, day.get(2**k))
+
+
 def q_example_at_720_has_its_code_of_order_13():
     # Replicata: the remarks' entry naming 720, its codes decoded by the paper's Table 5 convention (the left half of the signs, 1 = +1, then the
     # rest by (-1)^m symmetry), the new results' cell of 720, the changelog's statements of 2026-11-03, and mstar.js's column.
@@ -3384,6 +3397,20 @@ def q_form_trees_have_their_exposition():
         numbers = {int(x) for x in re.findall(r'-?\d+', re.sub(r'<[^>]*>', ' ', li).replace('−', '-'))}
         need = {M, st, lo, hi, *values} | ({c0} if c0 else set())
         assert need <= numbers, (k, sorted(need - numbers), li)
+
+
+def q_form_tree_sizes_at_480_link_the_run_and_the_remaining_case():
+    # Replicata: read the form-tree overview against the manifest for the unrestricted run.
+    # Expectata: it reports the size of that proof and links both the checking record
+    # and the remaining open order. Resultata before: order 14 appeared as an estimate.
+    overview = blank_comments(page()).split('id="formtree-title"', 1)[1].split('</section>', 1)[0]
+    path = 'searches/formtree/cells/480_14/manifest.json'
+    with open(os.path.join(HERE, path)) as stream:
+        run = json.load(stream)
+    assert 0 < run['python_checked'] < run['tasks'] and run['open'] == run['refused'] == 0
+    assert f'href="{REPO}{path}"' in overview and 'href="#root480"' in overview
+    figures = {int(s.replace(',', '')) for s in re.findall(r'\b\d[\d,]*\b', re.sub(r'<[^>]*>', ' ', overview))}
+    assert {run['tasks'], run['nodes']} <= figures, (run['tasks'], run['nodes'])
 
 
 def q_form_trees_section_is_styled_as_the_pin_trees_is():
@@ -3585,7 +3612,8 @@ def q_oeis_notes_hold_on_the_chart():
 
 # A writer's name, a colon and then a quotation mark: a quotation of its words.  Opus 5.5 and Fable 5.2 since
 # 2026-11-09 (the rename in this file's header); Claude until then, and still where the page says so.
-WRITERS = r'(?:Opus 5\.5|Fable 5\.2|Claude|Astra)'
+# 2026-12-03: dreeves's “Astra adds” introduces a quotation in an existing paragraph.
+WRITERS = r'(?:Opus 5\.5|Fable 5\.2|Claude|Astra(?: adds)?)'
 QUOTED = WRITERS + r': ["“”]'
 # A plain word: a token of letters alone, with hyphens, dashes or apostrophes inside and punctuation around, that has
 # two letters or more together: what the page's prose is made of.  No qual asks for one to be on the page (dreeves,
@@ -7025,11 +7053,15 @@ def q_contents_links_reach_every_main_section():
     # order, using that section's own heading. Each click brings its heading into view; links fit the viewport,
     # formulas render, and visiting the progress summary does not open its fold or load its data.
     # Resultata before: no navigation in the header, hence no links to the page's twelve main sections.
+    # Approved 2026-12-02: keep every heading link and add Table 6 beside the Symmetry heading, using its caption.
+    # Its through-order-11 heading gave no direct route to the table of all-orders bounds.
     harness = r'''<script>
 addEventListener('load', async () => {
   await document.fonts.ready;
   const nav = document.querySelector('header nav'), links = [...(nav?.querySelectorAll('a') ?? [])];
   const headings = [...document.querySelectorAll('main > section')].map(s => s.querySelector('h2'));
+  const caption = document.querySelector('section.symmetry caption#symmetry-table');
+  const symmetry = nav.querySelector('a[href="#symmetry-title"]'), table = nav.querySelector('a[href="#symmetry-table"]');
   const intro = document.querySelector('header > p:not(.lede)'), landed = [];
   const fits = links.every(a => [...a.getClientRects()].every(r => r.left >= 0 && r.right <= innerWidth));
   for (const a of links) {
@@ -7040,6 +7072,7 @@ addEventListener('load', async () => {
   }
   parent.postMessage(JSON.stringify({
     headings: headings.map(h => [h.id, h.textContent]),
+    caption: caption.textContent, beside: !!table && table.closest('li') === symmetry.closest('li'),
     links: links.map(a => [a.getAttribute('href'), a.textContent]), landed, fits,
     named: !!nav && !!document.getElementById(nav.getAttribute('aria-labelledby'))?.textContent.trim(),
     above: !!nav && !!(nav.compareDocumentPosition(intro) & Node.DOCUMENT_POSITION_FOLLOWING),
@@ -7060,7 +7093,10 @@ addEventListener('load', async () => {
         match = re.search(r'<pre id="harness-out">(.*?)</pre>', dom, re.S)
         assert match, (width, dom[-1500:])
         got = json.loads(html.unescape(match[1]))
-        assert got['links'] == [['#' + i, label] for i, label in got['headings']], (width, got)
+        expected = [['#' + i, label] for i, label in got['headings']]
+        symmetry = next(i for i, link in enumerate(expected) if link[0] == '#symmetry-title')
+        expected.insert(symmetry + 1, ['#symmetry-table', got['caption']])
+        assert got['links'] == expected and got['beside'], (width, got)
         assert got['unique'] and got['named'] and got['above'] and got['fits'], (width, got)
         assert all(r['visible'] and r['hash'] == link[0] for r, link in zip(got['landed'], got['links'])), (width, got)
         assert got['math'] > 0 and got['errors'] == 0, (width, got)
@@ -8463,7 +8499,7 @@ def q_progress_eta_chart_keeps_progress_html_s_spec():
     assert re.search(r'\.progress-eta \.band \{[^}]*mix-blend-mode: multiply;', style), 'an overlap hidden'
     assert R['status']['legends'] == 0, R['status']
 
-AI_QUOTE = re.compile(r'(?:Claude )?(?:Opus 5\.5|Fable 5\.2|Astra|Claude): “')
+AI_QUOTE = re.compile(r'(?:Claude )?' + WRITERS + r': “')
 
 
 def q_ai_text_starts_folded():

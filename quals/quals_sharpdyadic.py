@@ -11,6 +11,21 @@ from quals_symtransport_page import math, HUB
 
 
 class SharpDyadic(unittest.TestCase):
+    def test_the_conjecture_links_its_proof_and_both_upper_bounds(self):
+        # 2026-12-03: the inline Astra quotation now points directly to the
+        # limit proof. Claude's account also identifies both upper bounds.
+        # Originally the conjecture and both upper bounds lacked these links.
+        page = re.sub(r'<!--.*?-->', '', (ROOT/'index.html').read_text(), flags=re.S)
+        section = page.split('id="asymptotics-title">', 1)[1].split('</section>', 1)[0]
+        opening = section.split('<details', 1)[0]
+        note = opening.partition('Astra adds: “')[2].partition('”')[0]
+        self.assertIn('href="#dyadic-sharp"', note)
+        quote = section.split('<blockquote class="claude">', 1)[1].split('</blockquote>', 1)[0]
+        self.assertIn('href="#dyadic-sharp"', quote)
+        self.assertIn('https://doi.org/10.1090/S0025-5718-97-00892-2', quote)
+        self.assertIn('href="#norm-bound"', quote)
+        self.assertIn('id="norm-bound"', page)
+
     def test_an_actual_three_free_center_for_each_small_order(self):
         # Build full sign sequences with prescribed odd prefixes at a fixed
         # period and an even filler divisible by three. A false conclusion

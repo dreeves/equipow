@@ -78,6 +78,34 @@ class ThresholdCorollaries(unittest.TestCase):
                 for m in range(a, z + 1) if m in lengths]
         self.assertCountEqual(rows, center_cutoffs(lengths).items())
 
+    def test_worked_order_20_example_starts_at_the_published_order_19_cutoff(self):
+        # Replicata: compare the starting value and the result in the worked
+        # example with the same two rows of Table 6.
+        # Expectata: both agree after a shorter center improves the bound.
+        # Resultata before: the example gave 4,438,881 and calculated with 4,420,961.
+        from quals_symcenters import table_cells
+        table = {m: int(n.replace(',', '')) for m, n, _ in table_cells(PAGE)
+                 if m in ('19', '20')}
+        example = fold('three-bound').split('id="cutoff-reflection"', 1)[1]
+        example = re.sub(r'<[^>]*>|\{,\}|,|\\\(|\\\)', '', example)
+        for m in ('19', '20'):
+            [value] = re.findall(rf'U_\{{{m}\}}=\s*(\d+)', example)
+            self.assertEqual(int(value), table[m])
+
+    def test_order_32_doubling_uses_order_31_from_the_table(self):
+        # Replicata: at the first order grouped into the uniform row the
+        # length divisor doubles, so the exact sides need no center.
+        # Expectata: the individual bound given with the uniform row comes
+        # from the current order-31 cutoff and beats the uniform formula.
+        # Resultata before: this directly available stronger bound was absent.
+        from quals_symcenters import table_cells
+        [b] = [int(n.replace(',', '')) for m, n, _ in table_cells(PAGE) if m == '31']
+        proof = fold('three-bound').split('id="uniform-base"', 1)[1].split('<h4', 1)[0]
+        ungrouped = re.sub(r'<[^>]*>|\{,\}|,|\\\(|\\\)', '', proof)
+        [value] = re.findall(r'E_\{32\}\\le[^=]*=\s*(\d+)', ungrouped)
+        self.assertEqual(int(value), 2*(b-1)+1)
+        self.assertLess(int(value) * 10**32, 27**32)
+
     def test_three_to_the_order_covers_every_admissible_length(self):
         # Replicata: start with the twelve physical centers, then recompute
         # the reflection recurrence through the analytic handoff at 89.

@@ -490,7 +490,7 @@ def verify():
     assert set(split_cases())=={bs for k,m,v,kind,bs in seeds() if kind.startswith('split')}
     result=closed_rows()
     lines=(ROOT/'pagedata/dyadic-firsts.txt').read_text().splitlines()
-    assert lines==['excess catalogue_k unrestricted_k order v prefix radices']+[
+    assert lines==['excess catalogue_k_exact unrestricted_k_upper_bound order v prefix radices']+[
         ' '.join(map(str,row)) for row in result]
     return result
 
@@ -547,7 +547,7 @@ if __name__=='__main__':
     args=parser.parse_args()
     rows = verify()
     if args.brackets:
-        print('excess first_possible_k unrestricted_k')
+        print('excess first_possible_k unrestricted_k_upper_bound')
         for d,c,k,*_ in rows:
             lo=first_possible(d)
             assert lo<=k

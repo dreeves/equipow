@@ -15,7 +15,7 @@
 // box (chartPanel, below; a column's panel on a cell's click since 2026-11-03, and since 2026-11-04 a cell's box, a
 // column's or a row's, dreeves's README items [CEL] and [ROC]).  It returns redraw(), which draws the view again,
 // uAt(x), the u at CSS x of el, and pin(targets), which outlines targets (none or one) until the next pin.
-function panZoom({el, out: zoomOut, in: zoomIn, resets, ncol, plot, targetAt, readout, draw, open}) {
+function panZoom({el, out: zoomOut, in: zoomIn, resets, ncol, nrows, plot, targetAt, readout, draw, open}) {
   const MIN_SPAN = 12, TAP = 6;
   let u0 = 0, span = ncol(), picked = [], pinned = [];
   function redraw() {
@@ -28,8 +28,7 @@ function panZoom({el, out: zoomOut, in: zoomIn, resets, ncol, plot, targetAt, re
   // read out what is at CSS x, y, a cell, a column or a row, and outline it: what a click there opens (a cell alone until
   // 2026-11-19; dreeves, of clicks on the strips: "you have to first get the mouse in the interior and then carefully
   // move it left or down before clicking for row or column")
-  function pick(x, y) {
-    const c = targetAt(x, y);
+  function pick(c) {
     if (c === null || picked.some(p => p[0] === c[0] && p[1] === c[1])) return;
     picked = [c];
     readout(...c);
@@ -66,14 +65,14 @@ function panZoom({el, out: zoomOut, in: zoomIn, resets, ncol, plot, targetAt, re
   el.addEventListener('pointermove', e => {
     const p = pointers.get(e.pointerId), [x, y] = at(e);
     if (p) { Object.assign(p, {x, y}); follow(); }
-    if (e.buttons === 0) pick(x, y);                               // hover: a mouse or pen with no button down
+    if (e.buttons === 0) pick(targetAt(x, y));                      // hover: a mouse or pen with no button down
   });
   const lift = e => { const p = pointers.get(e.pointerId); pointers.delete(e.pointerId); regrip(); return p; };
   el.addEventListener('pointerup', e => {
     const p = lift(e), [x, y] = at(e);
     if (p && Math.hypot(x - p.x0, y - p.y0) < TAP) {               // a tap or a click: read out its cell, open its box
-      pick(x, y);
       const t = targetAt(x, y);
+      pick(t);
       if (t !== null) open(t);
     }
   });
@@ -104,11 +103,27 @@ function panZoom({el, out: zoomOut, in: zoomIn, resets, ncol, plot, targetAt, re
     if (pointers.size === 0) zoomAbout(at(e)[0], gestureSpan / e.scale);
   });
   const middle = () => { const p = plot(); return p.left + p.width / 2; };
+  const clamp = (value, lo, hi) => Math.max(lo, Math.min(value, hi));
+  // Keyboard selection starts at the lower left of the view, or at the last cell read out.
+  // Crossing a horizontal edge pans just far enough to show the new cell; the visible row count can then change.
+  function keyboardCell(dx, dy) {
+    const [column, row] = picked[0] ?? [];
+    const first = Math.floor(u0), last = Math.ceil(u0 + span) - 1;
+    const c = clamp(clamp(column ?? first, first, last) + dx, 0, ncol() - 1);
+    const left = clamp(u0, c + 1 - span, c);
+    if (left !== u0) setView(left, span);
+    const cell = [c, clamp((row ?? 1) + dy, 1, nrows())];
+    pick(cell);
+    return cell;
+  }
+  const MOVE = new Map([['ArrowLeft', () => keyboardCell(-1, 0)], ['ArrowRight', () => keyboardCell(1, 0)],
+    ['ArrowUp', () => keyboardCell(0, 1)], ['ArrowDown', () => keyboardCell(0, -1)]]);
   const KEYS = new Map([['ArrowLeft', () => setView(u0 - span / 8, span)], ['ArrowRight', () => setView(u0 + span / 8, span)],
+    ['Enter', () => open(keyboardCell(0, 0), true)],
     ['+', () => zoomAbout(middle(), span / 1.5)], ['=', () => zoomAbout(middle(), span / 1.5)],
     ['-', () => zoomAbout(middle(), span * 1.5)]]);
   el.addEventListener('keydown', e => {
-    const f = KEYS.get(e.key);
+    const f = (e.shiftKey && MOVE.get(e.key)) || KEYS.get(e.key);
     if (f && !(e.ctrlKey || e.metaKey || e.altKey)) { f(); e.preventDefault(); }
   });
   zoomIn.addEventListener('click', KEYS.get('+'));                 // the zoom buttons do what the + and - keys do
@@ -620,18 +635,18 @@ const searches = (n, m) => {
 };
 
 // The box of a chart: region, its element (hidden until it opens); chart, the chart's element, which gets the focus
-// back; ncol() columns and nrow rows; fragment(column, row), a target's fragment; fill(column, row), what its box shows:
+// back; lastColumn columns and nrow rows; fragment(column, row), a target's fragment; fill(column, row), what its box shows:
 // {kind, heading, parts, entries}; and pin(targets), which has the chart outline the targets, none or one.  The
 // entries it shows go in its [data-panel-entries], above its parts since 2026-11-18 (below them until then), each a
 // copy (copied; until that night the entry itself, moved there from wherever it was: its place in the appendix's list
 // or the other chart's box, which then showed none); a copy of a code goes when the box shows the code itself, in an
 // entry; its parts' Claude's English is quoted (quoteRuns); and the codes, joins and constructions of its
 // entries and parts are buttons.  It returns open(target), which opens the box of the target, as panZoom's open does.
-function chartPanel({region, chart, ncol, nrow, fragment, fill, pin}) {
+function chartPanel({region, chart, lastColumn, nrow, fragment, fill, pin}) {
   const title = region.querySelector('[data-panel-title]'), body = region.querySelector('[data-panel-body]');
   const shelf = region.querySelector('[data-panel-entries]'), home = region.querySelector('[data-panel-entry]');
   let last = null;                                                 // the target shown last
-  function open(t) {
+  function open(t, scroll = false) {
     const {kind, heading, parts, entries: lengths, length} = fill(...t);
     // its link to the entry of its length in the appendix (2026-11-18; dreeves: "what i *also* want is a link to take
     // me to the corresponding entry in the appendix"), grayed out in a row's box, which has no length and so no entry
@@ -656,6 +671,8 @@ function chartPanel({region, chart, ncol, nrow, fragment, fill, pin}) {
     [title, shelf, body].forEach(e => renderMathInElement(e, MATH));   // KaTeX draws its math, with the page's options (its entry's too, since 2026-11-18: page/math.js)
     pin([t]);
     title.focus({preventScroll: true});
+    const top = region.getBoundingClientRect().top;
+    if (scroll && (top < 0 || top >= innerHeight)) region.scrollIntoView();
   }
   function close() {
     shelf.replaceChildren();
@@ -672,16 +689,19 @@ function chartPanel({region, chart, ncol, nrow, fragment, fill, pin}) {
   });
   // The fragment of the page's address, as it loads (once KaTeX is there) and as it changes: the box of the target that
   // it names, if any, opens and shows.  The targets: every cell, every column (row null) and every row (column null).
-  const all = (k, from) => [null, ...Array.from({length: k}, (_, i) => i + from)];
-  const targets = () => all(ncol(), 0).flatMap(c => all(nrow, 1).map(r => [c, r])).filter(t => !t.every(x => x === null));
+  // A proof URL uses the length or exponent in the data, including a length omitted from the current view.
+  // Use the same axis prefixes that write a cell's URL to read its optional positive coordinates.
+  const number = '([1-9][0-9]*)';
+  const address = new RegExp(`^#(?:${fragment(number, null)})?(?:${fragment(null, number)})?$`);
   // The page scrolls to the box only when the box's top is off screen, as when the page loads with a fragment (since
   // 2026-11-18; dreeves, of a box's heading's links to its column's and its row's boxes: "the page scrolls when i click
   // those, making the box flush with the top of the screen. i expect it to not cause scrolling"; until then always).
-  const offscreen = r => r.top < 0 || r.top >= innerHeight;
-  const visit = () => targets().filter(t => location.hash === `#${fragment(...t)}`).forEach(t => {
-    open(t);
-    if (offscreen(region.getBoundingClientRect())) region.scrollIntoView();
-  });
+  const visit = () => {
+    const match = address.exec(location.hash);
+    if (!match) return;
+    const [column, row] = match.slice(1).map(s => s === undefined ? null : Number(s));
+    if ((column || row) && column <= lastColumn && row <= nrow) open([column, row], true);
+  };
   addEventListener('hashchange', visit);
   addEventListener('DOMContentLoaded', visit);
   return open;
@@ -740,7 +760,7 @@ function gridChart({cv, ro, panel, zoomIn, zoomOut, caps, last, columns, rowsOf,
   const LEFT = 44, RIGHT = 16, TOP = 2, ROW = 14, PLOT = 16 * ROW, AXIS = 30;
   const UNDER = ['exists', 'open', 'impossible', 'open'];         // the token of a cell's color, by kind: an ifsym cell is an open one with a triangle over it
   // A target's kind, its box's and since 2026-11-19 its readout's: a cell's by its column's bounds, a column's or a row's
-  const kindAt = (c, r) => c === null ? 'row' : r === null ? 'column' : cellKind(rowsOf(NS[c]), r);
+  const kindAt = (key, r) => key === null ? 'row' : r === null ? 'column' : cellKind(rowsOf(key), r);
   const style = getComputedStyle(cv), token = name => style.getPropertyValue(name).trim();
   const rgb = name => {
     const h = token(name);
@@ -776,11 +796,24 @@ function gridChart({cv, ro, panel, zoomIn, zoomOut, caps, last, columns, rowsOf,
   cv.style.height = `${cssH}px`;
   const ctx = cv.getContext('2d'), strip = document.createElement('canvas'), sctx = strip.getContext('2d');
   let geo = null;                                                  // the last draw's layout
-  const open = chartPanel({region: panel, chart: cv, ncol: () => NS.length, nrow, pin: ts => view.pin(ts),
-    fragment: (c, r) => fragment(c === null ? null : NS[c], r),
-    fill: (c, r) => { const kind = kindAt(c, r); return {kind, ...box(NS[c], r, kind, NS)}; }});
+  // Translate between the proof's permanent column key and the position in the filtered chart only when drawing.
+  const open = chartPanel({region: panel, chart: cv, lastColumn: last, nrow, fragment,
+    pin: targets => {
+      const plotted = targets.map(([key, r]) => [key === null ? null : NS.indexOf(key), r]).filter(([c]) => c !== -1);
+      panel.classList.toggle('unplotted', plotted.length !== targets.length);
+      view.pin(plotted);
+    },
+    fill: (key, r) => { const kind = kindAt(key, r); return {kind, ...box(key, r, kind, NS)}; }});
+  // TODO: Explain how to move among cells with Shift and the arrow keys and open a cell's proof with Enter.
+  const keys = el('p', 'chart-keyboard', 'Cellulam elige (Shift + ← ↑ ↓ →). Demonstrationem aperi (Enter).');
+  keys.lang = 'la';
+  keys.id = cv.id + '-keys';
+  cv.before(keys);
+  cv.setAttribute('aria-describedby', keys.id);
+  cv.setAttribute('aria-keyshortcuts', 'Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Enter');
   const view = panZoom({el: cv, out: zoomOut, in: zoomIn, resets: [], ncol: () => NS.length,
-    plot: () => ({left: geo.L / geo.dpr, width: geo.W / geo.dpr}), targetAt, readout, draw, open});
+    nrows: () => geo.rows, plot: () => ({left: geo.L / geo.dpr, width: geo.W / geo.dpr}), targetAt, readout, draw,
+    open: ([c, r], scroll) => open([c === null ? null : NS[c], r], scroll)});
 
   // the view [u0, u0 + span), the cell read out (picked) and the target of the box open (pinned)
   function draw(u0, span, picked, pinned) {
@@ -981,7 +1014,8 @@ function gridChart({cv, ro, panel, zoomIn, zoomOut, caps, last, columns, rowsOf,
     return t.includes(undefined) || t.every(v => v === null) ? null : t;
   }
   function readout(c, r) {                                         // read out the target of column c, key NS[c], and row r
-    ro.replaceChildren(...reads[kindAt(c, r)](NS[c], r));
+    const key = c === null ? null : NS[c];
+    ro.replaceChildren(...reads[kindAt(key, r)](key, r));
   }
   // The columns changed, with the figure's own control (recolumn's caller; a cap too until caps became views,
   // 2026-11-23), at the control clicked: the columns must hold what the figure checks of them (columns' checks, which
@@ -1022,5 +1056,8 @@ for (const section of document.querySelectorAll('main > section')) {
   link.href = `#${heading.id}`;
   link.innerHTML = heading.innerHTML;
   item.append(link);
+  for (const caption of section.querySelectorAll('caption#symmetry-table')) {
+    item.append(' · ', linked('#' + caption.id, caption.textContent));
+  }
   document.querySelector('.contents ol').append(item);
 }

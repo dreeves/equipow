@@ -16,6 +16,10 @@ from math import gcd, inf
 from pathlib import Path
 import json
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from catalogue_cancellation import codes
 
 ROOT = Path(__file__).resolve().parents[1]
 RECIPES = {int(n): r for n, r in json.loads(Path(__file__).with_suffix('.json').read_text()).items()}
@@ -32,13 +36,16 @@ def page_codes():
     return dict(matches)
 
 
-@cache
-def code(key):
-    n, m = map(int, key.split(':'))
-    digits = page_codes()[key]
+def reflected_code(n, m, digits):
     half = bytes(int(b) for b in f'{int(digits, 16):0{4*len(digits)}b}'[:n//2])
     assert len(half) * 2 == n
     return half + signed(half[::-1], (-1)**m)
+
+
+@cache
+def code(key):
+    n, m = map(int, key.split(':'))
+    return reflected_code(n, m, page_codes()[key])
 
 
 def signed(bits, sign):
@@ -173,32 +180,33 @@ def starts(length, difference, period):
     return [length + j*difference for j in range(period//gcd(period, difference))]
 
 
-# Symmetric sequences of exact order 16 on the page at odd multiples of 32: centers of order 16 besides 1440 and the
-# doubles of the sides (2026-12-02, Opus 5.5: the tilted search's of that day; each is checked from its code by
-# page_center, as check does the recipes').
-PAGE_CENTERS = (3168, 3552, 3744, 3936)
-
-
-def page_center(n):
-    signs = [2*b - 1 for b in code(f'{n}:16')]
-    assert n % 64 == 32 and len(signs) == n and signs[0] == 1 and signs == signs[::-1]
-    jet = coefficients(signs, 16)
-    assert jet[:16] == [0]*16 and jet[16] != 0, n
-    return jet[16]
+@cache
+def published_lengths():
+    """Exact reflected orders at multiples of 32, from the page and chart codes."""
+    lengths = {m: set() for m in range(15, 20)}
+    for (n, m), halves in codes().items():
+        # The four larger centers are included with their proved progressions below.
+        if m in lengths and n % 32 == 0 and ORDERS.get(n) != m:
+            bits = reflected_code(n, m, min(halves))
+            jet = coefficients([2*b-1 for b in bits], m)
+            assert bits[0] == 1 and jet[:m] == [0]*m and jet[m], (n, m)
+            lengths[m].add(n)
+    # Doubling 1392:14, a symmetric page sequence, gives the earlier side at 2784.
+    lengths[15].add(2*len(code('1392:14')))
+    return lengths
 
 
 def cutoffs(supposed=()):
     """Table 6: lengths in units of 32 inside the recurrence.  supposed: lengths of symmetric order-16 centers that are
     not known, for the page's conditional targets (#conditional-centers); Table 6's own thresholds take none."""
-    side_lengths = (960, 1440, 1632, 1728, 2016, 2784, 7360, 7712, 8192)
-    sides = {n//32 for n in side_lengths}
-    # Exact-order centers of each symmetry: 1440:16 and its successive doubles,
-    # plus the doubles of the order-15 side sequences. An exact center lets either
-    # sign be used, so at least one choice keeps the degree-m coefficient nonzero.
-    families = {m: [(45*2**(m-16), 0)] for m in range(16, 20)}
-    families[16].extend((2*g, 0) for g in sides)
-    assert all(page_center(n) for n in PAGE_CENTERS)
-    families[16].extend((n//32, 0) for n in PAGE_CENTERS + tuple(supposed))
+    lengths = {m: {n//32 for n in values} for m, values in published_lengths().items()}
+    lengths[16].update(n//32 for n in supposed)
+    sides = lengths[15]
+    families = {}
+    for m in range(16, 20):
+        # P(x)(1-x^n) has exact order one higher and opposite reflection.
+        lengths[m].update(2*g for g in lengths[m-1])
+        families[m] = [(n, 0) for n in lengths[m]]
     for n, m in ORDERS.items():
         period = 2*len(pieces(n)[1])
         assert n % 32 == period % 32 == 0

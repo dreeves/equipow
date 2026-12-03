@@ -10,6 +10,17 @@ sys.path.insert(0, str(ROOT/'proofs'))
 
 
 class FirstDensity(unittest.TestCase):
+    def test_the_figure_quotes_the_percentage_proved_at_its_link(self):
+        # The number beside Figure 2 referred to the previous catalogue.
+        # Round both certified endpoints to the precision quoted in the link.
+        page = (ROOT/'index.html').read_text()
+        link, = re.findall(r'<a href="#first-frequency">([^<]+%)\s*[^<]*</a>', page)
+        value, = re.findall(r'(\d+\.\d+)%', link)
+        proof, = re.findall(r'<p id="first-frequency">(.*?)</p>', page, re.S)
+        bounds = re.search(r'([\d.]+)\\%\\lt D\\lt([\d.]+)\\%', proof).groups()
+        places = len(value.split('.')[1])
+        self.assertEqual({round(Fraction(x), places) for x in bounds}, {Fraction(value)})
+
     def test_product_period_predicts_future_residue_sums(self):
         # Replicata: certify a period in an alphabet with a cheap late factor;
         # continue the original finite convolution independently afterwards.

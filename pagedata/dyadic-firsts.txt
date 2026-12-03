@@ -1,4 +1,4 @@
-excess catalogue_k unrestricted_k order v prefix radices
+excess catalogue_k_exact unrestricted_k_upper_bound order v prefix radices
 1 10 10 11 0 catalogue -
 2 13 13 15 0 catalogue -
 3 22 22 25 0 catalogue -

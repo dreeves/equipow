@@ -208,7 +208,9 @@ const LINES = {                      // the lines that each kind of event logs (
   'Runtime.consoleAPICalled': p => `console.${p.type}: ${p.args.map(a => a.value ?? a.description).join(' ')}`,
   'Log.entryAdded': ({entry: x}) => ['error', 'warning'].includes(x.level) ? `log ${x.level} ${x.source}: ${x.text} ${x.url || ''}` : null,
 };
-const KEYS = {Tab: ['Tab', 'Tab', 9, ''], Enter: ['Enter', 'Enter', 13, '\r'], Space: [' ', 'Space', 32, ' ']};
+const KEYS = {Tab: ['Tab', 'Tab', 9, ''], Enter: ['Enter', 'Enter', 13, '\r'], Space: [' ', 'Space', 32, ' '],
+  Escape: ['Escape', 'Escape', 27, ''], ArrowLeft: ['ArrowLeft', 'ArrowLeft', 37, ''], ArrowUp: ['ArrowUp', 'ArrowUp', 38, ''],
+  ArrowRight: ['ArrowRight', 'ArrowRight', 39, ''], ArrowDown: ['ArrowDown', 'ArrowDown', 40, '']};
 // A real click (a phone's touch tap) at the middle of the element that the selector selects, scrolled to the middle of
 // the viewport
 const press = async selector => {
@@ -227,6 +229,15 @@ const press = async selector => {
   await ev(FRAMES);
 };
 const OPS = {
+  visit: async fragment => {
+    const loaded = next('Page.loadEventFired');
+    await send('Page.navigate', {url: C.url + fragment});
+    await loaded;
+    await ev(() => document.fonts.ready.then(() => 0));
+    const katex = await ev(KATEX);
+    await ev(FRAMES);
+    return {katex};
+  },
   // the page loaded, its fonts ready and KaTeX's math drawn: whether it was.  Then, since 2026-11-03 ([REO] step 2,
   // when the remarks' list, where the codes are, went into a fold closed until clicked), a real click on the fold's
   // summary, which must open it: the codes can be clicked only once they show.
@@ -279,10 +290,10 @@ const OPS = {
     return [x, y, hit];
   },
   // a real key press, to the element with focus
-  key: async name => {
+  key: async (name, modifiers = 0) => {
     const [key, code, keyCode, text] = KEYS[name];
-    await send('Input.dispatchKeyEvent', {type: text ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, ...(text ? {text} : {})});
-    await send('Input.dispatchKeyEvent', {type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode});
+    await send('Input.dispatchKeyEvent', {type: text ? 'keyDown' : 'rawKeyDown', key, code, modifiers, windowsVirtualKeyCode: keyCode, ...(text ? {text} : {})});
+    await send('Input.dispatchKeyEvent', {type: 'keyUp', key, code, modifiers, windowsVirtualKeyCode: keyCode});
     await ev(FRAMES);
     return name;
   },

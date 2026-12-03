@@ -342,6 +342,10 @@ class DyadicFirsts(unittest.TestCase):
 
     def test_every_reported_bound_is_a_length_identity(self):
         from dyadicfirsts import verify
+        # 2026-12-02: dreeves approved labelling the exact catalogue first and the unrestricted upper bound.
+        header = (ROOT/'pagedata/dyadic-firsts.txt').read_text().splitlines()[0]
+        self.assertEqual(header.split(), ['excess', 'catalogue_k_exact', 'unrestricted_k_upper_bound',
+                                          'order', 'v', 'prefix', 'radices'])
         rows=verify()
         catalogue=[tuple(map(int,s.split())) for s in (ROOT/'pagedata/pow2-firsts.txt').read_text().splitlines()[1:]]
         self.assertEqual([(d,c) for d,c,*_ in rows],catalogue)
@@ -370,7 +374,8 @@ class DyadicFirsts(unittest.TestCase):
         import subprocess
         cmd=[sys.executable,'-B','-I','-S',str(ROOT/'proofs/dyadicfirsts.py'),'--brackets']
         lines=subprocess.check_output(cmd,text=True).splitlines()
-        self.assertEqual(lines[0].split(),['excess','first_possible_k','unrestricted_k'])
+        # 2026-12-02: the approved upper-bound label also applies to the command-line report.
+        self.assertEqual(lines[0].split(),['excess','first_possible_k','unrestricted_k_upper_bound'])
         rows=[tuple(map(int,s.split())) for s in lines[1:]]
         self.assertEqual([r[0] for r in rows],list(range(1,687)))
         self.assertTrue(all(lo<=hi for _,lo,hi in rows))

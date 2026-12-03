@@ -147,6 +147,14 @@ def q_section_links_the_wl():
     assert os.path.isfile(WL)
 
 
+def q_lattice_search_explains_the_radius_at_first_use():
+    # Replicata: start with the first explanation of the lattice search, before the worked example.
+    # Expectata: it gives the required distance and links the example where the minimum exceeds it.
+    # Resultata before: the explanation identified every shortest vector with a sign solution.
+    intro = section().split('</blockquote>', 1)[0]
+    assert r'\sqrt{h}' in intro and 'href="#lattice-radius"' in intro
+
+
 def q_lattice_radius_distinguishes_an_empty_sign_search():
     # Replicata: recover the odd vector and the claimed minimum from the page, then check the symmetric
     # order-4 moment equations for every odd vector that could attain that minimum or improve on it.

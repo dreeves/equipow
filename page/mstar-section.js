@@ -30,16 +30,20 @@ try {
   const D = MSTAR;
   // A box of the list leaves out, while checked, the odd multiples of its factor from its start on, each of which
   // has m*(n) = the order it states.
-  const OMIT = [...document.querySelectorAll('#mstar-omit input')].map(box =>
-    ({box, factor: +box.dataset.factor, from: +box.dataset.from, order: +box.dataset.order}));
+  const OMIT = [...document.querySelectorAll('#mstar-omit input')].map(box => {
+    const factor = +box.dataset.factor;
+    box.id = `mstar-omit-${factor}`;
+    return {box, factor, from: +box.dataset.from, order: +box.dataset.order};
+  });
   const leftOut = (n, {factor, from}) => n >= from && n % (2 * factor) === factor;
+  const omittedBy = n => OMIT.find(o => o.box.checked && leftOut(n, o));
   const stated = (n, [lo, hi], o) => !o.box.checked || !leftOut(n, o) || (lo === o.order && hi === o.order);
   // The columns, every n up to nmax that no checked box leaves out (up to the cap pressed until caps became views,
   // 2026-11-23), which hold what the checked boxes state, as the page loaded (a check that fails fails loudly then too);
   // they change when a box does (the end of this file)
   const columns = () => {
     D.cols.forEach((c, i) => OMIT.forEach(o => assert(stated(i + 1, c, o), i + 1, c)));
-    return Array.from({length: D.nmax}, (_, i) => i + 1).filter(n => !OMIT.some(o => o.box.checked && leftOut(n, o)));
+    return Array.from({length: D.nmax}, (_, i) => i + 1).filter(n => !omittedBy(n));
   };
   const loOf = n => ROWS.get(n)[0];                               // a length's lo, by its row (a column's until 2026-11-19)
   // A cached shared.js can reconstruct every column but knows nothing about
@@ -263,7 +267,20 @@ try {
   const READS = {exists: cellOut, open: cellOut, impossible: cellOut, ifsym: cellOut,
                 column: n => [nw(el('i', '', 'n'), ` = ${n}`), ' · ', bounds(n)], row: (n, m) => [nw(el('i', '', 'm'), ` = ${m}`)]};
   // What a box shows: its heading and its parts, by the target's kind, and its length, a row's none (since 2026-11-18)
-  const box = (n, m, kind, keys) => ({heading: HEADINGS[kind](n, m), length: kind === 'row' ? null : BigInt(n), ...SAYS[kind](n, m, keys)});
+  const box = (n, m, kind, keys) => {
+    panel.querySelector('.column-omission')?.remove();
+    const filter = omittedBy(n);
+    if (filter) {
+      const input = filter.box;
+      const condition = [...input.labels[0].childNodes].filter(node => node !== input);
+      // TODO: Explain that this column is omitted from the figure and link its condition to the checked filter.
+      const note = el('p', 'column-omission', 'Haec columna in figura omittitur. ');
+      note.lang = 'la';
+      note.append(linked('#' + input.id, ...condition.map(node => node.cloneNode(true))));
+      panel.querySelector('.column-panel-bar').after(note);
+    }
+    return {heading: HEADINGS[kind](n, m), length: kind === 'row' ? null : BigInt(n), ...SAYS[kind](n, m, keys)};
+  };
   const chart = gridChart({cv, ro, panel, zoomIn: document.getElementById('mstar-zoom-in'), zoomOut: document.getElementById('mstar-zoom-out'),
     caps: document.querySelectorAll('#mstar-caps button'), last: D.nmax, columns, rowsOf, rings: RINGS, nrow: D.mtop,
     letters: ['n', 'm'], reads: READS, box, fragment: (n, m) => `${n === null ? '' : `n${n}`}${m === null ? '' : `m${m}`}`});
