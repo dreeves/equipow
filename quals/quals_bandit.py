@@ -12,6 +12,7 @@ tilted search."""
 import sys
 sys.dont_write_bytecode = True
 import os, re, json, math, time, shutil, signal, fnmatch, subprocess, tempfile, traceback
+from unittest.mock import patch
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repository's root, above quals/
 sys.path.insert(0, os.path.join(HERE, 'searchwatch'))
 import bandit
@@ -135,6 +136,26 @@ def q_a_found_cell_is_worth_nothing_more():
     assert bandit.worth(a, charts, frozenset({(n, lo[n] + 1)})) == 0
 
 
+def q_a_verified_find_gets_no_second_batch_while_its_dyadic_gain_awaits_publication():
+    # Replicata: a cell would move a Figure 2 ring, and a verified witness reaches its target
+    # before publication. At 40, beyond Figure 1's 32 columns, the witness exceeds the target.
+    # Expectata: stop a redundant sibling and put all eight next seeds on the open alternative.
+    # Resultata before: credit for the dyadic gain persisted, and a running 40 indexed past the chart.
+    page, a, b = focus_example()
+    page['pow2']['hi'][2] = 3
+    for n, order_found in ((40, 2), (20, 1)):
+        lift = dict(a, n=n, pow2=[[2, 3]])
+        assert bandit.worth(lift, page, frozenset()) > bandit.worth(dict(a, n=n), page, frozenset())
+        live = [recorded_pull(lift, 11), recorded_pull(lift, 12)]
+        assert focus_step(page, [lift, b], live, live, {}) == ([], [])
+        found = frozenset({(n, order_found)})
+        live[0]['found'] = [dict(n=n, order=order_found)]
+        assert bandit.worth(lift, page, found) == 0
+        assert focus_step(page, [lift, b], live, live, {}, found) == ([], [(12, signal.SIGTERM)])
+        launches, _ = focus_step(page, [lift, b], live, [], {}, found)
+        assert len(launches) == 8 and all(setting == b for setting, _, _ in launches), launches
+
+
 # ---------- the chance of a find ----------
 
 def q_hours_without_a_find_lower_the_rate():
@@ -194,6 +215,65 @@ def q_a_certain_rate_is_the_exponential_law():
 
 
 # ---------- the score and the list ----------
+
+def fixed_rate(a):
+    """A qual arm's top is its known rate conditional on the cell having a solution."""
+    import numpy as np
+    return np.array([a['top']]), np.ones(1)
+
+
+def q_team_score_counts_every_setup_and_returns_one_seeds_time():
+    # Replicata: one possible rate of 4 finds per core-hour, or no solution. Some core-hours
+    # have already elapsed and some are in flight. For each proposed duration, integrate the
+    # team's core-hours until its first find or the deadline, then charge every worker's setup.
+    # Expectata: score maximizes expected points per core-hour and returns the duration per seed.
+    # Resultata before: the score priced only one pull.
+    a = arm(top=4, exists=0.6, setup=0.12, before=0.05)
+    points, searched, flying = 3.0, 0.15, 0.1
+    rate, prior = a['top'], a['exists']
+    def survival(t): return 1 - prior + prior * math.exp(-rate * t)
+    done = a['before'] + searched
+    pending = done + flying
+    exists = prior * math.exp(-rate * pending) / survival(pending)
+    with patch.object(bandit, 'rates', fixed_rate):
+        for workers in (1, 8):
+            offers = []
+            for duration in bandit.SLICES:
+                exposure = workers * duration
+                hit = -math.expm1(-rate * exposure)
+                chance = survival(pending) / survival(done) * exists * hit
+                cost = workers * a['setup'] + (1-exists) * exposure + exists * hit / rate
+                offers.append((points * chance / cost, duration))
+            expected, duration = max(offers)
+            score, per_seed = bandit.score(a, points, searched, flying, workers=workers)
+            assert close(score, expected) and close(per_seed, duration), (workers, score, per_seed, expected, duration)
+
+
+def focus_example():
+    """Two equally valuable open cells; the faster search has a higher setup cost."""
+    lo = [0]*32
+    hi = lo.copy()
+    hi[19] = hi[23] = 1
+    page = dict(mstar=chart(lo, hi), pow2=chart([1, 2], [1, 2]))
+    a = arm(n=20, m=1, W=8, top=1, setup=0.04, exists=0.6)
+    b = arm(n=24, m=1, W=10, top=4, setup=0.25, exists=0.6)
+    return page, a, b
+
+
+def q_the_highest_scoring_arm_can_change_with_the_number_of_workers():
+    # Replicata: rank the same two cells for one seed and for eight simultaneous seeds.
+    # Expectata: one seed favors the faster rate, eight favor the smaller setup. The list
+    # quotes each team's score and per-seed time. Resultata before: only one seed was priced.
+    page, a, b = focus_example()
+    got = frozenset()
+    with patch.object(bandit, 'rates', fixed_rate):
+        for workers, winner in ((1, b), (8, a)):
+            rows = bandit.ranking([a, b], page, got, {}, {}, workers=workers)
+            assert rows[0]['arm'] == winner, (workers, rows)
+            for row in rows:
+                score, duration = bandit.score(row['arm'], row['worth'], 0, 0, workers=workers)
+                assert close(row['score'], score) and close(row['slice'], duration), row
+
 
 def q_the_score_is_points_an_hour():
     # Replicata: one arm at worths 1 and 2; a quick arm of worth 0.1 (found in minutes) and a slow one of worth 1 (about a thousand hours).
@@ -290,6 +370,161 @@ def grind(d, seconds, slots=2):
 
 
 def records(d): return {f[:-6]: [json.loads(s) for s in open(os.path.join(d, 'runs', f))] for f in sorted(os.listdir(os.path.join(d, 'runs'))) if f.endswith('.jsonl')}
+
+
+def recorded_pull(a, seed):
+    return dict(a, name=f"qual-{a['n']}-{seed}", tracker=seed, seed=seed, status=None, found=[])
+
+
+def focus_step(page, arms, history, running, hours, got=frozenset()):
+    """One eight-slot scheduler decision against supplied records, with launches and signals observed."""
+    with (patch.object(bandit, 'look', return_value=(history, page, got, running, hours, {})),
+          patch.object(bandit, 'arms', return_value=arms), patch.object(bandit, 'rates', fixed_rate),
+          patch.object(bandit, 'launch') as launch, patch.object(bandit.os, 'kill') as kill,
+          patch.object(bandit, 'write')):
+        bandit.step(8)
+    return [c.args for c in launch.call_args_list], [c.args for c in kill.call_args_list]
+
+
+def q_no_pull_is_replaced_until_the_last_running_seed_ends():
+    # Replicata: seven of eight seeds at one target have ended. Expectata: the last seed runs
+    # to its deadline and no second batch starts. Resultata before: seven more pulls started.
+    page, a, b = focus_example()
+    batch = [recorded_pull(a, seed) for seed in range(1001, 1009)]
+    launches, signals = focus_step(page, [a, b], batch, batch[-1:], {})
+    assert not launches and not signals, (launches, signals)
+
+
+def q_a_restart_drains_a_mixed_batch_and_still_stops_a_finds_siblings():
+    # Replicata: restart with three live pulls left from the old scheduler, on two cells.
+    # Expectata: it adopts them until they finish. A verified find stops only the redundant
+    # sibling. Resultata before: idle slots immediately started other searches.
+    page, a, b = focus_example()
+    first, second, other = recorded_pull(a, 11), recorded_pull(a, 12), recorded_pull(b, 13)
+    live = [first, second, other]
+    assert focus_step(page, [a, b], live, live, {}) == ([], [])
+    first['found'] = [dict(n=20, m=1)]
+    launches, signals = focus_step(page, [a, b], live, live, {}, frozenset({(20, 1)}))
+    assert not launches and signals == [(second['tracker'], signal.SIGTERM)], (launches, signals)
+
+
+def q_each_finished_batch_gets_a_fresh_choice_and_a_full_set_of_seeds():
+    # Replicata: select eight seeds on two equally valuable cells; repeat after an unsuccessful
+    # batch has accumulated enough evidence to change their ranking.
+    # Expectata: each batch shares one length, order, window and positive time; seeds are distinct
+    # and the next batch uses the new highest-scoring cell. Resultata before: one batch was split.
+    page, a, b = focus_example()
+    prior = recorded_pull(b, 1001)
+    history = [prior]
+    hours = {}
+    for winner in (a, b):
+        launches, signals = focus_step(page, [a, b], history, [], hours)
+        assert len(launches) == 8 and not signals, (launches, signals)
+        assert all(setting == winner for setting, _, _ in launches), launches
+        durations = {duration for _, duration, _ in launches}
+        seeds = {seed for _, _, seed in launches}
+        assert len(durations) == 1 and min(durations) > 0 and len(seeds) == 8, launches
+        with patch.object(bandit, 'rates', fixed_rate):
+            _, duration = bandit.score(winner, bandit.worth(winner, page, frozenset()),
+                                       hours.get(bandit.key(winner), 0), 0, workers=8)
+        assert close(min(durations), duration), (durations, duration)
+        assert seeds.isdisjoint(p['seed'] for p in history if bandit.key(p) == bandit.key(winner)), seeds
+        history.extend(recorded_pull(winner, seed) for seed in seeds)
+        hours[bandit.key(winner)] = sum(duration for _, duration, _ in launches)
+
+
+def q_the_grinders_report_shows_its_running_batch_and_team_score():
+    # Replicata: start a batch and read the Markdown written on the next observation, when the
+    # trackers report the launches. Expectata: each cell has its actual seed count, and the idle
+    # alternative's score and duration price all eight slots. Resultata before: a one-seed score was printed.
+    page, a, b = focus_example()
+    got = frozenset()
+    launches, _ = focus_step(page, [a, b], [], [], {})
+    live = [dict(recorded_pull(setting, seed), slice=duration) for setting, duration, seed in launches]
+    flying = {bandit.key(setting): sum(p['slice'] for p in live if bandit.key(p) == bandit.key(setting))
+              for setting in (a, b)}
+    with (tempfile.TemporaryDirectory() as tmp, patch.object(bandit, 'LIST', os.path.join(tmp, 'list.md')),
+          patch.object(bandit, 'look', return_value=(live, page, got, live, {}, flying)),
+          patch.object(bandit, 'arms', return_value=[a, b]), patch.object(bandit, 'rates', fixed_rate),
+          patch.object(bandit, 'launch')):
+        bandit.step(8)
+        with open(bandit.LIST) as stream:
+            table = [[cell.strip() for cell in line.strip().strip('|').split('|')]
+                     for line in stream if line.startswith('|')]
+        header, _, *rows = table
+        printed = {row[header.index('cell')]: row for row in rows}
+        for setting in (a, b):
+            row = printed[f"{setting['n']}:{setting['m']}"]
+            assert int(row[header.index('running')]) == sum(p['n'] == setting['n'] for p in live)
+        alternative = printed[f"{b['n']}:{b['m']}"]
+        expected, duration = bandit.score(b, bandit.worth(b, page, got), 0, 0, workers=8)
+        time_column, = [i for i, label in enumerate(header) if re.search(r'\b8\b', label)]
+        assert math.isclose(float(alternative[header.index('score')]), expected, rel_tol=0.005), alternative
+        assert math.isclose(float(alternative[time_column]), duration, rel_tol=0.005), alternative
+
+
+def q_list_reads_the_active_grinders_published_report():
+    # Replicata: publish a report, then hold the grinder's exclusive lock on finds.jsonl.
+    # Expectata: a reader gets the exact published report without observing searches or writing.
+    # Resultata before: list recalculated with its own worker count and overwrote the report.
+    import fcntl
+    page, a, b = focus_example()
+    got = frozenset()
+    with (tempfile.TemporaryDirectory() as tmp, patch.object(bandit, 'DIR', tmp),
+          patch.object(bandit, 'LIST', os.path.join(tmp, 'bandit.md'))):
+        published = bandit.write(bandit.ranking([a, b], page, got, {}, {}), [a, b], got)
+        with (open(os.path.join(tmp, 'finds.jsonl'), 'a') as lock,
+              patch.object(bandit, 'look', side_effect=AssertionError('list inspected live records')),
+              patch.object(bandit, 'write', side_effect=AssertionError('list rewrote the report'))):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            assert bandit.listed() == published
+            with open(bandit.LIST) as stream:
+                assert stream.read() == published
+
+
+def q_an_offline_list_finishes_before_a_new_grinder_starts():
+    # Replicata: list holds the report lock while it reads the records. Start a grinder
+    # during that read. Expectata: list publishes and the grinder reaches its first step.
+    # Resultata before: grind raised BlockingIOError as if another grinder were running.
+    import fcntl
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import suppress
+    from threading import Event
+    page, a, b = focus_example()
+    reading, finish_read = Event(), Event()
+    def read_records():
+        reading.set()
+        assert finish_read.wait(5), 'the grinder never tried to acquire the report lock'
+        return [], page, frozenset(), [], {}, {}
+
+    flock = fcntl.flock
+    def acquire(stream, flags):
+        # Release the reader only when the grinder attempts to wait, or after a nonblocking
+        # attempt has truly failed. The kernel takes and releases the actual locks.
+        if not flags & fcntl.LOCK_NB: finish_read.set()
+        try:
+            return flock(stream, flags)
+        except BlockingIOError:
+            finish_read.set()
+            raise
+
+    with (tempfile.TemporaryDirectory() as tmp, patch.object(bandit, 'DIR', tmp),
+          patch.object(bandit, 'LIST', os.path.join(tmp, 'bandit.md')),
+          patch.object(bandit, 'look', side_effect=read_records), patch.object(bandit, 'arms', return_value=[a,b]),
+          ThreadPoolExecutor(max_workers=1) as pool):
+        reader = pool.submit(bandit.listed)
+        assert reading.wait(5), 'list never reached the records'
+        try:
+            with (patch.object(fcntl, 'flock', side_effect=acquire),
+                  patch.object(bandit, 'step', side_effect=StopIteration) as step):
+                with suppress(StopIteration):
+                    bandit.grind(8)
+                step.assert_called_once_with(8)
+                assert os.path.isfile(bandit.LIST), 'grinder started before list published its report'
+        finally:
+            finish_read.set()
+        with open(bandit.LIST) as report:
+            assert report.read() == reader.result(timeout=5)
 
 
 def q_the_grinder_runs_the_top_and_stops_at_a_find():

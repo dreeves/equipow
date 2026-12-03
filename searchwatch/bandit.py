@@ -4,8 +4,8 @@ anything that would be changed gold-trimmed cells is worth a lot, black cells pa
 just sort the black cells by expected score ... some way to have a dynamic list and always be grinding on whatever's
 currently at the top of that list", then "oh, right, bayesian bandit").
 
-    python3 -B searchwatch/bandit.py list            writes the list (scratch/bandit.md) and prints it
-    python3 -B searchwatch/bandit.py grind SLOTS     keeps SLOTS pulls going, always of what is at the top of the list
+    python3 -B searchwatch/bandit.py list            prints the grinder's list, or scores one worker when it is idle
+    python3 -B searchwatch/bandit.py grind SLOTS     searches one cell per batch, with SLOTS different seeds
     ... searchwatch/bandit.py eta N M W              the estimator of a pull (see track.py's vocabulary)
 
   cell      a black cell N:M of Figure 1 (no sequence of length N and order M is known, none is ruled out), or a length past
@@ -28,15 +28,17 @@ currently at the top of that list", then "oh, right, bayesian bandit").
   pull      one run of an arm: one process, its slice of search or to its first find, under track.py (search `bandit`), in
             runs/bandit/NAME, its settings in pull.jsonl there and its output in pull.log (names that VS Code's Live Server
             ignores, as it does scratch/: the page on localhost:5501 reloads for every other file that changes).
-  score     an arm's: the points an hour that its next pull expects, at the slice that makes that the most: worth times the
-            chance that the pull finds and none in flight does, over the setup and the mean time to its find or the slice's
-            end.  Gittins's index of the pull, but for the pulls in flight, which are taken as in vain.  Points an hour and
-            not points a day: a cell found in minutes and one that takes a day of the Mac would tie in a day.
+  batch     one pull per worker, all searching the same cell at the same window with different seeds and the same time limit.
+  score     expected points per core-hour for a batch. The model uses each single-threaded worker's logged hours as
+            an estimate of core-hours and charges setup once per worker. At a given find rate,
+            search hours across seeds add until the first find or the time limit. The score counts the cell's worth once.
+            It chooses the per-worker time limit that gives the highest score. While pulls are running, the list discounts
+            a new batch's reward by the chance that a running pull finds the cell first.
   list      each cell's best arm, by score; then the black cells with no arm, and why (ARMLESS).
   grind     each PERIOD seconds: what has ended is read, each pull's find (its first witness) is checked (verify_witness.py)
-            and written to runs/bandit/finds.jsonl, the other pulls of a found cell are stopped, the free slots get the pulls
-            of the highest scores, and the list is written.  All of it is read from the records and the pulls' directories, so a restarted
-            grinder goes on.  One at a time (it holds finds.jsonl's lock).  A pull that fails, or a false find, stops it.
+            and written to runs/bandit/finds.jsonl, the other pulls of a found cell are stopped, and the list is written.
+            Once every pull has ended, the grinder chooses the highest-scoring cell for the next batch. A restart reads
+            the same records and lets existing pulls finish. One grinder holds finds.jsonl's lock. A failed pull or false find stops it.
 
 Quals: quals_bandit.py
 """
@@ -133,11 +135,17 @@ def known(lo, finds):
     return tuple(lo)
 
 
+def attained(n, m, lo, finds):
+    """Whether the updated chart or a verified witness beyond its last column already reaches n:m."""
+    return (n < len(lo) and lo[n] >= m) or any(length == n and order >= m for length, order in finds)
+
+
 @functools.lru_cache(maxsize=None)
 def effects(n, m, pow2, finds, data):
     """The effects of a find of order m at length n on Figures 1 and 2, data the charts' bounds as tuples."""
     (lo1, hi1), (lo2, hi2) = data
     base = known(lo1, finds)
+    if attained(n, m, base, finds): pow2 = ()       # a second witness earns no credit for the first one's powers of two
     return (effect(base, closure(base, n, m), hi1, NEAR['mstar'], lambda i: 0), effect(lo2, lifted(lo2, pow2), hi2, NEAR['pow2'], lambda i: i))
 
 
@@ -172,14 +180,15 @@ def exists(a, t):
     return a['exists'] * float(w @ np.exp(-lam * t)) / survival(a, t)
 
 
-def score(a, points, searched, flying):
-    """(the arm's score, its slice in hours): searched the core-hours searched in vain since arms.jsonl, flying those in flight."""
+def score(a, points, searched, flying, workers=1):
+    """Expected points per core-hour and the search time limit in hours for each worker, given past and in-flight effort."""
     lam, w = rates(a)
     done = a['before'] + searched
     left = a['exists'] * w * np.exp(-lam * (done + flying))
-    hit = -np.expm1(-np.outer(SLICES, lam))
+    exposure = workers * SLICES
+    hit = -np.expm1(-np.outer(exposure, lam))
     chance = hit @ left / survival(a, done)
-    spent = a['setup'] + ((1 - a['exists']) * SLICES + hit @ (left / lam)) / survival(a, done + flying)
+    spent = workers * a['setup'] + ((1 - a['exists']) * exposure + hit @ (left / lam)) / survival(a, done + flying)
     value = points * chance / spent
     i = int(np.argmax(value))
     return float(value[i]), float(SLICES[i])
@@ -192,7 +201,7 @@ def arms(root=HERE):
 def key(a): return a['n'], a['m'], a['W']
 
 
-def ranking(arms, charts, finds, searched, flying):
+def ranking(arms, charts, finds, searched, flying, workers=1):
     """The list: for each cell its best arm's row, the highest score first.  A pull's find counts for what it adds to the
     pulls in flight of the cell's other arms: times the chance that they are in vain."""
     vain = {key(a): survival(a, a['before'] + searched.get(key(a), 0.0) + flying.get(key(a), 0.0)) / survival(a, a['before'] + searched.get(key(a), 0.0)) for a in arms}
@@ -200,7 +209,7 @@ def ranking(arms, charts, finds, searched, flying):
     for a in arms:
         s, f, cell = searched.get(key(a), 0.0), flying.get(key(a), 0.0), (a['n'], a['m'])
         points = worth(a, charts, finds)
-        value, hours = score(a, points, s, f)
+        value, hours = score(a, points, s, f, workers)
         row = dict(cell=cell, arm=a, worth=points, score=value * float(np.prod([vain[key(b)] for b in arms if (b['n'], b['m']) == cell])) / vain[key(a)], slice=hours,
                    searched=s, flying=f, effects=both(a, charts, finds), day=1 - survival(a, a['before'] + s + 24 * CORES) / survival(a, a['before'] + s))
         rows[cell] = max(rows.get(cell, row), row, key=lambda r: r['score'])
@@ -305,26 +314,27 @@ def look():
 
 
 def step(slots):
-    """One look of the grinder: it stops the pulls of found cells and starts one at each free slot."""
+    """Check for finds. Choose one cell for all slots once every previous pull has ended."""
     ps, page, got, running, hours, flying = look()
     for p in ps:
         # TODO: error copy; says a pull failed (its exit status is neither 0 nor that of a stop), naming it and where its log is
         assert p['status'] in (None, 0, -signal.SIGTERM), f"Cursus defecit: {p['name']}, {os.path.join(DIR, p['name'], 'pull.log')}"
     lo = known(tuple(page['mstar']['lo']), got)
     for p in running:
-        if p['m'] <= lo[p['n']] and not p['found']:                           # another pull found its cell (the one that did ends by itself)
+        if attained(p['n'], p['m'], lo, got) and not p['found']:              # the pull that found its cell ends by itself
             with contextlib.suppress(ProcessLookupError): os.kill(p['tracker'], signal.SIGTERM)      # or it has just ended
-    seeds = {}
-    for p in ps: seeds[key(p)] = seeds.get(key(p), 1000) + 1
-    for _ in range(slots - len(running)):
-        top = ranking(arms(), page, got, hours, flying)[0]
+    rows = ranking(arms(), page, got, hours, flying, slots)
+    if not running:
+        top = rows[0]
         # TODO: error copy; says no cell of the list has a score above 0, so there is nothing to grind on
         assert top['score'] > 0, 'Nihil restat'
-        k = key(top['arm'])
-        seeds[k] = seeds.get(k, 1000) + 1
-        launch(top['arm'], top['slice'], seeds[k])
-        flying[k] = flying.get(k, 0.0) + top['slice']
-    write(ranking(arms(), page, got, hours, flying), running, got)
+        last = max((p['seed'] for p in ps if key(p) == key(top['arm'])), default=1000)
+        for seed in range(last + 1, last + slots + 1):
+            launch(top['arm'], top['slice'], seed)
+        # A short pull can finish before the last tracker starts. Report the workers actually running.
+        _, page, got, running, hours, flying = look()
+        rows = ranking(arms(), page, got, hours, flying, slots)
+    write(rows, running, got, slots)
 
 
 # ---------- the list ----------
@@ -336,33 +346,51 @@ def said(row):
     return '; '.join(moves + [f"{one['near'] + two['near']} near, {one['far'] + two['far']} far"])
 
 
-def write(rows, running, got):
+def write(rows, running, got, workers=1):
     """The list, in scratch/bandit.md, written whole."""
     at = {}
     for p in running: at[p['n'], p['m']] = at.get((p['n'], p['m']), 0) + 1
-    text = '| cell | score | worth | chance in a day | window | hours searched | running | a find changes |\n|---|---|---|---|---|---|---|---|\n' + ''.join(
-        f"| {r['cell'][0]}:{r['cell'][1]} | {r['score']:.3g} | {r['worth']:.3g} | {r['day']:.2g} | {r['arm']['W']} | {r['arm']['before'] + r['searched']:.2f} | {at.get(r['cell'], 0)} | {said(r)} |\n" for r in rows)
+    # TODO: label the proposed number of workers times each worker's search limit in hours.
+    text = f'| cell | score | worth | chance in a day | window | hours searched | running | h per cursum ({workers} simul) | a find changes |\n|---|---|---|---|---|---|---|---|---|\n' + ''.join(
+        f"| {r['cell'][0]}:{r['cell'][1]} | {r['score']:.3g} | {r['worth']:.3g} | {r['day']:.2g} | {r['arm']['W']} | {r['arm']['before'] + r['searched']:.2f} | {at.get(r['cell'], 0)} | {r['slice']:.3g} | {said(r)} |\n" for r in rows)
     have = {r['cell'] for r in rows}
-    text += ''.join(f'| {n}:{m} | | | | | | | no arm: {why} |\n' for (n, m), why in ARMLESS.items() if (n, m) not in have)
+    text += ''.join(f'| {n}:{m} | | | | | | | | no arm: {why} |\n' for (n, m), why in ARMLESS.items() if (n, m) not in have)
     os.makedirs(os.path.dirname(LIST), exist_ok=True)
     with open(LIST + '.tmp', 'w') as f: f.write(text)
     os.replace(LIST + '.tmp', LIST)
     return text
 
 
-def grind(slots):
+def open_log(name):
     os.makedirs(DIR, exist_ok=True)
-    lock = open(os.path.join(DIR, 'finds.jsonl'), 'a')
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)                  # raises while another grinder holds it
-    while True:
-        step(slots)
-        time.sleep(PERIOD)
+    return open(os.path.join(DIR, name), 'a')
+
+
+def grind(slots):
+    # TODO: error copy; a batch needs at least one worker.
+    assert slots > 0, 'Saltem unus operarius requiritur'
+    with open_log('grind.log') as owner, open_log('finds.jsonl') as lock:
+        fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)             # a second grinder must exit
+        fcntl.flock(lock, fcntl.LOCK_EX)                              # an offline list can finish publishing
+        while True:
+            step(slots)
+            time.sleep(PERIOD)
 
 
 def listed():
-    """The list as it stands, nothing launched."""
-    ps, page, got, running, hours, flying = look()
-    return write(ranking(arms(), page, got, hours, flying), running, got)
+    """Read the active grinder's report. When idle, score a single worker from the current records."""
+    with open_log('finds.jsonl') as lock:
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                try:
+                    with open(LIST) as report: return report.read()
+                except FileNotFoundError:                            # the grinder is preparing its first report
+                    time.sleep(0.1)
+        _, page, got, running, hours, flying = look()
+        return write(ranking(arms(), page, got, hours, flying), running, got)
 
 
 def eta(n, m, W):

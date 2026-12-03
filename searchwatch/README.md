@@ -1,5 +1,7 @@
 This file is all Claude (Fable 5.2, Opus 5.5).
 
+Codex revised the Scheduling section on 2026-12-03.
+
 # What runs and watches the searches
 
 The launcher, the estimators and the watcher of the long searches, behind the section "Search progress" of [the page](https://equipow.dreev.es). The search programs themselves are in [../engine/](../engine/) and [../searches/](../searches/). Every command below runs from the repository's root.
@@ -85,12 +87,16 @@ Until then the watcher surveyed each kind of search with code of its own. Nothin
 
 ## Scheduling
 
-- [bandit.py](bandit.py): the Bayesian bandit that chooses what to search (2026-12-01). Each black cell of Figure 1 has a worth, the points of what a find there would change on the page: 10 a gold ring moved or settled, on either figure, 1 a cell colored in the figure's opening view, 0.1 a cell past it. An arm is a cell and a window of the tilted search; its hours to a find are unknown, with a prior fitted on the 121 logged settings of that search, and every hour without a find is evidence. The list is each cell's best arm by score, the points an hour that its next run would bring. The grinder keeps its slots busy with the top of the list, checks each find apart from the search, and writes the list to `scratch/bandit.md` and the finds to `runs/bandit/finds.jsonl`.
+- [bandit.py](bandit.py) chooses one target length and order for all workers. Each black cell of Figure 1 has a worth in points. A find earns 10 for each gold ring it moves or settles on either figure, 1 for each cell it colors in the opening view and 0.1 for each cell it colors beyond that view. An arm is a cell and a window of the tilted search. Its estimated time to a find comes from 121 logged search settings and the hours already spent searching without a find.
+
+  When all previous pulls have ended, the grinder chooses the arm with the most expected points per core-hour for the whole batch. It estimates core-hours from the elapsed time each single-threaded worker logs. Each worker searches with a different seed at the same window and gets the same time limit. The score charges setup for each worker and counts a find once. A verified witness stops the other pulls whose target it settles. Otherwise the last seed finishes its slice before the next batch is chosen.
 
       python3 -B searchwatch/bandit.py list
       nohup nice -n 5 python3 -B searchwatch/bandit.py grind SLOTS >> runs/bandit/grind.log 2>&1 &
 
-  One grinder at a time; `kill` of its pid stops it, and the runs under way end with their slices. Everything it knows is in the records and the runs' directories, so it goes on where it was. It is also the estimator of its runs (basis `bandit`): the time to go is the posterior's, given that a sequence exists, and P(exists) falls as the hours pass.
+  The `list` command prints the active grinder's report from `scratch/bandit.md`. Each row gives one cell's best window, the number of workers currently searching that cell and the proposed search hours per worker for a new batch. The daily probability uses the Mac's measured 6.5 available cores. With the grinder stopped, `list` scores one worker using the latest records.
+
+  Sending SIGTERM to the grinder's PID lets its workers finish their slices. A new grinder reads their records and waits for all of them, even when earlier runs were split across targets. Verified finds go in `runs/bandit/finds.jsonl`. The grinder also estimates each run's time to a find, conditional on a sequence existing.
 - [arms.jsonl](arms.jsonl): the arms, a line each, read at every look, so a line added is in the list at once. [reach.py](reach.py) makes one: `reach.py N M W` prints the line of the cell N:M at window W from one setup of the search, with nothing searched.
 - [shepherd.py](shepherd.py): keeps the registered searches running: it launches one that can be launched, and stops searches when the disk runs low. It never deletes anything and never launches a search that was stopped. All four of its searches are stopped now, so it launches nothing.
 - [shepherd.log](shepherd.log) and [shepherd.err](shepherd.err): its log of each change of a search's status, and what it wrote to standard error.
