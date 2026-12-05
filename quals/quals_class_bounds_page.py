@@ -303,8 +303,14 @@ class ClassBoundsPageQuals(unittest.TestCase):
             bounds = rf'm^*({n})={lo}' if lo == hi else rf'{lo}\lem^*({n})\le{hi}'
             with self.subTest(n=n, check='summary'):
                 self.assertIn(bounds, re.sub(r'\s+', '', summary))
+            # Spec change (Fable 5.2, 2026-12-04; dreeves, asked whether the proofs' links to their witnesses may go
+            # to the lengths' appendix entries, with this assertion to match: "sure"): the proof links the entry of
+            # its length (#entry-N), which shows the witness of the lower bound and its code; the code is on the page
+            # as before.  Until then the proof had to link the code itself by an ordinary link (href="#N:M"), which
+            # quals_index.q_codes_are_anchors_and_names_link_to_them has ruled out since 2026-11-07 (a link to a code
+            # is its name in math, and these two codes have none): Gemini's bug 1 of that day, no page passing both.
             with self.subTest(n=n, check='witness'):
-                self.assertIn(f'href="#{n}:{lo}"', proof)
+                self.assertIn(f'href="#entry-{n}"', proof)
                 self.assertIn(f'id="{n}:{lo}"', page)
 
     def test_displayed_moment_and_flip_certificates(self):

@@ -132,20 +132,29 @@ def q_the_age_is_the_search_s_seconds_of_running():
 
 def q_a_restarted_search_keeps_its_age():
     # Replicata: in a sandbox, the tracker's own runs: track.py run r1 tilt 16:4 searchwatch/lindy.py -- python3 -c
-    # "import time; time.sleep(1.5)"; then the same as r2; then r3 of the search tree at the same target.
+    # "import time; time.sleep(4.5)"; then the same as r2; then r3 of the search tree at the same target.
     # Expectata: each record holds its start, an estimate at least, and its end, and holds to the record's form; r1's
-    # first estimate, written as the run started, has done below 1 s; r2's first has done at least 1.5 s, r1's seconds
+    # first estimate, written as the run started, has done below 4 s; r2's first has done at least 4.5 s, r1's seconds
     # of running: a restart of a search goes on from its age, as its box on the page does; r3's first has done below
-    # 1 s again: another search at the same target starts at no age.
+    # 4 s again: another search at the same target starts at no age.
+    # Spec change (Fable 5.2, 2026-12-04; dreeves, of this qual's failures under load, asked whether its times may be
+    # six times as long: "no, only bump it up the bare minimum necessary"): the runs sleep 4.5 s and a first estimate
+    # of no age has done below 4 s, where they slept 1.5 s and it had done below 1 s.  Such an estimate's done is its
+    # estimator's start-up (python's, numpy's).  That afternoon, with a dozen agents' suites and the bandit's eight
+    # pulls running (load about 110), it was 0.2 to 1.21 s in 14 of 16 first estimates probed and 2.57 and 3.29 s in
+    # the other two, and in one more run the first estimator was still starting when its run ended, 3.43 s after its
+    # start (the tracker kills it then, and the record's first estimate is the one of the run's end): this qual failed
+    # 3 runs of 6.  4 s is the least whole number of seconds above all of those; the runs last half a second more than
+    # it, as before.
     d = sandbox()
     try:
         for name, search in [('r1', 'tilt'), ('r2', 'tilt'), ('r3', 'tree')]:
-            p = subprocess.run([PY, '-B', TRACK, 'run', name, search, '16:4', LINDY, '--', PY, '-c', 'import time; time.sleep(1.5)'],
+            p = subprocess.run([PY, '-B', TRACK, 'run', name, search, '16:4', LINDY, '--', PY, '-c', 'import time; time.sleep(4.5)'],
                                cwd=d, capture_output=True, text=True, timeout=60)
             assert p.returncode == 0, p.stderr
         firsts = {name: record(d, name)[1] for name in ('r1', 'r2', 'r3')}
         assert all(e['event'] == 'estimate' and e['basis'] == 'lindy' for e in firsts.values()), firsts
-        assert firsts['r1']['done'] < 1 and firsts['r2']['done'] >= 1.5 and firsts['r3']['done'] < 1, firsts
+        assert firsts['r1']['done'] < 4 and firsts['r2']['done'] >= 4.5 and firsts['r3']['done'] < 4, firsts
         inside(d, "import glob, track\nfor path in glob.glob('runs/*.jsonl'): track.checked(track.lines(path))\nprint('ok')\n")
     finally:
         shutil.rmtree(d)

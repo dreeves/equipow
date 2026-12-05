@@ -668,14 +668,46 @@ def q_the_arms_file_names_black_cells_and_their_settings():
     # Replicata: searchwatch/arms.jsonl.
     # Expectata: each line an arm (its fields, numbers in their ranges), no arm twice; every black cell of Figure 1 from length 600 on that is not
     # settled has an arm or is named in bandit.ARMLESS.
+    # Spec change (Fable 5.2, 2026-12-04; dreeves, asked whether the list's floor of 50 arms may become a floor of none: "if you're sure that's
+    # what makes sense"): the list is not empty.  Until then it had to hold more than 50 arms, a count of 2026-12-01 (91 arms that day, 73 after
+    # its finds) that each batch of finds lowers: made anew on 2026-12-04, the list was the 50 arms of the cells still black.  What the floor
+    # stood for, a list that keeps every arm but those of cells settled since, q_the_arms_file_keeps_the_arms_of_open_cells holds arm by arm.
     arms = bandit.arms()
-    assert len({(a['n'], a['m'], a['W']) for a in arms}) == len(arms) > 50
+    assert len({(a['n'], a['m'], a['W']) for a in arms}) == len(arms) > 0
     for a in arms:
         assert set(a) == set(arm()) and 0 < a['exists'] <= 1 and a['setup'] > 0 and a['before'] >= 0 and a['W'] <= a['n'] // 2, a
     charts = bandit.charts()
     lo, hi = charts['mstar']['lo'], charts['mstar']['hi']
     black = {(n, m) for n in range(1, len(lo)) for m in range(lo[n] + 1, hi[n] + 1)}
     assert black - {(a['n'], a['m']) for a in arms} <= set(bandit.ARMLESS), black - {(a['n'], a['m']) for a in arms} - set(bandit.ARMLESS)
+
+
+def q_the_arms_file_keeps_the_arms_of_open_cells():
+    # Replicata: searchwatch/arms.jsonl as it is and as it was at the bandit's first commit (quals_index.BEFORE_BATCH, 38cb052, of 2026-12-01),
+    # that one read by bandit.arms from a temporary root, today's reader on that day's list; and Figure 1's black cells today but those named
+    # in bandit.ARMLESS.
+    # Expectata: the first list holds more than 50 arms, none twice (91: the floor that q_the_arms_file_names_black_cells_and_their_settings
+    # asked of the list of the day until 2026-12-04); at least one of its arms is of such a cell; and each arm of it (length, order, window)
+    # of such a cell is in today's list: a list made anew drops the arms of the cells settled since, or given up with a reason in ARMLESS,
+    # and no others.  Control: today's list less one such arm is told apart, by that arm.
+    # Resultata before: no qual held the list to its past: the floor of 50 arms stood for it, and the list of 73 arms could have lost 22
+    # windows of open cells and passed.
+    import quals_index as qi
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(os.path.join(root, 'searchwatch'))
+        with open(os.path.join(root, 'searchwatch', 'arms.jsonl'), 'w', encoding='utf-8') as f:
+            f.write(qi.at_commit(qi.BEFORE_BATCH, 'searchwatch/arms.jsonl'))
+        first = bandit.arms(root)
+    assert len({bandit.key(a) for a in first}) == len(first) > 50, len(first)
+    charts = bandit.charts()
+    lo, hi = charts['mstar']['lo'], charts['mstar']['hi']
+    black = {(n, m) for n in range(1, len(lo)) for m in range(lo[n] + 1, hi[n] + 1)} - set(bandit.ARMLESS)
+    due = {bandit.key(a) for a in first if (a['n'], a['m']) in black}
+    lost = lambda arms: sorted(due - {bandit.key(a) for a in arms})
+    arms = bandit.arms()
+    assert due and lost(arms) == [], lost(arms)
+    one = min(due)
+    assert lost([a for a in arms if bandit.key(a) != one]) == [one], one
 
 
 def main():
