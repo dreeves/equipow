@@ -63,12 +63,15 @@ def q_an_entry_is_its_search_s_records():
     # count 4, 9 and 12 of them: [[1100, 100, 4], [1900, 900, 9], [3400, 1400, 12]].  Nothing in it comes from
     # anywhere but the records.  (Spec change, 2026-11-13: the counts hold 0 paused too, a run's state since that day;
     # dreeves: "go ahead and generalize track.py to record pause vs abort or whatever".)
+    # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+    # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+    # (track.reused); what is asserted is unchanged.
     import watch
     last = estimate(3400, 700, 5000, 2150, exists=0.31, pending=50, finished=12, finds=0.05)
     r1 = [start('r1', 'tree', '480:14', 1000, 55), estimate(1100, 100, 4000, 3000, exists=0.49, pending=30, finished=4, finds=0.2),
           estimate(1900, 400, 4500, 2500, exists=0.45, pending=40, finished=9, finds=0.15), end(2000)]
     r2 = [start('r2', 'tree', '480:14', 3000, 77), estimate(3100, 450, 4800, 2400, exists=0.44), last]
-    e = watch.entry(('tree', '480:14'), [r1, r2], {77: 'S'}, 3500, [])
+    e = watch.entry(('tree', '480:14'), [r1, r2], {77: ('S', 0.0)}, 3500, [])
     # Spec change, 2026-11-14: dreeves requested nodes/s over time; rates holds the recorded node rates.
     assert set(e) == {'search', 'n', 'order', 'state', 'outcome', 'so_far', 'to_go', 'etas', 'basis', 'work', 'odds', 'runs', 'statuses',
                       'depth', 'keys', 'groups', 'counts', 'cpu', 'stale', 'pending', 'finished', 'rates'}, sorted(e)
@@ -95,12 +98,15 @@ def q_odds_use_active_time_across_pauses_restarts_and_overlap():
     # Expectata: unchanged probabilities and timestamps, with exactly the ETA/rate active seconds between them;
     # the stopped gap contributes nothing and concurrent runs contribute wall time only once.
     # Resultata: odds had only timestamps, so the renderer counted the gap and disagreed with the other graphs.
+    # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+    # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+    # (track.reused); what is asserted is unchanged.
     import watch
     r1 = [start('r1', 'tree', '480:14', 1000, 55), estimate(1100, 100, 4000, 3000, exists=0.49),
           estimate(1900, 400, 4500, 2500, exists=0.45), dict(event='pause', time=1950), end(2000, -15)]
     r2 = [start('r2', 'tree', '480:14', 3000, 77), estimate(3100, 450, 4800, 2400, exists=0.44)]
     r3 = [start('r3', 'tree', '480:14', 3200, 88), estimate(3400, 700, 5000, 2150, exists=0.31)]
-    e = watch.entry(('tree', '480:14'), [r1, r2, r3], {77: 'S', 88: 'S'}, 3500, [])
+    e = watch.entry(('tree', '480:14'), [r1, r2, r3], {77: ('S', 0.0), 88: ('S', 0.0)}, 3500, [])
     assert e['odds']['exists'] == [[1100, 100, 0.49], [1900, 900, 0.45], [3100, 1100, 0.44], [3400, 1400, 0.31]], e['odds']
     assert [r[:2] for r in e['odds']['exists']] == [r[:2] for r in e['etas']] == [r[:2] for r in e['rates']], e
     assert (e['odds']['prior'], e['odds']['since']) == (0.5, 1000), e['odds']
@@ -130,12 +136,15 @@ def q_node_rates_keep_recorded_values_across_restarts_and_overlap():
     # Expectata: those values unchanged, placed at 100, 900, 1100 and 1400 seconds of active wall time: the gap
     # contributes nothing, and overlapping runs count time once. The last rate equals the work bar's recorded rate.
     # Resultata: no rates history was published; only the latest work rate survived into the page's data.
+    # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+    # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+    # (track.reused); what is asserted is unchanged.
     import watch
     r1 = [start('r1', 'tree', '480:14', 1000, 55), estimate(1100, 100, 4000, 3000, rate=3.5),
           estimate(1900, 400, 4500, 2500, rate=1.25), end(2000)]
     r2 = [start('r2', 'tree', '480:14', 3000, 77), estimate(3100, 450, 4800, 2400, rate=8.75)]
     r3 = [start('r3', 'tree', '480:14', 3200, 88), estimate(3400, 700, 5000, 2150, rate=4.125)]
-    e = watch.entry(('tree', '480:14'), [r1, r2, r3], {77: 'S', 88: 'S'}, 3500, [])
+    e = watch.entry(('tree', '480:14'), [r1, r2, r3], {77: ('S', 0.0), 88: ('S', 0.0)}, 3500, [])
     assert e['rates'] == [[1100, 100, 3.5], [1900, 900, 1.25], [3100, 1100, 8.75], [3400, 1400, 4.125]], e['rates']
     assert e['rates'][-1][2] == e['work']['rate'], (e['rates'], e['work'])
 
@@ -192,6 +201,9 @@ def q_a_search_s_state_and_outcome_follow_its_runs():
     # runs before it went (2026-11-11: the symmetric-only search of 480:14, which closed its tree in its fourth run,
     # read "aborted" for its three restarts; until then none needed every run to have ended so).  The dots follow the
     # runs: (d) "01", (e) "20", (f) "10", (h) "110".
+    # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+    # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+    # (track.reused); what is asserted is unchanged.
     import watch
     d = tempfile.mkdtemp(prefix='watch-quals-')
     try:
@@ -204,9 +216,9 @@ def q_a_search_s_state_and_outcome_follow_its_runs():
             b=([run('x', 1000, 1, [end(1500)], two), run('y', 2000, 2, [end(2500)], two)], {}),
             c=([run('x', 1000, 1, [end(1500)], os.path.join(d, 'none')), run('y', 2000, 2, [end(2500)])], {}),
             d=([run('x', 1000, 1, [end(1500)]), run('y', 2000, 2, [end(2500, 3)])], {}),
-            e=([run('x', 1000, 1), run('y', 2000, 2, [end(2500)])], {1: 'T'}),
+            e=([run('x', 1000, 1), run('y', 2000, 2, [end(2500)])], {1: ('T', 0.0)}),
             f=([run('x', 1000, 1), run('y', 2000, 2, [end(2500)])], {}),
-            g=([run('x', 1000, 1, at=3990), run('y', 2000, 2, [end(2500)], one)], {1: 'R+'}),
+            g=([run('x', 1000, 1, at=3990), run('y', 2000, 2, [end(2500)], one)], {1: ('R+', 0.0)}),
             h=([run('x', 1000, 1, [end(1500, 1)]), run('y', 2000, 2, [end(2500, -15)]), run('z', 3000, 3, [end(3500)])], {}))
         got = {k: watch.entry(('S', '16:4'), runs, procs, 5000, []) for k, (runs, procs) in cases.items()}
         said = {k: (e['state'], e['outcome'], e['runs']['found'], e['groups']) for k, e in got.items()}
@@ -231,12 +243,15 @@ def q_a_search_whose_last_run_paused_reads_paused():
     # null (u).  The runs' counts hold paused: (p) 1, (q) 2, (r) 1, (s) 1, (t) 1, (u) 1 paused and 1 aborted.
     # A paused run's dot is pending, a frozen one's color (its search goes on): (p) "2", (q) "22", (r) "23", (s) "20",
     # (t) "02", (u) "21".
+    # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+    # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+    # (track.reused); what is asserted is unchanged.
     import watch
     run = lambda name, t, pid, close=(): [start(name, 'S', '16:4', t, pid), estimate(t + 10, 5, 50, 100), *close]
     paused = lambda name, t, pid, status=-15: run(name, t, pid, [dict(event='pause', time=t + 400), end(t + 500, status)])
     cases = dict(p=([paused('x', 1000, 1)], {}),
                  q=([paused('x', 1000, 1), paused('y', 2000, 2)], {}),
-                 r=([paused('x', 1000, 1), run('y', 4000, 2)], {2: 'R'}),
+                 r=([paused('x', 1000, 1), run('y', 4000, 2)], {2: ('R', 0.0)}),
                  s=([paused('x', 1000, 1), run('y', 2000, 2, [end(2500)])], {}),
                  t=([run('x', 1000, 1, [end(1500)]), paused('y', 2000, 2)], {}),
                  u=([paused('x', 1000, 1), run('y', 2000, 2, [end(2500, -15)])], {}))
@@ -254,10 +269,13 @@ def q_a_running_search_s_old_estimate_fails_loudly():
     # anti-postel than that?"): the first gives its entry; the second raises AssertionError (a running search's latest
     # estimate may be at most track.STALE seconds old: the watcher then shows the search's last good entry, marked
     # stale); the third gives its entry again, an aborted search's, whose estimates no one is writing any more.
+    # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+    # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+    # (track.reused); what is asserted is unchanged.
     import track, watch
     run = [start('x', 'S', '16:4', 1000, 9), estimate(2000, 5, 50, 100)]
-    assert watch.entry(('S', '16:4'), [run], {9: 'S'}, 2000 + track.STALE, [])['state'] == 'running'
-    assert raises(lambda: watch.entry(('S', '16:4'), [run], {9: 'S'}, 2001 + track.STALE, []))
+    assert watch.entry(('S', '16:4'), [run], {9: ('S', 0.0)}, 2000 + track.STALE, [])['state'] == 'running'
+    assert raises(lambda: watch.entry(('S', '16:4'), [run], {9: ('S', 0.0)}, 2001 + track.STALE, []))
     assert watch.entry(('S', '16:4'), [run], {}, 2002 + track.STALE, [])['state'] == 'ended'
 
 
@@ -355,6 +373,36 @@ def data(d):
     text = open(os.path.join(d, 'pagedata', 'progress.js'), encoding='utf-8').read()
     assert text.startswith('progressData(') and text.endswith(');\n'), text[:80]
     return json.loads(text.removeprefix('progressData(').removesuffix(');\n'))
+
+
+def q_a_search_whose_run_s_pid_a_later_process_took_is_not_running():
+    # Replicata: a process sleeping 60 s, started here, which ps says began at B; watch.snapshot of a made-up runs/ that
+    # holds one run of the search tilt at 1104:14, with no end, its pid that process's and its tracker 999999 (no process
+    # has it: macOS's highest is 99999), started at B - 7200 with one estimate at B - 3600; the live processes as
+    # track.processes reads them, now the time of reading, no CPU interval, nothing kept.
+    # Expectata (Opus 5.5, 2026-12-04; dreeves: "can you dive in and fix everything gemini is correct about?", of
+    # Gemini's report at the end of sourcery.html): one entry, tilt 1104:14, its state ended and its outcome null (the
+    # page calls that aborted), not stale: a process that began after the run's last line is not the run's.
+    # Resultata before: no entry.  The run read running, its estimate older than track.STALE, so the snapshot failed it
+    # with "the latest estimate of tilted 1104:14 ... is more than 1200 s old": the watcher's log held that line once a
+    # minute from 2026-12-04 08:06, after macOS gave pid 81962 (t14-1104-w280-f5-x0's, dead with no end written since
+    # 2026-11-22) to KeyboardSettingsIntents, and the page's box of that search stayed stale.
+    import watch, track
+    d = tempfile.mkdtemp(prefix='watch-quals-')
+    s = subprocess.Popen([PY, '-c', 'import time; print("ready", flush=True); time.sleep(60)'], stdout=subprocess.PIPE, text=True)
+    try:
+        assert s.stdout.readline() == 'ready\n'
+        out = subprocess.run(['ps', '-o', 'lstart=', '-p', str(s.pid)], capture_output=True, text=True, check=True).stdout
+        b = time.mktime(time.strptime(out.strip(), '%a %b %d %H:%M:%S %Y'))
+        write(d, 'x0', [dict(start('x0', 'tilt', '1104:14', b - 7200, s.pid), tracker=999999), estimate(b - 3600, 5, 50, 100)])
+        runs, kept = os.path.join(d, 'runs'), {}
+        got = watch.snapshot(runs, os.path.join(runs, 'cpu', 'intervals.jsonl'), track.processes(), time.time(), kept)
+        assert [(e['search'], e['n'], e['order'], e['state'], e['outcome'], e['stale']) for e in got] == [('tilt', 1104, 14, 'ended', None, None)], got
+    finally:
+        s.kill()
+        s.wait()
+        s.stdout.close()
+        shutil.rmtree(d)
 
 
 def q_the_watcher_writes_the_data_file_when_a_search_changes():

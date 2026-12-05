@@ -134,8 +134,11 @@ class Model(unittest.TestCase):
         plain = [START, EST, dict(EST, time=130, done=6)]
         changed = [START, EST, activation(), plain[-1]]
         track.checked(changed)
-        a = watch.entry(('formtree','16:2'), [plain], {123:'S',124:'S'}, 140, [])
-        b = watch.entry(('formtree','16:2'), [changed], {123:'S',124:'S'}, 140, [])
+        # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+        # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+        # (track.reused); what is asserted is unchanged.
+        a = watch.entry(('formtree','16:2'), [plain], {123:('S',0.0),124:('S',0.0)}, 140, [])
+        b = watch.entry(('formtree','16:2'), [changed], {123:('S',0.0),124:('S',0.0)}, 140, [])
         self.assertEqual(a,b)
 
     def test_activation_alone_preserves_readouts_history_and_staleness(self):
@@ -144,10 +147,13 @@ class Model(unittest.TestCase):
         # Expectata: activation changes no readout/history and cannot refresh stale estimates; the new estimate
         # updates readouts/history and clears staleness normally. Resultata with the old validator: activation
         # alone makes a fresh entry stale because the watcher rejects the newly extended record.
+        # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+        # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+        # (track.reused); what is asserted is unchanged.
         import watch
         with tempfile.TemporaryDirectory() as directory:
             d = Path(directory); runs, cpu = d/'runs', d/'cpu.jsonl'; runs.mkdir()
-            path = runs/'q.jsonl'; procs = {123:'S',124:'S'}; kept = {}
+            path = runs/'q.jsonl'; procs = {123:('S',0.0),124:('S',0.0)}; kept = {}
             def write(rows): path.write_text(''.join(json.dumps(r)+'\n' for r in rows))
             write([START, EST])
             initial = watch.snapshot(str(runs), str(cpu), procs, 120, kept)

@@ -249,15 +249,15 @@ print('ok')
 
 SEARCH = '''import json, time
 for i in range(8):
-    time.sleep(0.4)
+    time.sleep(3.125)
     with open('verdicts.jsonl', 'a') as f: f.write(json.dumps(dict(ok=True, start='ab'[i % 2] + str(i), nodes=50, open=0, spills=[])) + '\\n')
 '''
 
 
 def q_the_tracker_runs_it_beside_a_search():
-    # Replicata: in a sandbox, a made-up search (SEARCH) that every 0.4 s, eight times, appends to verdicts.jsonl the
+    # Replicata: in a sandbox, a made-up search (SEARCH) that every 3.125 s, eight times, appends to verdicts.jsonl the
     # verdict of a task of 50 nodes (none of them a root of MODEL's tree: the roots a and b stay incomplete), run by
-    # the tracker with its period set to 0.5 s: run t1 tree 16:4 searchwatch/formtree_eta.py verdicts.jsonl model.json
+    # the tracker with its period set to 10 s: run t1 tree 16:4 searchwatch/formtree_eta.py verdicts.jsonl model.json
     # 0.01 -- python3 -c SEARCH, after writing verdicts.jsonl with the roots' own verdicts, a's and b's, 10 nodes each,
     # spilling the eight tasks' nodes (a0, b1, a2, ...).
     # Expectata: the tracker exits 0; the record is the start, estimates, and the end, and holds to the record's form;
@@ -271,10 +271,23 @@ def q_the_tracker_runs_it_beside_a_search():
     # probability 0 when we completed a proof"): the last estimate, which the tracker takes once the search has ended,
     # is the finished tree's: done 412 and the total 412, nothing to go, P(exists | none found) 0, no node pending
     # and 10 tasks finished.  Until then the record's last estimate was one taken while tasks were still to come.
+    # Opus 5.5, 2026-12-04 (dreeves, of Gemini's report at the end of sourcery.html, whose bug 3 is this qual's failure
+    # under load: "can you dive in and fix everything gemini is correct about?"): until then the search wrote a verdict
+    # every 0.4 s and the period was 0.5 s, harness parameters too short for the estimator's start-up under load.  The
+    # tracker kills an estimator still running when the next is due (track.follow), and formtree_eta.py, which imports
+    # numpy and scipy, took 0.7 to 1.5 s a run that afternoon, and 3.6 to 5.8 s at worst (its imports alone 2.2 to
+    # 2.9 s), with the bandit's eight workers and other agents' suites running: the tracker started 8 estimators and
+    # the record held 1 estimate, the last, which EST_GRACE lets finish (red three times in three).  With a verdict
+    # every 3.125 s and the period 10 s, the estimators started at 0 and 10 s each have a period to append, the one
+    # started at 20 s has until the search ends at 25 s, a spare, and the one started then reads all eight verdicts:
+    # so the assertions, unchanged, hold while an estimator takes under about 10 s, and a tracker that took no estimate
+    # once the search had ended would leave a last estimate of six verdicts (done 312), red.  The assertions see three
+    # estimates taken while the search runs, where the old timing gave up to seven on an idle machine and none under
+    # load.
     d = sandbox()
     try:
         write(os.path.join(d, 'verdicts.jsonl'), [verdict('a', 10, ['a0', 'a2', 'a4', 'a6']), verdict('b', 10, ['b1', 'b3', 'b5', 'b7'])])
-        periodic = "import sys, track; track.PERIOD = 0.5; track.main(sys.argv[1:])"
+        periodic = "import sys, track; track.PERIOD = 10.0; track.main(sys.argv[1:])"
         p = subprocess.run([PY, '-B', '-c', periodic, 'run', 't1', 'tree', '16:4', ESTIMATOR, 'verdicts.jsonl', 'model.json', '0.01', '--',
                             PY, '-c', SEARCH], cwd=d, env=IMPORTS, capture_output=True, text=True, timeout=120)
         assert p.returncode == 0, p.stderr

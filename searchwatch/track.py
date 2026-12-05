@@ -19,8 +19,9 @@ table of searches.
             "command", "cwd", "found", "adopted", "pid", "tracker", "time"}: search the label; target "N:M", the question
             m*(N) >= M?; estimator and command as a shell would write them; found the absolute path of a file whose
             lines count the search's results (a witness file), or null; pid the run's process and tracker track.py's
-            own; time when the run's process began (epoch seconds; for an adopted one, its start time as ps prints it,
-            to the second, also kept as "started").  It appears whole (written aside, then linked into place).  A
+            own; time when the run's process began (epoch seconds, read just after it began, so that it began no later
+            than that: reused; for an adopted one, its start time as ps prints it, to the second, also kept as
+            "started").  It appears whole (written aside, then linked into place).  A
             run whose process could not be made has pid null.  Then the run's estimates, a line each.  The last, once the run's process ends: {"event": "end", "time", "status"},
             its exit status (a negative one a signal's), or null for an adopted process, whose status track.py cannot
             read.  And, anywhere between the start and the end, at most one {"event": "pause", "time"} (track.py pause):
@@ -76,9 +77,10 @@ table of searches.
             already (a run's stop is marked before it ends, so that its end stays its record's last line).
   adopt     python3 -B searchwatch/track.py adopt NAME SEARCH N:M [--found FILE] ESTIMATOR ... -- PID: for a process
             started without track.py: writes the start (its command as ps prints it, and "started", its start time as
-            ps prints it, which with its pid identifies it), polls it every POLL seconds, running the estimator as for
-            a launched one, and writes the end once no live process has that pid and start time.  A SIGKILL'd or
-            crashed tracker writes no end: the watcher then shows the run aborted once its process is gone.
+            ps prints it in UTC (in local time until 2026-12-04), which with its pid identifies it), polls it every
+            POLL seconds, running the estimator as for a launched one, and writes the end once no live process has that
+            pid and start time.  A SIGKILL'd or crashed tracker writes no end: the watcher then shows the run aborted
+            once its process is gone.
 run and adopt refuse, writing nothing: a NAME or a SEARCH of other than letters, digits, '.', '_' and '-'; a NAME whose record
 exists (a name is one run); a target not N:M; an ESTIMATOR that is no file; an adopted PID with no live process.
 
@@ -97,7 +99,7 @@ import sys
 sys.dont_write_bytecode = True
 # TODO: error copy; says the script refuses to run under python -O, which would strip its assertions
 if not __debug__: raise SystemExit('Claude: "refusing to run without assertions (python -O)"')
-import os, re, json, math, time, glob, shlex, signal, contextlib, subprocess, hashlib
+import os, re, json, math, time, glob, shlex, signal, calendar, contextlib, subprocess, hashlib
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repository's root, above searchwatch/ (this file was at the root until 2026-11-10, dreeves's README [REF])
 RUNS = os.path.join(HERE, 'runs')
 POLL = 10                                              # seconds between an adopted process's checks
@@ -112,12 +114,13 @@ PAUSE = {'event', 'time'}
 MODEL = {'event', 'time', 'path', 'sha256'}
 ESTIMATE = {'event', 'time', 'basis', 'unit', 'done', 'rate', 'total', 'to_go', 'prior', 'exists', 'finds', 'pending', 'finished'}
 BAND = {'median', 'lo', 'hi'}
+UTC = dict(os.environ, TZ='UTC0')                     # ps's environment, so that a start as it prints it names one instant (began)
 
 
 def identity(pid):
-    """(stat, start time, command) of the live process with this pid, as ps prints them, or None if there is none (a
-    zombie is none)."""
-    out = subprocess.run(['ps', '-o', 'stat=,lstart=,command=', '-p', str(pid)], capture_output=True, text=True).stdout
+    """(stat, start time, command) of the live process with this pid, as ps prints them (in UTC), or None if there is
+    none (a zombie is none)."""
+    out = subprocess.run(['ps', '-o', 'stat=,lstart=,command=', '-p', str(pid)], capture_output=True, text=True, env=UTC).stdout
     m = re.fullmatch(r'\s*(\S+)\s+(\w{3} \w{3} +\d+ [\d:]+ \d{4})\s+(.*?)\s*', out, re.S)
     return None if m is None or m[1].startswith('Z') else (m[1], m[2], m[3])
 
@@ -262,7 +265,7 @@ def run(name, search, target, found, estimator, cmd):
                    + repr([int(s) for s in mask]) + ');os.execvp(sys.argv[1],sys.argv[1:])')
         child = subprocess.Popen([sys.executable, '-c', wrapper, *cmd], start_new_session=True,
                                  env=dict(os.environ, **{RECORD: os.path.join(RUNS, name + '.jsonl')}))
-        fields['pid'] = child.pid
+        fields.update(pid=child.pid, time=time.time())       # read just after its process began (reused)
         path = start(name, target, found, fields)
         signal.pthread_sigmask(signal.SIG_SETMASK, mask)
         follow(estimator, path, ests, lambda seconds: not waited(child, seconds))
@@ -291,9 +294,8 @@ def adopt(name, search, target, found, estimator, pid):
     assert me is not None, f'Claude: "no live process {pid}"'
     reservation = reserve(name, search, target, estimator)
     cmd = me[2]
-    began = time.mktime(time.strptime(me[1], '%a %b %d %H:%M:%S %Y'))
     path = start(name, target, found, dict(search=search, estimator=shlex.join(estimator), command=cmd, cwd=os.getcwd(),
-                                           adopted=True, pid=pid, started=me[1], time=began))
+                                           adopted=True, pid=pid, started=me[1], time=began(me[1])))
     os.unlink(reservation)
     ests = []
     follow(estimator, path, ests, lambda seconds: lasted(pid, me[1], seconds))
@@ -421,16 +423,41 @@ def search_of(path, now):
 
 
 def processes():
-    """{pid: its stat as ps prints it} of the live processes, zombies left out."""
-    out = subprocess.run(['ps', '-A', '-o', 'pid=,stat='], capture_output=True, text=True, check=True).stdout
-    return {int(pid): stat for pid, stat in (line.split() for line in out.splitlines()) if not stat.startswith('Z')}
+    """{pid: (its stat as ps prints it, when it began: began's)} of the live processes, zombies left out.  A pid names a
+    process only with its start, since macOS gives an ended process's pid to a later one (reused; 2026-12-04)."""
+    out = subprocess.run(['ps', '-A', '-o', 'pid=,stat=,lstart='], capture_output=True, text=True, check=True, env=UTC).stdout
+    rows = (line.split(None, 2) for line in out.splitlines())
+    return {int(pid): (stat, began(start)) for pid, stat, start in rows if not stat.startswith('Z')}
+
+
+def began(start):
+    """A process's start as ps prints it (lstart, to the second) in UTC, in epoch seconds.  In local time a start in the
+    hour that repeats as the clocks fall back names two instants, and mktime took the later (Opus 5.5, 2026-12-04)."""
+    return float(calendar.timegm(time.strptime(start.strip(), '%a %b %d %H:%M:%S %Y')))
+
+
+def reused(record, procs, pid):
+    """Whether pid has been reused: its live process among procs (processes) began after the record's last line, so it
+    is not the run's (Opus 5.5, 2026-12-04; dreeves: "can you dive in and fix everything gemini is correct about?", of
+    Gemini's report at the end of sourcery.html: at 08:05:50 that day macOS gave pid 81962, t14-1104-w280-f5-x0's, a
+    run dead since 2026-11-22 with no end written, to KeyboardSettingsIntents; the watcher then read the run as running,
+    its estimate stale, and the CPU sampler counted that process's group as the run's).  Each process of a run began
+    before its record's first line was written (the run's own before its start's time, read just after it began; the
+    tracker before it wrote that line), every later line is dated after that, and a pid passes to a new process only
+    once its process has ended.  One corner: an adopted run's start is dated when the process it adopted began, before
+    its tracker, so until the run's first estimate its tracker reads as reused (the adopted process, alive then, is the
+    run's).  A pid that no live process has is not reused."""
+    return procs.get(pid, (None, -math.inf))[1] > record[-1]['time']
 
 
 def stat_of(record, procs):
     """How a run stands among the live processes procs (processes): its process's stat as ps prints it; that gone, its
     tracker's, which outlives the run's process by its closing steps (the run's last estimate, then the end;
-    2026-11-13); 'gone' with neither, the tracker dead before it wrote the end."""
-    return procs.get(record[0]['pid']) or procs.get(record[0]['tracker'], 'gone')
+    2026-11-13); 'gone' with neither, the tracker dead before it wrote the end.  A later process that has either pid
+    (reused) is neither (2026-12-04)."""
+    first = record[0]
+    own = {pid: procs[pid][0] for pid in procs.keys() & {first['pid'], first['tracker']} if not reused(record, procs, pid)}
+    return own.get(first['pid']) or own.get(first['tracker'], 'gone')
 
 
 def state(record, procs):

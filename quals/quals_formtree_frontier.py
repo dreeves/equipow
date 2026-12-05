@@ -135,7 +135,7 @@ class Frontier(unittest.TestCase):
             override=os.environ.get('FRONTIER_OLD_CLI')
             if override: shutil.copy(override,root/'searchwatch/formtree_eta.py')
             q.inside(d,"""import json, os, runpy, sys, time, track
-track.processes=lambda:{7:'S',8:'S'}
+track.processes=lambda:{7:('S',0.0),8:('S',0.0)}  # (stat, began) since 2026-12-04 (track.reused): begun before the record
 time.time=lambda:120.
 os.environ[track.RECORD]=os.path.abspath('runs/r.jsonl')
 sys.argv=['formtree_eta.py','verdicts.jsonl','old.json','0.5']

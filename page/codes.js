@@ -148,7 +148,7 @@
           wn: ks => ks.flatMap((k, i) => [...(i ? [' + '] : []), ...k]), wm: ks => ['min(', ...ks.flatMap((k, i) => [...(i ? [',\u00a0'] : []), ...k]), ')'], paren: null},
   };
   const built = [...document.querySelectorAll('[data-construction]')];
-  const parsed = new Map(built.map(e => [e, parse(e)]));          // as the page loads, before KaTeX draws them
+  const parsed = new WeakMap(built.map(e => [e, parse(e)]));      // as the page loads, before KaTeX draws them
   const naming = built.filter(e => parsed.get(e)[0] !== null);     // the constructions with a name before an =
   const defined = new Map(naming.map(e => [parsed.get(e)[0], e])); // each such name: its construction
   assert(defined.size === naming.length, naming.map(e => parsed.get(e)[0]));
@@ -186,7 +186,7 @@
     const kids = x.map(k => step(k, claim));
     return {node, kids, n: RULES[kind].n(kids.map(k => k.n)), m: RULES[kind].m(kids.map(k => k.m))};
   }
-  const derivations = new Map();                                   // each construction: its last step, once derived
+  const derivations = new WeakMap();                               // each construction: its last step, once derived
   function derived(e) {                                            // at its first click, or a click on one naming it
     const claim = e.dataset.construction;
     if (!derivations.has(e)) {
@@ -245,7 +245,7 @@
   const buttons = [...document.querySelectorAll('code[id], code[data-code], [data-join], [data-construction]')];
   const outside = buttons.filter(e => e.closest('p, li') === null);
   assert(outside.length === 0, outside.map(e => e.outerHTML.slice(0, 80)));
-  const boxes = new Map();                                         // each button: its box, once made
+  const boxes = new WeakMap();                                     // each button: its box, once made
   function button(e, make) {                                       // e shows and hides make()'s box, after e's block
     const block = e.closest('p, li');
     assert(block !== null, e.outerHTML.slice(0, 80));
@@ -255,6 +255,7 @@
       e.setAttribute('aria-expanded', String(!box.hidden));
     };
     const made = () => {
+      assert(buttons.includes(e), e.outerHTML.slice(0, 80));       // its place in the list, which no other button takes while it is on the page
       const box = Object.assign(make(), {hidden: true, id: `expansion-${buttons.indexOf(e) + 1}`});
       boxes.set(e, box);
       block.after(...buttons.filter(b => b.closest('p, li') === block && boxes.has(b)).map(b => boxes.get(b)));   // its block's, in order
@@ -275,10 +276,23 @@
   built.forEach(e => button(e, () => derivation(e)));
   // The joins and constructions a chart's box makes after the page has loaded (page/shared.js, 2026-11-04), buttons as
   // the page's own: expandable.partition(e), a join (a box's copy of a code is a join of that one code), and
-  // expandable.derivation(e), a construction, each checked as the page's are as it loads, its box numbered after every
-  // button before it.
+  // expandable.derivation(e), a construction, each checked as the page's are as it loads.  Each goes in the list of
+  // buttons at the first place after the page's own whose button has left the page (one of what a box showed before),
+  // else after the last, its box numbered by that place (placed; since 2026-12-04, Gemini's bug report at the end of
+  // sourcery.html: "Each chart-panel open pushes cloned elements into buttons and parsed ... without removing old panel
+  // elements when the panel closes or switches cells"; after the last until then, so that the list kept every button a
+  // box had shown, and each box was numbered past them all).  So the list holds no more buttons than the page has had
+  // at once, a box's button that has left staying in it until another takes its place; the maps of constructions
+  // parsed and derived and of boxes made, weak since then, hold a button only while the list or the page does; and no
+  // two boxes on the page share an id: the page's own buttons keep their places, and a place is taken anew only from a
+  // box's button that has left the page, and its box with it (after its block, in the same box).
+  const own = buttons.length;                                      // the page's own buttons, first in the list
+  const placed = e => {                                            // e, on the page, ends the search after the last
+    assert(e.isConnected, e.outerHTML.slice(0, 80));
+    buttons[[...buttons, e].findIndex((b, i) => b === e || i >= own && !b.isConnected)] = e;
+  };
   window.expandable = {
-    partition: e => { buttons.push(e); const s = sequence(e); button(e, () => partition(e, s)); },
-    derivation: e => { buttons.push(e); parsed.set(e, parse(e)); button(e, () => derivation(e)); },
+    partition: e => { placed(e); const s = sequence(e); button(e, () => partition(e, s)); },
+    derivation: e => { placed(e); parsed.set(e, parse(e)); button(e, () => derivation(e)); },
   };
 })();

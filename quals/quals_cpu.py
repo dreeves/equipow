@@ -84,21 +84,55 @@ def q_a_sample_follows_each_run_s_process_group():
     assert os.getpid() in s['groups']['me'] and s['groups']['me'][os.getpid()] >= 0 and 'gone' not in s['groups'], s['groups']
 
 
+def q_groups_leave_out_a_run_whose_pid_a_later_process_took():
+    # Replicata: a process sleeping 60 s, started here, which ps says began at B; cpu.groups of a made-up root whose
+    # runs/ holds three records with no end: r0, its pid that process's, its one line dated B - 3600; r1, the same pid,
+    # its line dated B + 1; r2, pid 999999, which no process has (macOS's highest is 99999), its line dated B - 3600.
+    # Expectata (Opus 5.5, 2026-12-04; dreeves: "can you dive in and fix everything gemini is correct about?", of
+    # Gemini's report at the end of sourcery.html): r1's and r2's, not r0's.  A process that began after a record's last
+    # line got the pid after the run's own process ended (track.reused), and its CPU is not the run's; a pid that no
+    # process has stays, as before (the sample leaves it out: a gap in the run's chart).
+    # Resultata before: r0's too.  From 2026-12-04 08:06 the sampler counted the process group of
+    # KeyboardSettingsIntents, which macOS had given pid 81962 (t14-1104-w280-f5-x0's, a run dead with no end written
+    # since 2026-11-22), as that run's CPU.
+    import json, tempfile, shutil, subprocess
+    c = cpu()
+    d = tempfile.mkdtemp(prefix='cpu-quals-')
+    s = subprocess.Popen([sys.executable, '-c', 'import time; print("ready", flush=True); time.sleep(60)'], stdout=subprocess.PIPE, text=True)
+    try:
+        assert s.stdout.readline() == 'ready\n'
+        out = subprocess.run(['ps', '-o', 'lstart=', '-p', str(s.pid)], capture_output=True, text=True, check=True).stdout
+        b = time.mktime(time.strptime(out.strip(), '%a %b %d %H:%M:%S %Y'))
+        os.makedirs(os.path.join(d, 'runs'))
+        for name, pid, t in [('r0', s.pid, b - 3600), ('r1', s.pid, b + 1), ('r2', 999999, b - 3600)]:
+            open(os.path.join(d, 'runs', name + '.jsonl'), 'w').write(json.dumps(dict(event='start', name=name, pid=pid, target='768:12', time=t)) + '\n')
+        assert c.groups(d) == {'r1': s.pid, 'r2': 999999}, c.groups(d)
+    finally:
+        s.kill()
+        s.wait()
+        s.stdout.close()
+        shutil.rmtree(d)
+
+
 def q_groups_are_the_tracked_runs_not_ended():
     # Replicata: cpu.groups of a made-up root: runs/r0.jsonl (a start line and no end), runs/r1.jsonl (a start and an
     # end), runs/r2.jsonl (a start, then a half-written line), and runs/cpu/intervals.jsonl, not a record.
     # Expectata: {name: pid} of the records with no end line, r0's and r2's, each from its start line.
+    # Fixture (Opus 5.5, 2026-12-04): the pids 999300, 999301 and 999302, which no process can have (macOS's highest
+    # is 99999), in place of 300, 301 and 302: since that day groups leaves out a record whose pid a process that began
+    # after its last line has (q_groups_leave_out_a_run_whose_pid_a_later_process_took), as a live 300 or 302 would
+    # have, these records being dated 1000.  What is asserted is unchanged.
     import json, tempfile, shutil
     c = cpu()
     d = tempfile.mkdtemp(prefix='cpu-quals-')
     try:
         os.makedirs(os.path.join(d, 'runs', 'cpu'))
         start = lambda name, pid: json.dumps(dict(event='start', name=name, pid=pid, target='768:12', time=1000)) + '\n'
-        open(os.path.join(d, 'runs', 'r0.jsonl'), 'w').write(start('r0', 300))
-        open(os.path.join(d, 'runs', 'r1.jsonl'), 'w').write(start('r1', 301) + json.dumps(dict(event='end', time=2000, status=0)) + '\n')
-        open(os.path.join(d, 'runs', 'r2.jsonl'), 'w').write(start('r2', 302) + '{"event": "eta"')
+        open(os.path.join(d, 'runs', 'r0.jsonl'), 'w').write(start('r0', 999300))
+        open(os.path.join(d, 'runs', 'r1.jsonl'), 'w').write(start('r1', 999301) + json.dumps(dict(event='end', time=2000, status=0)) + '\n')
+        open(os.path.join(d, 'runs', 'r2.jsonl'), 'w').write(start('r2', 999302) + '{"event": "eta"')
         open(os.path.join(d, 'runs', 'cpu', 'intervals.jsonl'), 'w').write('[1,2,0.5,{}]\n')
-        assert c.groups(d) == {'r0': 300, 'r2': 302}, c.groups(d)
+        assert c.groups(d) == {'r0': 999300, 'r2': 999302}, c.groups(d)
     finally:
         shutil.rmtree(d)
 

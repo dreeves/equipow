@@ -289,6 +289,8 @@ const OPS = {
     await ev(FRAMES);
     return [x, y, hit];
   },
+  // a full garbage collection, as DevTools' button for it does (2026-12-04, for the quals of what the page lets go of)
+  gc: async () => { await send('HeapProfiler.collectGarbage'); return 0; },
   // a real key press, to the element with focus
   key: async (name, modifiers = 0) => {
     const [key, code, keyCode, text] = KEYS[name];
@@ -744,6 +746,85 @@ def q_boxes_of_one_block_keep_their_buttons_order():
         several = [(b, [keys[i] for i in after]) for b, after in zip(blocks, scan['after']) if len(b) > 1]
         assert several == [(b, b) for b in ([('SPAN', '448:9'), ('CODE', '448:9')], [('SPAN', '192:9 336:9'), ('CODE', '192:9')],
                                             [('CODE', '112:7'), ('CODE', '48:6')])], (name, several)
+
+
+# The charts' boxes (page/shared.js's chartPanel), whose copies of codes, joins and constructions page/codes.js makes
+# buttons as each box shows them (expandable), as the two quals below drive them, each a function in the page: GO, the
+# box of the target that a fragment names shown by a change of the page's fragment, as a link to the target shows it;
+# SHOWING, the buttons (role button) that the box in the panel of the id given shows, each held under the name given by
+# a WeakRef, which does not keep it alive, and the first clicked, which makes its box: their number, and the first's
+# aria-controls and aria-expanded; HELD, for each name, each button held under it as on the page (true), alive off it
+# (false) or gone (null); CLICKS, each button that the box in the panel of the id given shows clicked, in page order;
+# and NAMED, each button of either chart's box as [aria-expanded, aria-controls, how many elements of the page have that
+# id].
+GO = """hash => new Promise(done => {
+  addEventListener('hashchange', () => requestAnimationFrame(() => done(true)), {once: true});
+  location.hash = hash;
+})"""
+SHOWING = """([panel, name]) => {
+  const bs = [...document.getElementById(panel).querySelectorAll('[role="button"]')];
+  (window.qualsHeld ??= {})[name] = bs.map(b => new WeakRef(b));
+  bs[0].click();
+  return [bs.length, bs[0].getAttribute('aria-controls'), bs[0].getAttribute('aria-expanded')];
+}"""
+HELD = """() => Object.fromEntries(Object.entries(window.qualsHeld).map(([name, refs]) =>
+  [name, refs.map(r => r.deref()?.isConnected ?? null)]))"""
+CLICKS = """panel => [...document.getElementById(panel).querySelectorAll('[role="button"]')].map(b => (b.click(), 0)).length"""
+NAMED = """() => ['mstar-panel', 'pow2-panel'].flatMap(p => [...document.getElementById(p).querySelectorAll('[role="button"]')])
+  .map(b => [b.getAttribute('aria-expanded'), b.getAttribute('aria-controls'),
+             document.querySelectorAll(`[id="${b.getAttribute('aria-controls')}"]`).length])"""
+
+
+def q_showing_a_chart_box_again_keeps_no_more_buttons_alive():
+    # Replicata: index.html in headless Chrome, 1280 px wide, loaded with Figure 1's box of column 2048 open (#n2048),
+    # which shows the 2048 entry's code and two constructions as buttons: the buttons held by WeakRefs and the first
+    # clicked, which makes its box (SHOWING); then the box shown for 1024 (#n1024, its entry's code), its button held and
+    # clicked the same way; then a full garbage collection (the op gc) and what is left of the buttons held (HELD); then
+    # the box shown for 2048 and for 1024 three times more, each showing's buttons held and its first clicked, and again
+    # a collection and HELD.
+    # Expectata (Gemini's bug report of 2026-12-04 at the end of sourcery.html, the third point of its item 4: "Unbounded
+    # Map/array growth in page/codes.js: Each chart-panel open pushes cloned elements into buttons and parsed ...
+    # without removing old panel elements when the panel closes or switches cells"): the buttons alive off the page
+    # after the second collection are no more than after the first, so that what the page keeps of a box's showings
+    # does not grow with their number; and the last showing's buttons are on the page.
+    # Resultata before: every button of every showing was still alive after each collection, off the page, held by
+    # page/codes.js's list of buttons (and its maps of constructions parsed and boxes made): 3 after the first, 15 after
+    # the second.
+    rounds = 3
+    steps = [['visit', '#n2048'], ['js', SHOWING, ['mstar-panel', 'n2048 0']], ['js', GO, '#n1024'], ['js', SHOWING, ['mstar-panel', 'n1024 0']],
+             ['gc'], ['js', HELD]]
+    for r in range(1, rounds + 1):
+        steps += [['js', GO, '#n2048'], ['js', SHOWING, ['mstar-panel', f'n2048 {r}']], ['js', GO, '#n1024'], ['js', SHOWING, ['mstar-panel', f'n1024 {r}']]]
+    R = drive(DESKTOP, steps + [['gc'], ['js', HELD]])
+    assert R['errors'] == [], R['errors'][:5]
+    shown = {s[2][1]: R['steps'][i] for i, s in enumerate(steps) if s[:2] == ['js', SHOWING]}
+    assert len(shown) == 2 * rounds + 2 and all(n >= 1 and expanded == 'true' for n, _, expanded in shown.values()), shown
+    first, second = R['steps'][5], R['steps'][-1]
+    off = lambda held: sum(refs.count(False) for refs in held.values())
+    last = f'n1024 {rounds}'
+    assert off(second) <= off(first) and second[last] == [True] * shown[last][0], (off(first), off(second), first, second)
+
+
+def q_buttons_of_both_charts_boxes_name_boxes_of_their_own():
+    # Replicata: index.html in headless Chrome, 1280 px wide, loaded with Figure 1's box of column 2048 open (#n2048), its
+    # three buttons not clicked; then Figure 2's box of 2^5 shown (#k5), which leaves Figure 1's open, and its button (a
+    # copy of the code 32:5) clicked; then Figure 1's box shown for 1024 (#n1024) and for 2048 again (#n2048), each time
+    # every button it shows clicked (CLICKS); then each button of the two boxes (NAMED).
+    # Expectata (page/codes.js: "A box's id is expansion-K, K its button's place among the page's buttons, and its
+    # button's aria-controls names it once it is made"): every button of the two boxes is expanded and names, by its
+    # aria-controls, an element of the page that no other element shares the id of, and no two buttons name the same
+    # one, however the two boxes' showings interleave.
+    # Resultata: none before 2026-12-04, when page/codes.js's list of buttons only grew; a list that dropped the buttons
+    # that had left the page instead, each box still numbered by its button's place in it, gave the box of 2^5's button
+    # and that of the third of 2048's the one id expansion-2262 (scratch/gemini-20261204/codes-growth/controls.py).
+    steps = [['visit', '#n2048'], ['js', GO, '#k5'], ['js', CLICKS, 'pow2-panel'],
+             ['js', GO, '#n1024'], ['js', CLICKS, 'mstar-panel'], ['js', GO, '#n2048'], ['js', CLICKS, 'mstar-panel'],
+             ['js', NAMED]]
+    R = drive(DESKTOP, steps)
+    assert R['errors'] == [], R['errors'][:5]
+    clicked, named = [R['steps'][i] for i in (2, 4, 6)], R['steps'][-1]   # the buttons of 2^5's box, 1024's and 2048's
+    assert min(clicked) >= 1 and len(named) == clicked[0] + clicked[2], (clicked, len(named))
+    assert all(b[0] == 'true' and b[2] == 1 for b in named) and len({b[1] for b in named}) == len(named), named
 
 
 # Cut, 2026-11-20 (dreeves: "can we get rid of the plain text proofs and get everything deduplicated and typeset

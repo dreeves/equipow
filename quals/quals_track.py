@@ -666,18 +666,21 @@ def q_a_run_s_state_and_span_follow_its_record_and_its_process():
     # tracker (8) among the processes: running, its span to now, since that tracker has yet to write the end (it is
     # taking the run's last estimate); and the same with the tracker stopped (T): frozen.  The seventh case, aborted,
     # has neither among them.
+    # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+    # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+    # (track.reused); what is asserted is unchanged.
     d = sandbox()
     try:
         inside(d, RECORD + """
 cases = [([START, EST, END], {}, 'ended', [100.0, 120.0]),
          ([START, EST, dict(END, status=None)], {}, 'ended', [100.0, 120.0]),
          ([START, EST, dict(END, status=3)], {}, 'aborted', [100.0, 120.0]),
-         ([START, EST, dict(END, status=-15)], {7: 'S'}, 'aborted', [100.0, 120.0]),
-         ([START, EST], {7: 'S'}, 'running', [100.0, 500.0]),
-         ([START, EST], {7: 'T+'}, 'frozen', [100.0, 500.0]),
-         ([START, EST], {9: 'S'}, 'aborted', [100.0, 110.0]),
-         ([START, EST], {8: 'S'}, 'running', [100.0, 500.0]),
-         ([START, EST], {8: 'T'}, 'frozen', [100.0, 500.0])]
+         ([START, EST, dict(END, status=-15)], {7: ('S', 0.0)}, 'aborted', [100.0, 120.0]),
+         ([START, EST], {7: ('S', 0.0)}, 'running', [100.0, 500.0]),
+         ([START, EST], {7: ('T+', 0.0)}, 'frozen', [100.0, 500.0]),
+         ([START, EST], {9: ('S', 0.0)}, 'aborted', [100.0, 110.0]),
+         ([START, EST], {8: ('S', 0.0)}, 'running', [100.0, 500.0]),
+         ([START, EST], {8: ('T', 0.0)}, 'frozen', [100.0, 500.0])]
 got = [(track.state(r, procs), track.span(r, procs, 500.0)) for r, procs, _, _ in cases]
 assert got == [(s, span) for _, _, s, span in cases], got
 print('ok')
@@ -727,6 +730,9 @@ def q_a_paused_run_reads_paused_once_it_stops():
     # pause) once gone.
     # Spec change (Fable 5.2, 2026-11-13, night, the docstring's last): with no end, the process gone and the tracker
     # (8) living, running, its span to now: a marked run too goes on until its tracker has written its end.
+    # Fixture form (Opus 5.5, 2026-12-04): a live process is given as track.processes gives it since that day, (its
+    # stat, when it began), each begun at 0, before every line of these records, so that each is the run's own
+    # (track.reused); what is asserted is unchanged.
     d = sandbox()
     try:
         inside(d, RECORD + PAUSED + """
@@ -734,14 +740,98 @@ cases = [([START, EST, PAUSE, dict(END, status=-15)], {}, 'paused', [100.0, 120.
          ([START, EST, PAUSE, dict(END, status=None)], {}, 'paused', [100.0, 120.0]),
          ([START, EST, PAUSE, dict(END, status=3)], {}, 'paused', [100.0, 120.0]),
          ([START, EST, PAUSE, END], {}, 'ended', [100.0, 120.0]),
-         ([START, EST, PAUSE], {7: 'S'}, 'running', [100.0, 500.0]),
-         ([START, EST, PAUSE], {7: 'T+'}, 'frozen', [100.0, 500.0]),
-         ([START, EST, PAUSE], {9: 'S'}, 'paused', [100.0, 115.0]),
-         ([START, EST, PAUSE], {8: 'S'}, 'running', [100.0, 500.0])]
+         ([START, EST, PAUSE], {7: ('S', 0.0)}, 'running', [100.0, 500.0]),
+         ([START, EST, PAUSE], {7: ('T+', 0.0)}, 'frozen', [100.0, 500.0]),
+         ([START, EST, PAUSE], {9: ('S', 0.0)}, 'paused', [100.0, 115.0]),
+         ([START, EST, PAUSE], {8: ('S', 0.0)}, 'running', [100.0, 500.0])]
 got = [(track.state(r, procs), track.span(r, procs, 500.0)) for r, procs, _, _ in cases]
 assert got == [(s, span) for _, _, s, span in cases], got
 print('ok')
 """)
+    finally:
+        shutil.rmtree(d)
+
+
+def began(pid):
+    """When the live process pid began, as ps prints its start (local time, to the second), in epoch seconds: read here,
+    apart from track.py."""
+    out = subprocess.run(['ps', '-o', 'lstart=', '-p', str(pid)], capture_output=True, text=True, check=True).stdout
+    return time.mktime(time.strptime(out.strip(), '%a %b %d %H:%M:%S %Y'))
+
+
+def q_a_pid_that_a_later_process_took_is_not_the_run_s():
+    # Replicata: a process sleeping 60 s, started here, which ps says began at B; track.state and track.span, with the
+    # live processes as track.processes reads them and now the time of reading, on handmade records with no end, each
+    # its start at B - 7200 and one estimate: with that process's pid as the run's pid and 999999 (no process has it:
+    # macOS's highest is 99999) as its tracker's, the estimate at B - 3600; the same with the two pids swapped; and
+    # those two with the estimate at B + 1.
+    # Expectata (Opus 5.5, 2026-12-04; dreeves: "can you dive in and fix everything gemini is correct about?", of
+    # Gemini's report at the end of sourcery.html): a process that began after a record's last line is not the run's,
+    # whichever of the run's pids it has, since each process of a run began before its record's first line was
+    # written and a pid passes to a new process only once its old one has ended.  So the first two read aborted, their
+    # spans to the estimate, [B - 7200, B - 3600]; the other two running, their spans to now.
+    # Resultata before: the first two read running, their spans to now.  The watcher read t14-1104-w280-f5-x0, dead
+    # with no end written since 2026-11-22, as running (and its estimate stale) from 2026-12-04 08:05:50, when macOS
+    # gave its pid, 81962, to KeyboardSettingsIntents.
+    d = sandbox()
+    s = subprocess.Popen([PY, '-c', 'import time; print("ready", flush=True); time.sleep(60)'], stdout=subprocess.PIPE, text=True)
+    try:
+        assert s.stdout.readline() == 'ready\n'
+        b = began(s.pid)
+        inside(d, RECORD + f"""import time
+cases = [({s.pid}, 999999, {b} - 3600, 'aborted'), (999999, {s.pid}, {b} - 3600, 'aborted'),
+         ({s.pid}, 999999, {b} + 1, 'running'), (999999, {s.pid}, {b} + 1, 'running')]
+got, want = [], []
+for pid, tracker, at, state in cases:
+    r = [dict(START, pid=pid, tracker=tracker, time={b} - 7200), dict(EST, time=at)]
+    procs, now = track.processes(), time.time()
+    got.append((track.state(r, procs), track.span(r, procs, now)))
+    want.append((state, [{b} - 7200, dict(aborted=at, running=now)[state]]))
+assert got == want, (got, want)
+print('ok')
+""")
+    finally:
+        s.kill()
+        s.wait()
+        s.stdout.close()
+        shutil.rmtree(d)
+
+
+FAKE_PS = f'''#!{PY}
+import os, sys, time
+t = float(open(os.path.join(os.path.dirname(__file__), 'start')).read())   # the one process's start, epoch seconds
+when = time.strftime('%a %b %e %H:%M:%S %Y', time.localtime(t))            # as macOS's ps prints it, in the TZ it is given
+print(*(['S', when, 'job'] if '-p' in sys.argv else [4242, 'S', when]))
+'''
+
+
+def q_a_start_in_the_hour_that_repeats_is_read_as_it_was():
+    # Replicata: on the Mac's clock (TZ America/Los_Angeles), a ps first on the PATH that prints, as macOS's ps does in
+    # the time zone it is given, one process, pid 4242, begun at 01:30 PDT on 2026-11-01 (1793521800), the night the
+    # clocks fall back; then begun at 01:30 PST, an hour later (1793525400); each time track.processes()'s start of
+    # 4242 and track.began of track.identity(4242)'s.
+    # Expectata (Opus 5.5, 2026-12-04): each is the start as it was, so that a run whose process began in that hour
+    # is not taken for a later process with its pid (track.reused) and an adopted run's start is when its process
+    # began.
+    # Resultata before: both starts read 1793525400 (in local time ps prints "Sun Nov  1 01:30:00 2026" for both, and
+    # mktime took the later), so a run begun at 01:30 PDT would read as not the run's until its record had a line
+    # dated after 01:30 PST: an hour in which the watcher would show it ended, the CPU sampler leave it out, and the
+    # grinder, its pulls not running, start eight more.
+    d = sandbox()
+    try:
+        os.mkdir(os.path.join(d, 'bin'))
+        open(os.path.join(d, 'bin', 'ps'), 'w').write(FAKE_PS)
+        os.chmod(os.path.join(d, 'bin', 'ps'), 0o755)
+        p = subprocess.run([PY, '-B', '-c', """import track
+got = []
+for t in (1793521800.0, 1793525400.0):
+    open('bin/start', 'w').write(repr(t))
+    got.append((track.processes()[4242][1], track.began(track.identity(4242)[1])))
+assert got == [(1793521800.0, 1793521800.0), (1793525400.0, 1793525400.0)], got
+print('ok')
+"""], cwd=d, capture_output=True, text=True, timeout=60,
+                           env=dict(IMPORTS, TZ='America/Los_Angeles', PATH=os.path.join(d, 'bin') + os.pathsep + os.environ['PATH']))
+        assert p.returncode == 0 and p.stdout.endswith('ok\n'), (p.returncode, p.stdout, p.stderr)
     finally:
         shutil.rmtree(d)
 

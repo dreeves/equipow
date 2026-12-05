@@ -8,6 +8,16 @@ import itertools, json, os, re, subprocess, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TILTED = os.path.join(ROOT, 'searches', 'tilted')
+PYLIB = os.path.join(ROOT, 'scratch', 'lower24-design', 'beyond1000', 'pylib')   # fpylll, as the suites run with it
+
+
+def spawn(args, environ=os.environ, **run):
+    """A search that these quals run as a child process, python3 -B and args, its output captured as text, in environ
+    (the suite's own unless a qual gives another) but for PYTHONPATH, PYLIB, absolute, so that the search finds fpylll
+    whatever PYTHONPATH the suite was run with (AGENTS.md's is relative to the root, and a search here runs in a
+    temporary directory, against which it would read it), and one thread each."""
+    return subprocess.run([sys.executable, '-B', *args], env=dict(environ, PYTHONPATH=PYLIB, OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1'),
+                          capture_output=True, text=True, **run)
 
 
 def decode(code, n, m):
@@ -61,8 +71,7 @@ def q_global_counts_include_the_spacing_of_sign_sums():
     for q, orbits in ((2, 1), (4, 2)):
         n = 400
         code = 'C' * (n // 8)
-        out = subprocess.run([sys.executable, '-B', os.path.join(TILTED, 'entropy.py'),
-                              str(n), '2', code, str(q)], text=True, capture_output=True, timeout=60)
+        out = spawn([os.path.join(TILTED, 'entropy.py'), str(n), '2', code, str(q)], timeout=60)
         assert out.returncode == 0, out.stderr
         actual = orbits * log2(comb(n//(2*orbits), n//(4*orbits)))
         rows = re.findall(r'Gaussian log2E ([-.\d]+).*?tilted log2E ([-.\d]+)', out.stdout)
@@ -120,9 +129,8 @@ def sweeps(d, n, m, W, qs, K, count, cap, floor, sag):
     with open(prof, 'w', encoding='utf-8') as f:
         json.dump({str(q): ds for q, ds in pinned_problem.default_profiles(n, m, [int(q) for q in qs.split(',')], log=lambda *x: None)}, f)
     log, found = os.path.join(d, 'sweep.jsonl'), os.path.join(d, 'found.jsonl')
-    r = subprocess.run([sys.executable, '-B', os.path.join(TILTED, 'sweep.py'), str(n), str(m), str(W), qs, prof, str(K), str(count), log, found,
-                        '--floor', str(floor), '--sag', str(sag), '--cap', str(cap)],
-                       cwd=d, capture_output=True, text=True, timeout=900, env=dict(os.environ, OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1'))
+    r = spawn([os.path.join(TILTED, 'sweep.py'), str(n), str(m), str(W), qs, prof, str(K), str(count), log, found,
+               '--floor', str(floor), '--sag', str(sag), '--cap', str(cap)], cwd=d, timeout=900)
     lines = lambda path: [json.loads(line) for line in open(path, encoding='utf-8')] if os.path.exists(path) else []
     return r, lines(log), lines(found)
 
@@ -177,9 +185,8 @@ def q_the_sweep_finds_544_10():
 def rediscovers(n, m, W, qs, sag, seed):
     """Runs the search from an empty directory until its first witness (at most 260 s of search) and returns the witnesses' records, checked here in plain integers."""
     with tempfile.TemporaryDirectory() as d:
-        r = subprocess.run([sys.executable, '-B', '-u', os.path.join(TILTED, 'tilted.py'), str(n), str(m), str(W), '1.1', qs, '300', '260', '--kout', '30', '--stop', '1', '--gumbel', '0',
-                            '--field', '0.35', '--floor', '1', '--sag', str(sag), '--seed', str(seed), '--every', '1000', '--maxnodes', '1e8'],
-                           cwd=d, capture_output=True, text=True, timeout=600, env=dict(os.environ, OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1'))
+        r = spawn(['-u', os.path.join(TILTED, 'tilted.py'), str(n), str(m), str(W), '1.1', qs, '300', '260', '--kout', '30', '--stop', '1', '--gumbel', '0',
+                   '--field', '0.35', '--floor', '1', '--sag', str(sag), '--seed', str(seed), '--every', '1000', '--maxnodes', '1e8'], cwd=d, timeout=600)
         assert r.returncode == 0, r.stderr[-2000:]
         path = os.path.join(d, f'found_{n}_{m}.jsonl')
         assert os.path.exists(path), r.stdout[-2000:]
@@ -202,6 +209,22 @@ def q_the_search_finds_544_10():
     # Expectata: within 260 s of search it writes at least one witness of order at least 10, checked here in plain integers.  (On 2026-11-04, on a loaded machine: 30 s of setup, then 11 s.)
     # Resultata before: the tool had no control in the repository.
     assert rediscovers(544, 10, 110, '8,9,5,7,11,13,17,19', 0.3, 3)
+
+
+def q_the_searches_find_fpylll_whatever_the_suite_s_pythonpath():
+    # Replicata: for each PYTHONPATH the suite may be run with (AGENTS.md's, relative to the root; PYLIB, absolute; and an
+    # empty one, which Python reads as none), a Python run by spawn in an empty temporary directory, as the quals above
+    # run a search, from the suite's environment with that PYTHONPATH, importing tilted.py, sweep.py and entropy.py.
+    # Expectata: every import succeeds (exit 0), fpylll among them.
+    # Resultata before (2026-12-04, Gemini's bug report): the searches ran with the suite's own PYTHONPATH, which, relative,
+    # a search read against its temporary directory: ModuleNotFoundError: No module named 'fpylll', and five quals red.
+    imports = f'import sys; sys.path.insert(0, {TILTED!r}); import tilted, sweep, entropy'
+    done = []
+    for path in (os.path.relpath(PYLIB, ROOT), PYLIB, ''):
+        with tempfile.TemporaryDirectory() as d:
+            r = spawn(['-c', imports], dict(os.environ, PYTHONPATH=path), cwd=d, timeout=120)
+        done.append((path, r.returncode, r.stderr[-300:]))
+    assert all(code == 0 for _, code, _ in done), done
 
 
 def q_enumeration_preserves_the_first_witness_and_node_budget():

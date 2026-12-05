@@ -1,4 +1,4 @@
-"""Check the two-grade exclusion at 2^21 in index.html#nested-lift. Python standard library.
+"""Run the two-prime calculation at 2^21 in index.html#mixed-lift. Python standard library.
 
 An entry (f,u,v) at nominal grade h records c_h and c_(h+1) modulo 15.
 The exact order is h if f=0, h+1 if f=1, and at least h+2 if f=2. Even

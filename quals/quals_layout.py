@@ -163,14 +163,19 @@ def q_pagegen_and_searchwatch_import_from_anywhere():
     assert not bad, bad
 
 
-def directories():
-    """The directories below the root that hold the repository's files, each as its path from the root, in order.
-    The repository's files are those git has or would take (tracked, or untracked and not ignored) that are on disk:
-    a file that was moved away stays in git's index until it is staged, and is not here."""
+def files():
+    """The repository's files, each as its path from the root: those git has or would take (tracked, or untracked and
+    not ignored) that are on disk: a file that was moved away stays in git's index until it is staged, and is not
+    here."""
     listed = subprocess.run(['git', '-C', HERE, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
                             capture_output=True, text=True, check=True).stdout.split('\0')
-    files = [f for f in listed if f and os.path.isfile(os.path.join(HERE, f))]
-    dirs = sorted({'/'.join(f.split('/')[:i]) for f in files for i in range(1, len(f.split('/')))})
+    return [f for f in listed if f and os.path.isfile(os.path.join(HERE, f))]
+
+
+def directories():
+    """The directories below the root that hold the repository's files (files()), each as its path from the root, in
+    order."""
+    dirs = sorted({'/'.join(f.split('/')[:i]) for f in files() for i in range(1, len(f.split('/')))})
     assert 'quals' in dirs, dirs          # the directory this suite is in
     return dirs
 
@@ -180,6 +185,14 @@ def readmes():
     is dreeves's, and no qual reads it."""
     return {d: open(os.path.join(HERE, d, 'README.md'), encoding='utf-8').read()
             for d in directories() if os.path.isfile(os.path.join(HERE, d, 'README.md'))}
+
+
+def link_paths(text):
+    """The paths that the markdown links of a README's text name, each from the README's own directory, as GitHub
+    resolves them: of each link [text](target) whose target has no scheme (as https:) and is not a fragment of the
+    README itself, the target, its fragment left out and its path percent-decoded."""
+    return [urllib.parse.unquote(t.split('#')[0]) for t in re.findall(r'\]\(([^)\s]+)\)', text)
+            if not re.match(r'[a-z]+:|#', t)]
 
 
 def q_top_level_directories_have_a_readme():
@@ -213,12 +226,37 @@ def q_readme_links_resolve():
     # the README's own directory, as GitHub resolves it: a file that a README lists as a link cannot be moved,
     # renamed or removed without the README following.
     # Resultata before: no README below the root held a link.
-    links = [(d, t) for d, text in readmes().items() for t in re.findall(r'\]\(([^)\s]+)\)', text)
-             if not re.match(r'[a-z]+:|#', t)]
+    # (2026-12-04: the links' parsing moved into link_paths, which q_readmes_link_their_files shares; the same links,
+    # the same test.)
+    links = [(d, p) for d, text in readmes().items() for p in link_paths(text)]
     assert links, 'no README below the root links a file'
-    missing = [(d, t) for d, t in links
-               if not os.path.exists(os.path.join(HERE, d, urllib.parse.unquote(t.split('#')[0])))]
+    missing = [(d, p) for d, p in links if not os.path.exists(os.path.join(HERE, d, p))]
     assert not missing, missing
+
+
+# The top-level directories whose README.md names files by a pattern, not each by a link, which
+# q_readmes_link_their_files leaves out: pagedata/, whose README names by `N.hex` the file that pagegen/mstar.py adds
+# there for each sequence of proofs/sym15.json and of proofs/symcenters.json, so that a new result needs no edit of the
+# README; and quals/, whose README names its suites by `quals_*.py`.
+PATTERNED = ('pagedata', 'quals')
+
+
+def q_readmes_link_their_files():
+    # Replicata (Gemini's bug report of 2026-12-04, sourcery.html#p1313, item 4: page/README.md "omits appendix.js and
+    # says "eight scripts" (nine exist)", proofs/README.md "omits firstconditions.py, nestedmixed.py, and
+    # sharedseam.py"): each directory at the repository's root that has a README.md, but those of PATTERNED; the
+    # repository's files right in it (files()); and the links of its README.md (link_paths).
+    # Expectata: each of those files but the README itself is the path of one of those links, as each directory right
+    # below is named there (q_readmes_name_their_subdirectories), so that a file added later does not go missing from
+    # its README.
+    # Resultata before: page/appendix.js, proofs/firstconditions.py, proofs/nestedmixed.py and proofs/sharedseam.py
+    # were the paths of no link.
+    texts = readmes()
+    tops = [d for d in texts if '/' not in d and d not in PATTERNED]
+    linked = {os.path.normpath(os.path.join(d, p)) for d in tops for p in link_paths(texts[d])}
+    unlinked = [f for f in files() if os.path.dirname(f) in tops and os.path.basename(f) != 'README.md' and f not in linked]
+    assert set(PATTERNED) <= set(texts), (PATTERNED, sorted(texts))   # each a directory with a README, none left out by a slip
+    assert not unlinked, unlinked
 
 
 def main():
