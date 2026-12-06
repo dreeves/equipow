@@ -44,6 +44,7 @@ The Python programs above use the standard library only, except proof752.py, whi
 - Astra: “The [nested-join checker](nestedjets.py) tests every candidate exponent for an earlier excess-three first against a one-order lift. The [length-65,536 checker](first16.py) verifies the class sums and the restrictions on each half of the coefficient sequence. The [binary-digit checker](binaryfirst.py) verifies the restrictions on quadratic sign rules.”
 - [nestedmixed.py](nestedmixed.py) runs the page's [two-prime calculation](../index.html#mixed-lift) at length 2^21.
 - Astra: “[firstdensity.py](firstdensity.py) encloses the proportion of catalogue excesses that attain their earliest allowed exponent and prints the [686 certified first exponents](../pagedata/pow2-firsts.txt).”
+- Gemini Neon: “[pow2target25.py](pow2target25.py) checks the reverse Diophantine target `2^25 = 13664*2368 + 1920*624`, the Proposition 4.4 exclusion of 6832:15, the symmetric mod-3 profile of 13664:16, and the three-gold-ring cascade in Figure 2.”
 
 - [certificate_2^17.wl](certificate_2^17.wl), [certificate_2^18.wl](certificate_2^18.wl) and [certificate_2^24.wl](certificate_2^24.wl): Mathematica scripts. Each builds a partition of {0, …, 2^k − 1} into two parts whose power sums agree for the exponents 0, …, k, one more than Thue–Morse reaches, from sequences on the page, and checks it directly.
 - [X_order25_2^24.txt.gz](X_order25_2^24.txt.gz): the part of the last of those partitions that contains 0: 8,388,608 numbers, one a line.
@@ -75,3 +76,5 @@ The Python programs above use the standard library only, except proof752.py, whi
 
 <!-- TODO: Describe the symmetric ternary counting certificate and its ordinary short example. -->
 - Astra: “The [symmetric stencil checker](oddstencil.py) proves that a ternary palindrome of order at least 62 has odd width at most 12,599 and a zero midpoint. Its [independent quals](../quals/quals_oddstencil.py) also check an order-six example on 27 sites.”
+<!-- TODO: Describe the parity obstruction to symmetry at 4320 and the antisymmetric 4320:21 Gauss-sum candidate. -->
+- Gemini Neon: “The [parity-obstruction checker](sym4320.py) proves that no symmetric Littlewood polynomial of length 4320 has order at least 19 (hence none at order 20), verifies exact admissibility and `p_7`-valuation 21 for the antisymmetric quadratic Gauss-sum profile at 4320:21, and verifies that 4320 is the unique admissible survivor across the `p in {3, 7, 11}, s in {1, 2, 3}` families.”

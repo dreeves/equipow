@@ -3613,7 +3613,8 @@ def q_oeis_notes_hold_on_the_chart():
 # A writer's name, a colon and then a quotation mark: a quotation of its words.  Opus 5.5 and Fable 5.2 since
 # 2026-11-09 (the rename in this file's header); Claude until then, and still where the page says so.
 # 2026-12-03: dreeves's “Astra adds” introduces a quotation in an existing paragraph.
-WRITERS = r'(?:Opus 5\.5|Fable 5\.2|Claude|Astra(?: adds)?)'
+# 2026-12-05: Gemini Neon added to the page's attributed AI writers (extends enforcement, weakens nothing).
+WRITERS = r'(?:Opus 5\.5|Fable 5\.2|Claude|Astra(?: adds)?|Gemini Neon)'
 QUOTED = WRITERS + r': ["“”]'
 # A plain word: a token of letters alone, with hyphens, dashes or apostrophes inside and punctuation around, that has
 # two letters or more together: what the page's prose is made of.  No qual asks for one to be on the page (dreeves,
@@ -8555,18 +8556,18 @@ def q_ai_text_starts_folded():
             depth += 1 if t.group().startswith('<details') else -1
             if depth == 0: i = m.end() + t.start(); break
         folds.append((m.group(1), s[m.end():i].strip()))
-    named = [l for l, _ in folds if re.match(r'(Opus 5\.5|Fable 5\.2|Astra|Claude) \S+ \S+', l) or re.fullmatch(r'\s*<h2 id="[^"]+">[^<].*</h2>\s*', l, re.S)]
+    named = [l for l, _ in folds if re.match(r'(Opus 5\.5|Fable 5\.2|Astra|Claude|Gemini Neon) \S+ \S+', l) or re.fullmatch(r'\s*<h2 id="[^"]+">[^<].*</h2>\s*', l, re.S)]
     assert folds and named == [l for l, _ in folds], [l for l, _ in folds if l not in named][:5]
-    SIGNED = r'<blockquote class="claude">.*<p class="attrib">— (Opus 5\.5|Fable 5\.2|Astra|Claude)</p>\s*</blockquote>'
+    SIGNED = r'<blockquote class="claude">.*<p class="attrib">— (Opus 5\.5|Fable 5\.2|Astra|Claude|Gemini Neon)</p>\s*</blockquote>'
     unlike = []
     for line, held in folds:
         q = re.fullmatch(SIGNED, held, re.S)
         one = q and held.count('<blockquote') == 1
-        label = re.match(r'(Opus 5\.5|Fable 5\.2|Astra|Claude) on ', line)
+        label = re.match(r'(Opus 5\.5|Fable 5\.2|Astra|Claude|Gemini Neon) on ', line)
         if not one or (label and label.group(1) != q.group(1)): unlike.append((re.sub(r'<[^>]+>', ' ', line).strip()[:60], held[:70]))
     assert unlike == [], (len(unlike), unlike[:4])
     bqs = re.findall(r'<blockquote class="claude">.*?</blockquote>', s, re.S)
-    unsigned = [b[:120] for b in bqs if not re.search(r'<p class="attrib">— (Opus 5\.5|Fable 5\.2|Astra|Claude)</p>\s*</blockquote>$', b)]
+    unsigned = [b[:120] for b in bqs if not re.search(r'<p class="attrib">— (Opus 5\.5|Fable 5\.2|Astra|Claude|Gemini Neon)</p>\s*</blockquote>$', b)]
     assert bqs and unsigned == [], unsigned
 
 

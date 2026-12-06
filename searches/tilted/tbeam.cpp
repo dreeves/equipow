@@ -72,6 +72,80 @@ extern "C" long long tbeam(int L, int rho, const double *g, const double *u, con
     for (long long q = 0; q < out; q++) { out_gamma[q] = Ga[ord[q]]; out_pi[q] = Pi[ord[q]]; std::memcpy(out_signs + q * W, &S[ord[q] * W], W * sizeof(uint64_t)); }
     return out;
 }
+// Zero-copy parent-pointer tilted beam (Gemini Neon, 2026-12-05): identical math to tbeam,
+// storing a compact int32 parent+sign trace instead of copying W-word bitvectors at every step.
+extern "C" long long tbeam_fast(int L, int rho, const double *g, const double *u, const double *h, const double *ep, const double *em, const double *lp, const double *lm, const double *field, const long long *Ks, int ncheck, const int *cklev, const double *T, const double *p0, double pi0,
+                                double gumbel, unsigned long long seed, long long Kout, uint64_t *out_signs, double *out_gamma, double *out_pi) {
+    int W = (L + 63) / 64;
+    long long Kmax = 1; for (int l = 0; l < L; l++) Kmax = std::max(Kmax, Ks[l]);
+    std::mt19937_64 rng(seed); std::uniform_real_distribution<double> U01(1e-300, 1.0);
+    std::vector<double> P(Kmax * rho, 0.0), P2(Kmax * rho), Pi(Kmax, 0.0), Pi2(Kmax), Ga(Kmax, 0.0), Ga2(Kmax), Se(Kmax, 0.0), Se2(Kmax), alpha(Kmax), key(2 * Kmax), sc(2 * Kmax), scp(2 * Kmax), sel(2 * Kmax);
+    std::vector<int> idx(2 * Kmax);
+    std::vector<int32_t> trace((size_t)L * Kmax);
+    long long n = 1; int nextck = 0;
+    std::memcpy(P.data(), p0, rho * sizeof(double)); Pi[0] = pi0; Ga[0] = pi0; Se[0] = pi0;
+    for (int l = 0; l < L; l++) {
+        const double *gl = g + (size_t)l * rho, *ul = u + (size_t)l * rho;
+        double id = 1.0 / (1.0 - h[l]), e1 = ep[l], e2 = em[l], lp1 = lp[l], lp2 = lm[l];
+        long long K = Ks[l];
+        for (long long i = 0; i < n; i++) {
+            const double *pp = &P[(size_t)i * rho]; double a = 0;
+            for (int j = 0; j < rho; j++) a += gl[j] * pp[j];
+            alpha[i] = a;
+            double d1 = a - e1, d2 = a - e2;
+            scp[2 * i] = Pi[i] - e1 * e1 + d1 * d1 * id;
+            scp[2 * i + 1] = Pi[i] - e2 * e2 + d2 * d2 * id;
+            sc[2 * i] = Ga[i] + (scp[2 * i] - Pi[i]) + lp1;
+            sc[2 * i + 1] = Ga[i] + (scp[2 * i + 1] - Pi[i]) + lp2;
+            sel[2 * i] = Se[i] + (scp[2 * i] - Pi[i]) + lp1 + field[l];
+            sel[2 * i + 1] = Se[i] + (scp[2 * i + 1] - Pi[i]) + lp2;
+        }
+        long long m = 2 * n, keep = std::min(m, K);
+        std::iota(idx.begin(), idx.begin() + m, 0);
+        if (m > K) {
+            if (gumbel > 0) {
+                for (long long q = 0; q < m; q++) key[q] = sel[q] - gumbel * (-std::log(-std::log(U01(rng))));
+                std::nth_element(idx.begin(), idx.begin() + K, idx.begin() + m, [&](int x, int y) { return key[x] < key[y]; });
+            } else {
+                std::nth_element(idx.begin(), idx.begin() + K, idx.begin() + m, [&](int x, int y) { return sel[x] < sel[y]; });
+            }
+        }
+        int32_t *tr = &trace[(size_t)l * Kmax];
+        for (long long q = 0; q < keep; q++) {
+            int c = idx[q]; int i = c >> 1; int plus = (c & 1) ? 0 : 1; double e = plus ? e1 : e2;
+            double f = (alpha[i] - e) * id;
+            const double *pp = &P[(size_t)i * rho]; double *pn = &P2[(size_t)q * rho];
+            for (int j = 0; j < rho; j++) pn[j] = pp[j] + ul[j] * f;
+            Pi2[q] = scp[c]; Ga2[q] = sc[c]; Se2[q] = sel[c];
+            tr[q] = (i << 1) | plus;
+        }
+        P.swap(P2); Pi.swap(Pi2); Ga.swap(Ga2); Se.swap(Se2); n = keep;
+        if (nextck < ncheck && cklev[nextck] == l) {
+            const double *Tj = T + (size_t)nextck * rho * rho;
+            for (long long i = 0; i < n; i++) {
+                double *pp = &P[(size_t)i * rho]; double *pq = &P2[0];
+                for (int a = 0; a < rho; a++) { double s = 0; const double *ta = Tj + (size_t)a * rho; for (int b = 0; b < rho; b++) s += ta[b] * pp[b]; pq[a] = s; }
+                std::memcpy(pp, pq, rho * sizeof(double));
+            }
+            nextck++;
+        }
+    }
+    std::vector<long long> ord(n); std::iota(ord.begin(), ord.end(), 0);
+    std::sort(ord.begin(), ord.end(), [&](long long x, long long y) { return Ga[x] < Ga[y]; });
+    long long out = std::min(n, Kout);
+    std::memset(out_signs, 0, (size_t)out * W * sizeof(uint64_t));
+    for (long long q = 0; q < out; q++) {
+        out_gamma[q] = Ga[ord[q]]; out_pi[q] = Pi[ord[q]];
+        uint64_t *dst = out_signs + (size_t)q * W;
+        int cur = (int)ord[q];
+        for (int l = L - 1; l >= 0; l--) {
+            int32_t code = trace[(size_t)l * Kmax + cur];
+            if (code & 1) dst[l / 64] |= 1ULL << (l % 64);
+            cur = code >> 1;
+        }
+    }
+    return out;
+}
 namespace {
 struct E {
     int d, f; const double *mu, *rr; double *tau; double *bound; const int32_t *B; const int64_t *a1; long long max_nodes, maxsol; int8_t *out;
@@ -135,10 +209,8 @@ struct E {
         }
     }
 };
-}
-// out_sol: maxsol x f signs; out_idx: the coset of each.  stats: [cosets, nodes, cosets that reached 1000 nodes, truncated]
-extern "C" long long batch(int L, int f, int d, const uint64_t *signs, long long K, const int64_t *zx, const int64_t *z0, const int32_t *B, const double *mu, const double *rr, const double *Q,
-                           double floor_, double sag, double tail, long long max_nodes, long long maxsol, int8_t *out_sol, long long *out_idx, double *stats, double *perp_out) {
+    long long batch_impl(int L, int f, int d, const uint64_t *signs, long long K, const int64_t *zx, const int64_t *z0, const int32_t *B, const double *mu, const double *rr, const double *Q,
+                         const double *rel_bound, double floor_, double sag, double tail, long long max_nodes, long long maxsol, int8_t *out_sol, long long *out_idx, double *stats, double *perp_out) {
     int W = (L + 63) / 64;
     // Store each row used in the suffix-sum loop contiguously.
     std::vector<double> mt((size_t)d * d);
@@ -164,7 +236,11 @@ extern "C" long long batch(int L, int f, int d, const uint64_t *signs, long long
         if (perp_out) perp_out[c] = f - 4 * R2;
         cosets++;
         if (R2 <= 0) continue;
-        for (int k = 0; k < d; k++) { double x_ = (k + 1.0) / d; bound[k] = std::min(R2 + 1e-6, x_ * R2 * (1.0 - sag * (1.0 - x_)) + floor_ + tail * std::exp(-x_ * 10.0)); }
+        if (rel_bound) {
+            for (int k = 0; k < d; k++) bound[k] = std::min(R2 + 1e-6, rel_bound[k] * R2 + floor_);
+        } else {
+            for (int k = 0; k < d; k++) { double x_ = (k + 1.0) / d; bound[k] = std::min(R2 + 1e-6, x_ * R2 * (1.0 - sag * (1.0 - x_)) + floor_ + tail * std::exp(-x_ * 10.0)); }
+        }
         e.tau = tau.data(); e.bound = bound.data(); e.a1 = a1.data(); e.nodes = 0; e.nsol = 0; e.stop = false; e.out = one.data();
         for (int i = 0; i < d; i++) e.begin[i] = d - 1;
         e.enumerate();
@@ -173,4 +249,15 @@ extern "C" long long batch(int L, int f, int d, const uint64_t *signs, long long
     }
     stats[0] = cosets; stats[1] = nodes; stats[2] = big; stats[3] = trunc;
     return nsol;
+}
+}
+// out_sol: maxsol x f signs; out_idx: the coset of each.  stats: [cosets, nodes, cosets that reached 1000 nodes, truncated]
+extern "C" long long batch(int L, int f, int d, const uint64_t *signs, long long K, const int64_t *zx, const int64_t *z0, const int32_t *B, const double *mu, const double *rr, const double *Q,
+                           double floor_, double sag, double tail, long long max_nodes, long long maxsol, int8_t *out_sol, long long *out_idx, double *stats, double *perp_out) {
+    return batch_impl(L, f, d, signs, K, zx, z0, B, mu, rr, Q, nullptr, floor_, sag, tail, max_nodes, maxsol, out_sol, out_idx, stats, perp_out);
+}
+// Custom relative pruning profile rel_bound[0..d-1] (Gemini Neon, 2026-12-05).
+extern "C" long long batch_bounds(int L, int f, int d, const uint64_t *signs, long long K, const int64_t *zx, const int64_t *z0, const int32_t *B, const double *mu, const double *rr, const double *Q,
+                                  const double *rel_bound, double floor_, long long max_nodes, long long maxsol, int8_t *out_sol, long long *out_idx, double *stats, double *perp_out) {
+    return batch_impl(L, f, d, signs, K, zx, z0, B, mu, rr, Q, rel_bound, floor_, 0.0, 0.0, max_nodes, maxsol, out_sol, out_idx, stats, perp_out);
 }

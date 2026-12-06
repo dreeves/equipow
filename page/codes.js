@@ -240,7 +240,11 @@
   // A button's box opens right after the block that holds the button, its nearest p or li, never inside running text
   // (the coordinator, 2026-10-31: "an expansion opens right after the block element (the nearest p or li ancestor) that
   // holds its button, never inside running text"), the boxes of one block in the order of its buttons, whatever order
-  // they were made in.  A box's id is expansion-K, K its button's place among the page's buttons, and its button's
+  // they were made in.  That order is the block's own, its buttons as the page has them (Fable 5.2, 2026-12-04: the
+  // order of the list of buttons below until then, which is the page's for the page's own buttons and, for the buttons
+  // of a chart's box, the order page/shared.js hands them in, its joins and codes and then its constructions: in the
+  // box of 2048 the code's partition stood before the construction's derivation, the reverse of the same line in the
+  // appendix).  A box's id is expansion-K, K its button's place among the page's buttons, and its button's
   // aria-controls names it once it is made.  A box is made at its button's first click.
   const buttons = [...document.querySelectorAll('code[id], code[data-code], [data-join], [data-construction]')];
   const outside = buttons.filter(e => e.closest('p, li') === null);
@@ -258,7 +262,7 @@
       assert(buttons.includes(e), e.outerHTML.slice(0, 80));       // its place in the list, which no other button takes while it is on the page
       const box = Object.assign(make(), {hidden: true, id: `expansion-${buttons.indexOf(e) + 1}`});
       boxes.set(e, box);
-      block.after(...buttons.filter(b => b.closest('p, li') === block && boxes.has(b)).map(b => boxes.get(b)));   // its block's, in order
+      block.after(...[...block.querySelectorAll('*')].filter(b => b.closest('p, li') === block && boxes.has(b)).map(b => boxes.get(b)));   // its block's, in the block's order
       e.setAttribute('aria-controls', box.id);
       return box;
     };

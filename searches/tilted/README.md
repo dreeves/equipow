@@ -80,7 +80,8 @@ It goes on from its log, so the same command restarts it. Measured at 528:12, W 
 - `profsearch.py`: pins by the tilted estimate.
 - `verify_witness.py`: an independent check of a code in plain integers, importing nothing from this repository: `verify_witness.py n m code`.
 - `profiles/prof_672_13.txt`: `profsearch.py`'s output for 672:13.
-- `witnesses/`: the two records.
+- `witnesses/`: the two records from 2026-11-04 and `witness_2784_16.jsonl` (Gemini Neon, 2026-12-05).
+- `jets.py` (Gemini Neon, 2026-12-05): cyclotomic derivative jet pinning (`--jets`), multi-stage exact arbitrary-precision re-anchoring (`--reanchor`), exact spherical enumeration-gap diagnostics (`--diagnose`), and custom pruning bounds (`batch_bounds`, `gnr_bounds`), backed by `tbeam_fast` (zero-copy parent-pointer beam) in `tbeam.cpp`. Its quals are `quals/quals_jets.py`.
 - `quals/quals_tilted.py`, at the repository's root: the quals. The tool came before them, so they were not seen red against it; the page's quals for its results were.
 
 ## Controls
@@ -98,3 +99,16 @@ It goes on from its log, so the same command restarts it. Measured at 528:12, W 
 - The model's `logE` is not a calibrated probability: the witness at 672:13 had logE -17.0 at coset rank 433, and the runs' sums of E were 2^9.5 at 672 and 2^24.8 at 1440, far above the one witness each found. Nothing here measures how often a seed succeeds. At 672 eight processes with nearby settings ran for about ten minutes and one found its witness; at 1440 six did, for about fifteen minutes, and one found it.
 - A run is deterministic for a given seed on one build, but `-march=native` and a different numpy can change its floating-point path, so another machine may reach different witnesses from the same seed.
 - 1440:17 is open: no chain of `mstar.CHAINS` rules it out at `MTOP_CAP`. Two runs with W = 240 and 280 found no witness.
+
+## Cyclotomic jet pinning and multi-stage re-anchoring (Gemini Neon, 2026-12-05)
+
+`jets.py` extends `tilted.py` with four mechanisms:
+
+1. **Cyclotomic derivative jet pinning (`--jets`):** pins first and second derivatives at small roots of unity (`f'(-1)`, `f'(omega)`, `f'(zeta_5)` for even `m`; `f'(omega)`, `f''(-1)`, `f'(zeta_5)`, `f'(i)` for odd `m`), solving joint prime-power congruences via LLL + Babai reduction in `solve_jet_targets`. Eliminates top-of-tree Gram–Schmidt cliffs (`rr[-1]` drops from `31,337` to `2.24` on `2880:18`, `1,783` to `2.36` on `65536:19`, and `9,340` to `2.24` on `4320:21`).
+2. **Multi-stage exact re-anchoring (`--reanchor`):** recomputes exact arbitrary-precision residuals `p_c = L_c^{-1} r_c` (`mp.dps = 400`, `B_SHIFT = 1400`) whenever the coordinate scale drops by `reanchor_ratio`, preventing `float64` drift across `(n / (2W))^(m-1)`.
+3. **Zero-copy parent-pointer beam (`tbeam_fast`) and custom pruning (`batch_bounds`):** `tbeam.cpp` exports `tbeam_fast` (identical math to `tbeam`, replacing per-step bitvector copies with `int32_t` parent pointers) and `batch_bounds` (arbitrary relative pruning profiles `gnr_bounds`).
+4. **Spherical enumeration diagnostics (`--diagnose`):** computes `BallPts`, linear-pruning peak `PkLin`, and `Gap = BallPts - PkLin`.
+
+Result settled: `witnesses/witness_2784_16.jsonl` (`m*(2784) = 16`, symmetric, exact order 16, found in 45 s with `W = 260`, `jets = j2_1,j3_1`, `sag = 0.40`).
+
+    PYTHONPATH=scratch/lower24-design/beyond1000/pylib python3 -B quals/quals_jets.py

@@ -27,7 +27,7 @@ exact integers; and the sets the page gave until 2026-10-31 to SETS, the file th
 """
 import sys
 sys.dont_write_bytecode = True
-import os, re, json, time, shutil, tempfile, traceback, subprocess
+import os, re, json, time, shutil, tempfile, traceback, subprocess, itertools
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repository's root, above quals/
 sys.path.insert(0, os.path.join(HERE, 'pagegen'))   # mstar.py's directory since 2026-11-10 ([REF]); the root until then
 import mstar
@@ -573,6 +573,90 @@ def q_codes_take_tab_enter_and_space():
         [(before['scrollY'], after['scrollY']) for before, key, after, read in presses]
 
 
+# In the page.  MAKE: the first element that the selector selects clicked, which makes its box, and the box with every
+# element inside it held in the page: [aria-expanded, whether the box is hidden, how many elements are held].  AGAIN: the
+# same element clicked twice more: [[aria-expanded, whether the box is hidden] after the first of the two; then, after
+# the second, aria-expanded, whether the box is hidden, whether the box that the button names and the elements inside it
+# are the ones held, each in its place, and how many elements of the page have the box's id].  SETTLED: the page's
+# scroll once it has stood still for ten frames (a key's scroll may be drawn over several).
+MAKE = """sel => {
+  const b = document.querySelector(sel);
+  b.click();
+  const box = document.getElementById(b.getAttribute('aria-controls'));
+  (window.qualsKept ??= {})[sel] = [box, ...box.querySelectorAll('*')];
+  return [b.getAttribute('aria-expanded'), box.hidden, window.qualsKept[sel].length];
+}"""
+AGAIN = """sel => {
+  const b = document.querySelector(sel), named = () => document.getElementById(b.getAttribute('aria-controls'));
+  b.click();
+  const closed = [b.getAttribute('aria-expanded'), named().hidden];
+  b.click();
+  const now = [named(), ...named().querySelectorAll('*')], then = window.qualsKept[sel];
+  return [closed, b.getAttribute('aria-expanded'), named().hidden, now.length === then.length && now.every((x, i) => x === then[i]),
+          document.querySelectorAll(`[id="${named().id}"]`).length];
+}"""
+SETTLED = """() => new Promise(done => {
+  let y = scrollY, still = 0;
+  const frame = () => { still = scrollY === y ? still + 1 : 0; y = scrollY; still >= 10 ? done(y) : requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+})"""
+# a button of each kind written in the page (a code, a join, a construction: the first of each outside the charts'
+# boxes and the appendix's facts), and a construction and a code of a chart's box
+KEPT = ('main code[id]', 'main [data-join]:not(.column-panel *):not([data-why] *)',
+        'main [data-construction]:not(.column-panel *):not([data-why] *)', '#mstar-panel [data-construction]', '#mstar-panel code[data-code]')
+
+
+def q_a_box_is_made_once_and_then_kept():
+    # Replicata: index.html in headless Chrome, 1280 px wide, loaded with Figure 1's box of column 2048 open (#n2048).
+    # For the page's first code, its first join and its first construction, and for the first construction and the
+    # first code that the chart's box shows (KEPT): the button clicked, which makes its box, and the box and every
+    # element inside it held (MAKE); then the button clicked twice more (AGAIN).
+    # Expectata (page/codes.js: "The box is made at the first click and then kept"): the first click shows a box with
+    # elements inside it; the second hides it; the third shows it again, and the box that the button then names is the
+    # element held, with the same elements inside it, each in its place: nothing is made anew, so that what a reader
+    # did inside a box (a part scrolled, text selected) is still there when the box shows again; and no other element of
+    # the page has the box's id.
+    # Resultata: none on the page as it is.  (Fable 5.2, 2026-12-04: held until then, on a mock of the page, by
+    # quals/quals_rich_text.cjs, a harness that found page/codes.js's button by a regex on its text, cut that day at
+    # dreeves's "ok".  Red on a page/codes.js that makes a box anew at each click, with the old one left or taken away:
+    # scratch/gemini-20261204/richtext/mutants.py.)
+    steps = [['visit', '#n2048']] + [s for sel in KEPT for s in (['js', MAKE, sel], ['js', AGAIN, sel])]
+    R = drive(DESKTOP, steps)
+    assert R['errors'] == [], R['errors'][:5]
+    got = {sel: R['steps'][1 + 2 * i:3 + 2 * i] for i, sel in enumerate(KEPT)}
+    bad = {sel: g for sel, g in got.items()
+           if g[0][:2] != ['true', False] or g[0][2] < 2 or g[1] != [['false', True], 'true', False, True, 1]}
+    assert bad == {}, bad
+
+
+def q_keys_other_than_enter_and_space_leave_a_button_be():
+    # Replicata: index.html in headless Chrome, 1280 px wide, as loaded (the op load): Tab pressed until a code or join
+    # has focus (the page's first, q_codes_take_tab_enter_and_space); then, to it, the real key presses ArrowDown,
+    # ArrowUp and Escape; then Enter, which shows its partition; then ArrowDown, ArrowUp and Escape again.  The page is
+    # looked at before each press and, once its scroll stands still (SETTLED), after it, and the item is read.
+    # Expectata: none of the three keys shows or hides the partition (aria-expanded false after each of the first three
+    # and no box made; true after each of the last three, the partition showing); the focus stays on the button; and
+    # ArrowDown scrolls the page down, as it does from any other element: the button takes Enter and Space alone and
+    # holds no other key back from the page.
+    # Resultata: none on the page as it is.  (Fable 5.2, 2026-12-04: quals/quals_rich_text.cjs held ArrowDown so, on a
+    # mock of the page, until it was cut that day.  Red on a page/codes.js whose buttons take every key, and on one that
+    # takes Enter and Space alone and holds every key's own effect back: scratch/gemini-20261204/richtext/mutants.py.)
+    quiet = ['ArrowDown', 'ArrowUp', 'Escape']
+    keys = quiet + ['Enter'] + quiet
+    steps = [['load'], ['tabTo', 'code[id], [data-join]', 400]] + [s for k in keys for s in (['look'], ['key', k], ['js', SETTLED], ['look'], ['read', 0])]
+    R = drive(DESKTOP, steps)
+    assert R['errors'] == [], R['errors'][:5]
+    first = items()[0][0]
+    assert R['steps'][1][1] == first, R['steps'][1]
+    presses = [R['steps'][2 + 5 * j:7 + 5 * j] for j in range(len(keys))]         # look, key, settled, look, read
+    got = [(key, after['active'], read['expanded'], bool(read['box'] and read['box']['shown'])) for before, key, _, after, read in presses]
+    want = [(k, first, 'false', False) for k in quiet] + [('Enter', first, 'true', True)] + [(k, first, 'true', True) for k in quiet]
+    assert got == want, got
+    assert [read['next'] for *_, read in presses[:len(quiet)]] == [None] * len(quiet), presses[:len(quiet)]
+    down = [after['scrollY'] - before['scrollY'] for before, key, _, after, read in presses if key == 'ArrowDown']
+    assert len(down) == 2 and min(down) > 0, down
+
+
 def q_partitions_fit_a_phone():
     # Replicata: index.html as a phone shows it (390 px wide, 844 tall, 3 device px per CSS px, touch; the phone run):
     # the largest code (the most hex digits, 1024:11) tapped, then every other code and join tapped too, each read after
@@ -749,14 +833,16 @@ def q_boxes_of_one_block_keep_their_buttons_order():
 
 
 # The charts' boxes (page/shared.js's chartPanel), whose copies of codes, joins and constructions page/codes.js makes
-# buttons as each box shows them (expandable), as the two quals below drive them, each a function in the page: GO, the
+# buttons as each box shows them (expandable), as the three quals below drive them, each a function in the page: GO, the
 # box of the target that a fragment names shown by a change of the page's fragment, as a link to the target shows it;
 # SHOWING, the buttons (role button) that the box in the panel of the id given shows, each held under the name given by
 # a WeakRef, which does not keep it alive, and the first clicked, which makes its box: their number, and the first's
 # aria-controls and aria-expanded; HELD, for each name, each button held under it as on the page (true), alive off it
 # (false) or gone (null); CLICKS, each button that the box in the panel of the id given shows clicked, in page order;
-# and NAMED, each button of either chart's box as [aria-expanded, aria-controls, how many elements of the page have that
-# id].
+# BACKWARD, the same from the last to the first; NAMED, each button of either chart's box as [aria-expanded,
+# aria-controls, how many elements of the page have that id]; and AFTER, for each block (nearest p or li) of a button
+# that the box in the panel of the id given shows, [its buttons in page order, the buttons whose boxes come right
+# after it, one after the other], a button as [construction, join or code, its data attribute of that name].
 GO = """hash => new Promise(done => {
   addEventListener('hashchange', () => requestAnimationFrame(() => done(true)), {once: true});
   location.hash = hash;
@@ -773,6 +859,18 @@ CLICKS = """panel => [...document.getElementById(panel).querySelectorAll('[role=
 NAMED = """() => ['mstar-panel', 'pow2-panel'].flatMap(p => [...document.getElementById(p).querySelectorAll('[role="button"]')])
   .map(b => [b.getAttribute('aria-expanded'), b.getAttribute('aria-controls'),
              document.querySelectorAll(`[id="${b.getAttribute('aria-controls')}"]`).length])"""
+BACKWARD = """panel => [...document.getElementById(panel).querySelectorAll('[role="button"]')].reverse().map(b => (b.click(), 0)).length"""
+AFTER = """panel => {
+  const bs = [...document.getElementById(panel).querySelectorAll('[role="button"]')];
+  const key = b => ['construction', 'join', 'code'].filter(k => b.dataset[k] !== undefined).flatMap(k => [k, b.dataset[k]]);
+  const owner = new Map(bs.map(b => [document.getElementById(b.getAttribute('aria-controls')), b]));
+  owner.delete(null);
+  return [...new Set(bs.map(b => b.closest('p, li')))].map(block => {
+    const after = [];
+    for (let x = block.nextElementSibling; owner.has(x); x = x.nextElementSibling) after.push(key(owner.get(x)));
+    return [bs.filter(b => b.closest('p, li') === block).map(key), after];
+  });
+}"""
 
 
 def q_showing_a_chart_box_again_keeps_no_more_buttons_alive():
@@ -825,6 +923,39 @@ def q_buttons_of_both_charts_boxes_name_boxes_of_their_own():
     clicked, named = [R['steps'][i] for i in (2, 4, 6)], R['steps'][-1]   # the buttons of 2^5's box, 1024's and 2048's
     assert min(clicked) >= 1 and len(named) == clicked[0] + clicked[2], (clicked, len(named))
     assert all(b[0] == 'true' and b[2] == 1 for b in named) and len({b[1] for b in named}) == len(named), named
+
+
+def q_boxes_of_one_block_of_a_chart_box_keep_their_buttons_order():
+    # Replicata: index.html in headless Chrome, 1280 px wide, loaded with Figure 1's box of column 448 open (#n448), a
+    # copy of the 448 entry, whose code block holds the construction of its label and the code 448:9 (the first block
+    # of q_boxes_of_one_block_keep_their_buttons_order, there on the page itself): every button the box shows clicked,
+    # from the last to the first (BACKWARD), then each block of the box with its buttons and the boxes right after it
+    # (AFTER).  Then the same for the box of column 2048 (#n2048, whose witness's line page/shared.js makes: a
+    # construction and its code), its buttons clicked from the first to the last (CLICKS); for the box of the cell
+    # 2048:12 (#n2048m12), from the last; for Figure 2's box of 2^24 (#k24, a copy of an entry with two codes in one
+    # block), from the last; and for column 448's again, from the first, its buttons then in places of page/codes.js's
+    # list that buttons of the boxes before had.
+    # Expectata (the coordinator, 2026-10-31: "both boxes go after the block, in button order whatever the click
+    # order"; page/codes.js: "the boxes of one block in the order of its buttons, whatever order they were made in"):
+    # in every one of these boxes, right after each block come the boxes of its buttons, in the buttons' order, as on
+    # the page itself; every box has a button; and some block among them holds a construction before a code or a join,
+    # the case in which the order of a block's buttons is not the order in which page/shared.js hands a box's buttons
+    # to page/codes.js (its joins and codes, then its constructions).
+    # Resultata before (2026-12-04, Fable 5.2; seen by a reviewer of that day's fix to page/codes.js's list of buttons,
+    # not in Gemini's report): after the witness's line in the boxes of 448, 2048 and 2048:12, the code's partition
+    # stood before the construction's derivation, in either click order, where the same line in the appendix's entry
+    # has the derivation first: page/codes.js put a block's boxes in the order of its list of buttons, which is the
+    # page's order for the page's own buttons and the order they were handed in for a chart's box.
+    shows = [('#n448', 'mstar-panel', BACKWARD), ('#n2048', 'mstar-panel', CLICKS), ('#n2048m12', 'mstar-panel', BACKWARD),
+             ('#k24', 'pow2-panel', BACKWARD), ('#n448', 'mstar-panel', CLICKS)]
+    steps = [['visit', shows[0][0]]] + [s for hash, panel, clicks in shows for s in (['js', GO, hash], ['js', clicks, panel], ['js', AFTER, panel])][1:]
+    R = drive(DESKTOP, steps)
+    assert R['errors'] == [], R['errors'][:5]
+    scans = [R['steps'][i] for i, s in enumerate(steps) if s[:2] == ['js', AFTER]]
+    blocks = [(hash, mine, after) for (hash, *_), scan in zip(shows, scans) for mine, after in scan]
+    mixed = [b for b in blocks if any(x[0] == 'construction' and y[0] != 'construction' for x, y in itertools.combinations(b[1], 2))]
+    wrong = [b for b in blocks if b[1] != b[2]]
+    assert len(scans) == len(shows) and all(scans) and mixed and wrong == [], (len(blocks), len(mixed), wrong)
 
 
 # Cut, 2026-11-20 (dreeves: "can we get rid of the plain text proofs and get everything deduplicated and typeset
