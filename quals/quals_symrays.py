@@ -7,8 +7,21 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'proofs'))
-from pow2rate import chart, six_block_join
+from pow2rate import chart, construction, fill, uniform_gap
 from quals_symtransport_page import fold, math, HUB
+
+
+def frozen():
+    """chart_intervals() by today's checker on the data of quals_index's BEFORE_GEMINI, before the sequences of
+    2026-12-06, when the champion was 7360:15 and the gap 1 from exponent 148: numbers that never move."""
+    import json, subprocess
+    sys.path.insert(0, str(ROOT/'quals'))
+    import quals_index as qi
+    code = ('import json,sys; sys.path.insert(0,"proofs"); from symrays import chart_intervals; '
+            'print(json.dumps(chart_intervals()))')
+    with qi.frozen_tree(qi.BEFORE_GEMINI) as root:
+        return json.loads(subprocess.run([sys.executable, '-B', '-I', '-S', '-c', code], cwd=root,
+                                         capture_output=True, text=True, check=True).stdout)
 
 
 def order(signs):
@@ -86,31 +99,49 @@ class SymmetryRays(unittest.TestCase):
         p = (1,-1)
         self.assertEqual(order(p+tuple(-s for s in p)),2)
         self.assertEqual(order(p+p),1)
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems", of recomputing Astra's sections
+        # on the sequences of 2026-12-06): the interval runs to the exponent K from which the construction from
+        # seeds applies, with the gap of the live champion (K = 128 and gap 2 since that day); until then K = 148,
+        # gap 1 and 7360:15, which frozen() keeps.
         lower = chart_intervals()
         self.assertEqual(lower[10:15],[11,12,13,15,16])
-        self.assertGreaterEqual(lower[148],170)
-        self.assertTrue(all(7360**(m+2) > 2**(15*h) for h,m in enumerate(lower)))
+        con = construction()
+        N, M = con.champion
+        gap, _, K = uniform_gap(con)
+        self.assertEqual(len(lower), K+1)
+        self.assertTrue(all(N**(m+gap+1) > 2**(M*h) for h,m in enumerate(lower)))
         cols = chart('pow2')['cols']
-        self.assertEqual(lower[1:],[v[0] for v in cols[:148]])
+        self.assertEqual(lower[1:],[v[0] for v in cols[:K]])
+        old = frozen()
+        self.assertEqual(len(old), 149)
+        self.assertGreaterEqual(old[148],170)
+        self.assertTrue(all(7360**(m+2) > 2**(15*h) for h,m in enumerate(old)))
 
     def test_uniform_exact_constructions(self):
-        # Replicata: expand the actual six-block join for all fifteen target
-        # residues at the threshold and three higher scales. Expectata:
-        # the sum has the prescribed length and each term has exact order.
+        # Replicata: expand the actual join of the construction from seeds for
+        # every target residue at the threshold and three higher scales.
+        # Expectata: the sum has the prescribed length and each term has exact order.
+        # 2026-12-07 (Opus 5.5): pow2rate.fill of the live champion's construction (the five seeds of 2026-12-06)
+        # in place of six_block_join of 7360:15's, gone with it; the scales start at its K (until then 148) and the
+        # orders run from one past the interval's to floor(alpha h) - gap.
         from symrays import chart_intervals, residue_seeds
-        bases = residue_seeds(chart_intervals())
-        for h in (148,182,347,758):
+        con = construction()
+        N, M = con.champion
+        gap, _, K = uniform_gap(con)
+        lower = chart_intervals()
+        bases = residue_seeds(lower)
+        for h in (K,K+34,347,758):
             top = 0
-            while 7360**(top+2) <= 2**(15*h):
+            while N**(top+gap+1) <= 2**(M*h):
                 top += 1
-            for m in range(max(171,top-16),top+1):
-                j,u = bases[m%15]
-                t,rem = divmod(m-u,15)
+            for m in range(max(lower[K]+1,top-M-1),top+1):
+                j,u = bases[m%M]
+                t,rem = divmod(m-u,M)
                 self.assertEqual(rem,0)
-                self.assertGreaterEqual(t,6)
-                parts = six_block_join(t,2**(h-j))
+                self.assertGreaterEqual(t,con.depth)
+                parts = fill(con,t,2**(h-j))
                 self.assertEqual(2**j*sum(c*prod(factors) for c,factors in parts),2**h)
-                self.assertEqual({u+15*len(factors) for c,factors in parts},{m})
+                self.assertEqual({u+M*len(factors) for c,factors in parts},{m})
 
     def test_sparse_exceptional_lengths_in_every_interval(self):
         # Any possible exception must have log2(n)<C*m and m<2^v2(n).

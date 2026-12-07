@@ -71,17 +71,29 @@ class NestedJets(unittest.TestCase):
         # is not empty, and every pair in it needs each sequence that #nested-lift names ("length-N sequence of
         # order M"): with any one of them taken away from the sources, none is flagged.  Until then the set was
         # asserted empty, which the frozen control below still checks on the data it was proved for.
+        # Spec change (Opus 5.5, 2026-12-07; dreeves: "yes to that and fixing all the problems", of recomputing
+        # Astra's sections on the sequences of 2026-12-05 and 06): with those sequences the pair is flagged without
+        # either named sequence alone, so each named sequence is taken away together with the sequences that
+        # #mixed-lift lists as \(N:M\), the other way to keep the pair; with the listed ones alone taken away the
+        # pair stays, so the named pair is a way too. Until then each named sequence alone was taken away.
         self.assertTrue(states[0] and states[1] and states[2])
         self.assertIn((0,0),states[0])
-        fold=(ROOT/'index.html').read_text().split('id="nested-lift"',1)[1].split('</blockquote>',1)[0]
+        page=(ROOT/'index.html').read_text()
+        fold=page.split('id="nested-lift"',1)[1].split('</blockquote>',1)[0]
         named={(int(n),int(m)) for n,m in re.findall(r'length-(\d+) sequence of order (\d+)',fold)}
         self.assertTrue(named)
-        for n,h in sorted(named):
+        mixed,=re.findall(r'<p id="mixed-lift">(.*?)</p>',page,re.S)
+        listed={(int(n),int(m)) for n,m in re.findall(r'\\\((\d+):(\d+)\\\)',mixed)}
+        self.assertTrue(listed)
+        def flagged(out):
             code=('import sys; sys.path.insert(0,"proofs"); import catalogue_cancellation as cc; full=cc.atoms; '
-                  f'cc.atoms=lambda: {{a for a in full() if a!=({n},{h})}}; import nestedjets; nestedjets.atoms=cc.atoms; '
-                  'from nestedmixed import verify; print(*map(len,verify()))')
+                  f'cc.atoms=lambda: {{a for a in full() if a not in {sorted(out)}}}; import nestedjets; '
+                  'nestedjets.atoms=cc.atoms; from nestedmixed import verify; print(*map(len,verify()))')
             run=subprocess.run([sys.executable,'-B','-c',code],cwd=ROOT,capture_output=True,text=True,check=True)
-            self.assertEqual(run.stdout.split()[2],'0',(n,h))
+            return int(run.stdout.split()[2])
+        for n,h in sorted(named):
+            self.assertEqual(flagged(listed|{(n,h)}),0,(n,h))
+        self.assertGreater(flagged(listed),0)
         with qi.frozen_tree(qi.BEFORE_BATCH) as root:
             run=subprocess.run([sys.executable,'-B','-I','-S','-c','import sys; sys.path.insert(0,"proofs"); '
                                 'from nestedmixed import verify; print(*map(len,verify()))'],
@@ -247,6 +259,17 @@ class NestedJets(unittest.TestCase):
         b=page.split('id="nested-lift">')[1].split('</div>')[0]
         self.assertIn('proofs/nestedjets.py',b)
         self.assertIn('href="#first16"',b)
+        # Spec change (Opus 5.5, 2026-12-07; dreeves: "yes to that and fixing all the problems"): at 2^21 the
+        # exclusion holds only for constructions without the sources in nestedjets.LEFT_OUT (6880:15 and 20288:17
+        # since the sequences of 2026-12-06), which #nested-lift names as \(N:M\); with either one back the
+        # leading residues include zero. Until then it held with every source.
+        from nestedjets import LEFT_OUT, jets_at
+        self.assertEqual(set(LEFT_OUT),{21})
+        shown={(int(n),int(m)) for n,m in re.findall(r'\\\((\d+):(\d+)\\\)',b.split('</p>')[0])}
+        for k,out in LEFT_OUT.items():
+            self.assertTrue(out and out<=shown,(out,shown))
+            for a in out:
+                self.assertIn(0,jets_at(k,out-{a}))
 
 
     def test_adjacent_coefficients_of_every_short_sequence(self):

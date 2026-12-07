@@ -104,11 +104,11 @@ It goes on from its log, so the same command restarts it. Measured at 528:12, W 
 
 `jets.py` extends `tilted.py` with four mechanisms:
 
-1. **Cyclotomic derivative jet pinning (`--jets`):** pins first and second derivatives at small roots of unity (`f'(-1)`, `f'(omega)`, `f'(zeta_5)` for even `m`; `f'(omega)`, `f''(-1)`, `f'(zeta_5)`, `f'(i)` for odd `m`), solving joint prime-power congruences via LLL + Babai reduction in `solve_jet_targets`. Eliminates top-of-tree Gram–Schmidt cliffs (`rr[-1]` drops from `31,337` to `2.24` on `2880:18`, `1,783` to `2.36` on `65536:19`, and `9,340` to `2.24` on `4320:21`).
+1. **Cyclotomic derivative jet pinning (`--jets`):** pins first and second derivatives at small roots of unity (`f'(-1)`, `f'(omega)`, `f'(zeta_5)` for even `m`; `f'(omega)`, `f''(-1)`, `f'(zeta_5)`, `f'(i)` for odd `m`), solving joint prime-power congruences via LLL + Babai reduction in `solve_jet_targets`. Removes the large Gram–Schmidt norms at the top of the enumeration tree (`rr[-1]` drops from `31,337` to `2.24` on `2880:18`, `1,783` to `2.36` on `65536:19`, and `9,340` to `2.24` on `4320:21`).
 2. **Multi-stage exact re-anchoring (`--reanchor`):** recomputes exact arbitrary-precision residuals `p_c = L_c^{-1} r_c` (`mp.dps = 400`, `B_SHIFT = 1400`) whenever the coordinate scale drops by `reanchor_ratio`, preventing `float64` drift across `(n / (2W))^(m-1)`.
 3. **Zero-copy parent-pointer beam (`tbeam_fast`) and custom pruning (`batch_bounds`):** `tbeam.cpp` exports `tbeam_fast` (identical math to `tbeam`, replacing per-step bitvector copies with `int32_t` parent pointers) and `batch_bounds` (arbitrary relative pruning profiles `gnr_bounds`).
 4. **Spherical enumeration diagnostics (`--diagnose`):** computes `BallPts`, linear-pruning peak `PkLin`, and `Gap = BallPts - PkLin`.
 
-Result settled: `witnesses/witness_2784_16.jsonl` (`m*(2784) = 16`, symmetric, exact order 16, found in 45 s with `W = 260`, `jets = j2_1,j3_1`, `sag = 0.40`).
+Result settled: `witnesses/witness_2784_16.jsonl` (`m*(2784) = 16`, symmetric, exact order 16, found in 45 s with `W = 260`, `jets = j2_1,j3_1`, `sag = 0.40` by `solver.py`, an earlier version of `jets.py` that is not in the repository).
 
     PYTHONPATH=scratch/lower24-design/beyond1000/pylib python3 -B quals/quals_jets.py

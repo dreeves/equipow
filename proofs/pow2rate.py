@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
 """The integer checks for index.html#pow2-rate. Run from a checkout with Python 3.
 
-Two order-15 sequences give products of length 64**t * 115**j * 27**(t-j)
-and order 15*t. Sum their lengths to 2**k and concatenate the products.
-The page gives the proof for every sufficiently large k. This program checks
-the two sign sequences, the finite example at exponent 3034, and the explicit joins
-and modulo-27 exclusions for all catalogue firsts through excess 58. It
-also expands joins attaining the earliest possible catalogue exponent and
-checks the constants in their density bound.
+The catalogue's champion is its length n prime to 3 with the most order per bit,
+m/log2(n): 20288:17 since 2026-12-06 (7360:15 from 2026-11-23). A few sequences
+of the champion's order, its seeds, give products of every length that is a
+large multiple of a power of two (CONSTRUCTIONS: one entry per champion, so the
+same code checks the older page's numbers on its data). This program checks the
+seeds' codes, the coin example, the thresholds, the table that gives order at
+least floor(alpha k)-gap at every exponent, the optimality of every column of
+Figure 2, the next-best length, the approximations of the liminf argument and
+the joins whose excess first occurs at the earliest possible exponent.
 """
 from collections import deque
+from dataclasses import dataclass
+from fractions import Fraction
+from functools import cache, cmp_to_key
 from heapq import heappop, heappush
 from itertools import count, islice
 from math import gcd, inf, prod
 from pathlib import Path
 import json
 import re
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def coefficients(a, b, t, amount):
@@ -36,6 +43,17 @@ def coefficients(a, b, t, amount):
     return [amount, *reversed(digits)]
 
 
+def fills(a, b, t, amount):
+    """Whether coefficients(a, b, t, amount) has no negative digit: once the amount left is negative it stays so."""
+    for j in range(t, 0, -1):
+        power = a**j
+        amount -= amount * pow(power, -1, b) % b * power
+        if amount < 0:
+            return False
+        amount //= b
+    return True
+
+
 def check_code(n, m, half_code):
     """Expand the hexadecimal code for the first half, reflect it, and check its exact order by moments."""
     assert n == 8*len(half_code) and half_code == format(int(half_code,16), f'0{len(half_code)}X')
@@ -43,25 +61,6 @@ def check_code(n, m, half_code):
     signs = half + [(-1)**m*s for s in reversed(half)]
     moments = [sum(s*i**j for i,s in enumerate(signs)) for j in range(m+1)]
     assert moments[:m] == [0]*m and moments[m] != 0, (n,m,moments)
-
-
-def join347():
-    """A join of products of 27 order-15 sequences, as (multiplicity, factors)."""
-    join = [(1, [7712] + [n]*26) for n in (7360, 1728)]
-    amount, rem = divmod(2**347 - sum(prod(w) for _,w in join), 64**27)
-    assert rem == 0
-    for j in range(27, 0, -1):
-        # 115 is divisible by 5, and 27 by 3. The two digits independently
-        # cancel the residue modulo 3 and modulo 5 before division by 15.
-        d = amount * pow(115**j, -1, 3) % 3
-        e = amount * pow(27**j, -1, 5) % 5
-        join.extend((count, [960]*(27-j) + [n]*j)
-                    for count,n in ((d,7360), (e,1728)) if count)
-        amount, rem = divmod(amount - d*115**j - e*27**j, 15)
-        assert rem == 0 and amount >= 0
-    join.append((amount, [960]*27))
-    assert sum(count*prod(w) for count,w in join) == 2**347
-    return join
 
 
 def product_rows(blocks, modulus):
@@ -124,37 +123,54 @@ def shortest_joins(products):
 
 
 def chart(name):
-    path = Path(__file__).resolve().parents[1] / 'pagedata' / (name + '.js')
+    path = ROOT / 'pagedata' / (name + '.js')
     return json.loads(path.read_text().split('const ' + name.upper() + ' = ')[1].removesuffix(';\n'))
 
 
-# The seven 3-coprime witnesses added on 2026-12-06 (#witnesses-20288) raise
-# the catalogue champion from 7360:15 to 20288:17 (checked live by
-# proofs/pow2_20288.py).  This module checks the pre-2026-12-06 7360:15
-# sub-catalogue and its table pagedata/pow2-firsts.txt.
-POST_7360 = frozenset({
-    (6880, 15), (6944, 15), (7040, 15),
-    (20288, 17), (20800, 17), (21440, 17), (21760, 17),
-})
-
-
-def pow2_7360_orders(kmax=256):
-    """Exact 7360:15-catalogue orders for 2^1..2^kmax from pagedata/pow2-firsts.txt."""
-    rows = (Path(__file__).resolve().parents[1] / 'pagedata/pow2-firsts.txt').read_text().splitlines()[1:]
-    firsts = [int(line.split()[1]) for line in rows]
-    return [k + sum(fk <= k for fk in firsts) for k in range(1, kmax + 1)]
+def page_codes():
+    """Every published half-code, by (length, order)."""
+    codes = {}
+    for n, m, code in re.findall(r'<code id="(\d+):(\d+)">([0-9A-F]+)</code>', (ROOT/'index.html').read_text()):
+        codes.setdefault((int(n), int(m)), []).append(code)
+    return codes
 
 
 def catalogue():
-    """Admit every reported lower bound in the pre-2026-12-06 7360:15 catalogue."""
-    mstar = chart('mstar')
-    page = (Path(__file__).resolve().parents[1] / 'index.html').read_text()
+    """Admit every reported lower bound in both charts and every longer sequence on the page."""
+    mstar, pow2 = chart('mstar'), chart('pow2')
     blocks = [(n,col[0]) for n,col in enumerate(mstar['cols'],1)]
-    blocks += [(n,m) for n,m,*_ in mstar['past'] if (n,m) not in POST_7360]
-    blocks += [(int(n),int(m)) for n,m in re.findall(r'<code id="(\d+):(\d+)">[0-9A-F]+</code>',page)
-               if (int(n),int(m)) not in POST_7360]
-    blocks += [(1 << k,m) for k,m in enumerate(pow2_7360_orders(),1)]
+    blocks += [(n,m) for n,m,*_ in mstar['past']]
+    blocks += list(page_codes())
+    blocks += [(1 << k,col[0]) for k,col in enumerate(pow2['cols'],1)]
     return blocks
+
+
+def v2(n):
+    assert n > 0
+    return (n & -n).bit_length() - 1
+
+
+def faster(a, b):
+    """Compare lengths with orders, (n, m), by order per bit: positive when a has more."""
+    (n, m), (n2, m2) = a, b
+    return (n2**m > n**m2) - (n2**m < n**m2)
+
+
+def champion(blocks):
+    """The catalogued length n > 1 prime to 3 with the most order per bit; among powers of it, the least."""
+    candidates = [(n, m) for n, m in blocks if n > 1 and n % 3 and m > 0]
+    best = max(candidates, key=cmp_to_key(faster))
+    return min(b for b in candidates if faster(b, best) == 0)
+
+
+def runner_up(blocks):
+    """Among lengths prime to 3 other than the champion's powers, the least penalty n/N^(m/M) over the champion
+    N:M: the length that the sharpness argument compares with."""
+    N, M = champion(blocks)
+    rest = [(n, m) for n, m in blocks if n > 1 and n % 3 and n**M != N**m]
+    # n^M N^m2 < n2^M N^m: (n, m) has the smaller penalty.
+    least = lambda a, b: (a[0]**M*N**b[1] > b[0]**M*N**a[1]) - (a[0]**M*N**b[1] < b[0]**M*N**a[1])
+    return min(rest, key=cmp_to_key(least))
 
 
 def rate_gcds(blocks, n, m):
@@ -165,208 +181,351 @@ def rate_gcds(blocks, n, m):
             gcd(*(length for length,delta in compared if delta >= 0)))
 
 
-MOD9_PAIRS = [(230,230), (241,230), (242,230), (245,230),
-              (241,242), (241,245), (30,230), (30,241)]
+@dataclass(frozen=True)
+class Seeds:
+    """A construction from seeds: sequences of the champion's order whose lengths are 2**shift times the
+    normalized lengths in seeds. heads[i] lists pairs of seeds, a head being the sum of their products times
+    a**(t-2) (a the champion's normalized length), so that 0 and the heads meet every class modulo 9.
+    corrector**t is divisible by 9 and prime to 10. pair is a seed of normalized length 30, odd a seed
+    prime to 30. Every R >= threshold*a**t is then a sum of products of t normalized seeds when t >= depth.
+    absorber is a length of the champion's order with one factor 3, companion one of 2**shift times an odd
+    multiple of 3 prime to 5; coin gives the two lengths of the coin lemma (shorter first) and spread the
+    lengths for the first-density bound; products gives a seed that is a product of catalogued sequences,
+    with its factors."""
+    champion: tuple
+    shift: int
+    seeds: tuple
+    heads: tuple
+    corrector: int
+    pair: int
+    odd: int
+    threshold: Fraction
+    depth: int
+    absorber: int
+    companion: int
+    coin: tuple
+    spread: tuple
+    products: tuple = ()
 
 
-def heads_mod9(t):
-    """Zero and eight t-factor products giving every residue modulo 9."""
+CONSTRUCTIONS = {seeds.champion: seeds for seeds in (
+    # Astra's, 2026-11-23: 960, 1632, 7360, 7712, 7744, 7840 over 32.
+    Seeds((7360, 15), 5, (30, 51, 230, 241, 242, 245),
+          (((230,230),), ((241,230),), ((242,230),), ((245,230),), ((241,242),), ((241,245),), ((30,230),),
+           ((30,241),)),
+          51, 30, 241, Fraction(29, 25), 6, 960, 1728, (1728, 7360), (7360, 7712, 7744, 7840)),
+    # 2026-12-06: 1920, 5568 = 2 x 2784, 20288, 20800, 21760 over 64. 355*317 = 325*317 + 30*317, two products.
+    Seeds((20288, 17), 6, (30, 87, 317, 325, 340),
+          (((317,317),), ((325,317),), ((325,325),), ((340,317),), ((340,325),), ((30,317),), ((30,325),),
+           ((325,317), (30,317))),
+          87, 30, 317, Fraction(23, 20), 7, 2400, 5568, (1920, 20288), (20288, 20800, 21760), ((5568, (2, 2784)),)),
+)}
+
+
+@cache
+def construction():
+    """The construction for the live catalogue's champion."""
+    return CONSTRUCTIONS[champion(catalogue())]
+
+
+def lengths(con):
+    """The seeds' lengths, each of the champion's order."""
+    return [x << con.shift for x in con.seeds]
+
+
+def heads(con, t):
+    """0 and the eight heads of t factors, one in every class modulo 9."""
     assert t >= 2
-    a = 230
-    return [0] + [a**(t-2)*prod(pair) for pair in MOD9_PAIRS]
+    a = con.champion[0] >> con.shift
+    return [0] + [a**(t-2)*sum(x*y for x,y in head) for head in con.heads]
 
 
-def check_uniform_bound():
-    """The explicit lower floor(15k/log2(7360))-1 at every exponent k."""
-    a = 230
-    assert pow(a,6,9) == 1 and gcd(51,100) == 1 and 51**2 % 9 == 0 and 241 % 30 == 1
-    for t in range(2,8):
-        heads = heads_mod9(t)
-        assert {v%9 for v in heads} == set(range(9)) and max(heads) == 241*245*a**(t-2)
-    bounds = [0, 29*245]
-    for t in range(2,8):
-        bounds.append(max(heads_mod9(t)) + 99*51**t + 900*bounds[t-2])
-    assert all(25*bounds[t] <= 29*a**t for t in (6,7))
-    # After division by a**t, the only variable term decreases with t.
-    assert 25*(241*245*a**6 + 99*51**8) + 29*900*a**6 <= 29*a**8
-
-    lower = [0] + pow2_7360_orders()
-    exponents = [0,1,2,3,4,69,70,45,46,34,22,10,62,37,38]
-    for r,j in enumerate(exponents):
-        u = lower[j]
-        assert u%15 == r and u <= 81 and (29*2**j)**15 <= 25**15*7360**(u+1)
-    assert 2**(15*148) >= 7360**172
-    assert all(2**(15*k) < 7360**(lower[k]+2) for k in range(1,148))
+def thresholds(con, last):
+    """H_t: every integer at least H_t is a sum of products of t normalized seeds."""
+    bounds = [0, (con.pair-1)*con.odd]
+    for t in range(2, last+1):
+        bounds.append(max(heads(con, t)) + 99*con.corrector**t + con.pair**2*bounds[t-2])
+    return bounds
 
 
-def check_sharpness():
-    """The next positive length penalty among atoms prime to 3 occurs at 7712."""
-    blocks = catalogue()
-    assert (7712,15) in blocks and 7360 % 3 == 1 and 7360 % 25 == 10
-    for n,m in blocks:
-        assert (n%3 == 0 or n**15 == 7360**m or
-                (n*7360)**15 >= 7712**15 * 7360**m), (n,m)
-    assert 7712**15 < 7360**16 and 29**15 < 25**15*7360
-
-
-def check_approximation():
-    """After one large product, remove h short factors from every remaining product."""
-    for h,t,k in ((2,12,156), (3,34079,437762)):
-        modulus = 27**h
-        period = 2*(modulus//3)
-        assert pow(2,period,modulus) == pow(115,period,modulus) == 1
-        tail, rem = divmod(2**(k-6*t)-115**t, modulus)
-        assert rem == 0 and tail >= 34*115**(t-h)
-
-
-def check_columns():
-    lower = pow2_7360_orders()
-    assert len(lower) == chart('pow2')['kmax'] == 256
-    assert all(6*m <= 7*k for k,m in enumerate(lower,1))
-    # From 257 onward, ask for the least order that would exceed ratio 7/6.
-    targets = [m+1 for m in lower] + [7*k//6+1 for k in range(len(lower)+1,348)]
-    products = shortest_products(catalogue(), 27, max(targets))
-    return [k for k,m in enumerate(targets,1)
-            if shortest_joins(products[m])[(1 << k) % 27] <= 1 << k]
-
-
-def six_block_join(t, length):
-    """Expand the six-block threshold construction into (count, factor lengths)."""
-    r, rem = divmod(length, 32**t)
-    assert rem == 0 and t >= 6 and 25*r >= 29*230**t
+def fill(con, t, amount):
+    """Expand amount (a multiple of 2**(shift*t), at least threshold*N**t) into (count, factor lengths)."""
+    r, rem = divmod(amount, 1 << con.shift*t)
+    a, s = con.champion[0] >> con.shift, con.shift
+    assert rem == 0 and t >= con.depth and r >= con.threshold*a**t
     parts = []
     for j in range(t, 1, -2):
-        heads = heads_mod9(j)
-        i, = [i for i,h in enumerate(heads) if h%9 == r%9]
-        prefix = [960]*(t-j)
+        values = heads(con, j)
+        i, = [i for i,h in enumerate(values) if h%9 == r%9]
+        prefix = [con.pair << s]*(t-j)
         if i:
-            parts.append((1, prefix + [7360]*(j-2) + [32*x for x in MOD9_PAIRS[i-1]]))
-        e = (r-heads[i])*pow(51**j, -1, 100) % 100
-        parts.append((e, prefix + [1632]*j))
-        r, rem = divmod(r-heads[i]-e*51**j, 900)
+            parts.extend((1, prefix + [a << s]*(j-2) + [x << s, y << s]) for x,y in con.heads[i-1])
+        e = (r-values[i])*pow(con.corrector**j, -1, 100) % 100
+        parts.append((e, prefix + [con.corrector << s]*j))
+        r, rem = divmod(r-values[i]-e*con.corrector**j, con.pair**2)
         assert rem == 0 and r >= 0
     if t%2:
-        e = r%30
-        parts.append((e, [960]*(t-1) + [7712]))
-        r, rem = divmod(r-e*241, 30)
+        e = r*pow(con.odd, -1, con.pair) % con.pair
+        parts.append((e, [con.pair << s]*(t-1) + [con.odd << s]))
+        r, rem = divmod(r-e*con.odd, con.pair)
         assert rem == 0 and r >= 0
-    parts.append((r, [960]*t))
-    return [(count,factors) for count,factors in parts if count]
+    parts.append((r, [con.pair << s]*t))
+    parts = [(c, factors) for c, factors in parts if c]
+    assert sum(c*prod(factors) for c, factors in parts) == amount
+    return parts
 
 
-def first_at_bound(k, t, b):
-    """Expand a join of order 15t whose excess is impossible before exponent k."""
-    assert t >= 8 and k > 0 and b in (7360, 7712, 7744, 7840)
-    head = [b] + [7360]*(t-1)
+def check_thresholds(con):
+    """The heads meet every class mod 9, and the threshold holds at depth and depth+1 and then by induction."""
+    N, M = con.champion
+    a = N >> con.shift
+    assert N == a << con.shift and a in con.seeds and gcd(a, 3) == 1
+    assert con.pair == 30 and gcd(con.odd, 30) == 1 and con.odd in con.seeds and con.pair in con.seeds
+    assert con.corrector**2 % 9 == 0 and gcd(con.corrector, 10) == 1 and con.corrector in con.seeds
+    assert all(x in con.seeds and y in con.seeds for head in con.heads for x,y in head)
+    for t in range(2, con.depth+3):
+        assert {h % 9 for h in heads(con, t)} == set(range(9))
+    bounds = thresholds(con, con.depth+1)
+    assert all(bounds[t] <= con.threshold*a**t for t in (con.depth, con.depth+1))
+    # After division by a**t, the only variable term, 99*(corrector/a)**t, decreases with t: the step
+    # from t-2 to t holds at depth+2 and so at every later t.
+    t = con.depth+2
+    assert max(heads(con, t)) + 99*con.corrector**t + con.pair**2*con.threshold*a**(t-2) <= con.threshold*a**t
+
+
+def exponent_table(con, lower, gap):
+    """For each residue r mod M, the least chart exponent j with lower[j] = u = r mod M and
+    (threshold 2^j)^M <= N^(u+gap); None where there is none. lower[0] = 0."""
+    N, M = con.champion
+    c = con.threshold
+    table = []
+    for r in range(M):
+        js = [j for j, u in enumerate(lower) if u % M == r and (c.numerator*2**j)**M <= c.denominator**M*N**(u+gap)]
+        table.append(min(js, default=None))
+    return table
+
+
+def uniform_gap(con):
+    """The least gap with an exponent for every residue, its table, and the first exponent from which the
+    construction applies; below it, Figure 2's lower bounds are checked against floor(alpha k) - gap."""
+    N, M = con.champion
+    lower = [0] + [col[0] for col in chart('pow2')['cols']]
+    gap = 1
+    while None in exponent_table(con, lower, gap):
+        gap += 1
+    table = exponent_table(con, lower, gap)
+    top = max(lower[j] for j in table)
+    # From K on, floor(alpha k) - gap - u >= M depth for every u in the table: t >= depth.
+    K = next(k for k in count(1) if 2**(M*k) >= N**(top + M*con.depth + gap))
+    assert all(N**(lower[k]+gap+1) > 2**(M*k) for k in range(1, K)), 'Figure 2 falls short of the gap'
+    return gap, table, K
+
+
+def lowest(con):
+    """The exponents of Figure 2 whose lower bound is floor(alpha k) - gap, and gap: the bound is sharp there,
+    since every column is the catalogue's optimum (check_columns)."""
+    N, M = con.champion
+    gap, _, _ = uniform_gap(con)
+    lower = [col[0] for col in chart('pow2')['cols']]
+    return [k for k, m in enumerate(lower, 1) if N**(m+gap) <= 2**(M*k)]
+
+
+def check_sharpness(con):
+    """Below (runner-up/N) N^t, the only product prime to 3 with order >= M t is N^t itself."""
+    blocks = catalogue()
+    N, M = con.champion
+    n2, m2 = runner_up(blocks)
+    assert n2**M > N**m2
+    # n^M = N^m forces n to be a power of N when an odd prime divides N exactly once.
+    assert any(N % p == 0 and N % (p*p) for p in range(3, N+1, 2))
+    for n, m in blocks:
+        assert n % 3 == 0 or n**M == N**m or n**M * N**m2 >= n2**M * N**m, (n, m)
+    return n2, m2
+
+
+def check_columns(q=243):
+    """Every Figure 2 column is the catalogue's optimum: one more order needs a least sum above 2^k mod q."""
+    lower = [col[0] for col in chart('pow2')['cols']]
+    targets = [m+1 for m in lower]
+    products = shortest_products(catalogue(), q, max(targets))
+    return [k for k,m in enumerate(targets,1)
+            if shortest_joins(products[m])[(1 << k) % q] <= 1 << k]
+
+
+def first_above(numerator, denominator):
+    """The first Figure 2 exponent whose order exceeds numerator/denominator times it, and its join."""
+    cols = chart('pow2')['cols']
+    k = next(k for k, col in enumerate(cols, 1) if denominator*col[0] > numerator*k)
+    m, _, (kind, parts), *_ = cols[k-1]
+    assert kind == 'joins' and sum(prod(n for n, _ in factors) for factors in parts) == 1 << k
+    assert min(sum(u for _, u in factors) for factors in parts) == m
+    return k, m, parts
+
+
+def coin_example(con, numerator=7, denominator=6):
+    """The first exponent at which the coin lemma's two sequences alone beat numerator/denominator."""
+    short, long_ = con.coin
+    M = con.champion[1]
+    s = v2(long_)
+    assert v2(short) >= s and long_ == con.champion[0]
+    a, b = long_ >> s, short >> s
+    for k in count(1):
+        for t in range(k//s, 0, -1):
+            if denominator*M*t <= numerator*k:
+                break
+            if fills(a, b, t, 2**(k-s*t)):
+                digits = coefficients(a, b, t, 2**(k-s*t))
+                assert min(digits) >= 0 and sum(d*short**(t-j)*long_**j for j, d in enumerate(digits)) == 2**k
+                return k, t
+
+
+def coin_threshold(con):
+    """The integer above (b-1)a/(a-b) for the coin lemma's normalized pair."""
+    short, long_ = con.coin
+    s = v2(long_)
+    a, b = long_ >> s, short >> s
+    return (b-1)*a//(a-b) + 1
+
+
+def approximations(con, depth=2, span=100):
+    """Instances of the liminf argument's step for h = 1..depth: one product of the champion's t-th power leaves
+    a multiple of 2**(s t) companion**h at least (the coin bound) times companion**h a**(t-h), which the coin lemma
+    fills with t-h factors before h more copies of the companion. For each h, among h < t <= h+span with the least
+    such k, the t whose k exceeds t log2(N) least."""
+    N, M = con.champion
+    s = v2(N)
+    a, c = N >> s, con.companion >> s
+    assert con.companion == c << s and c % 2 and c % 3 == 0 and gcd(a, c) == 1 and c < a
+    bound = (c-1)*a//(a-c) + 1
+    found = []
+    for h in range(1, depth+1):
+        modulus = c**h
+        best = None
+        for t in range(h+1, h+span+1):
+            least = a**t + bound*modulus*a**(t-h)
+            start = (least-1).bit_length()  # the least e with 2^e >= least
+            target = pow(a, t, modulus)
+            e = next((e for e in range(start, start+modulus) if pow(2, e, modulus) == target), None)
+            # 2^(e+st)/N^t, compared across t by its bits above the leading one
+            if e is not None and (best is None or 2**e*best[2]**best[1] < 2**best[3]*a**t):
+                best = (h, t, a, e)
+        h, t, _, e = best
+        digits = coefficients(a, c, t-h, (2**e - a**t)//modulus)
+        assert min(digits) >= 0 and (2**e - a**t) % modulus == 0
+        assert N**t + c**h*(1 << s*t)*sum(d*c**(t-h-j)*a**j for j, d in enumerate(digits)) == 2**(e+s*t)
+        found.append((h, t, e+s*t))
+    return found
+
+
+def five_part(n):
+    """The largest power of 5 dividing n."""
+    assert n > 0
+    p = 1
+    while n % (5*p) == 0:
+        p *= 5
+    return p
+
+
+def first_at_bound(con, k, t, b):
+    """Expand a join of order M t at 2^k from one product b N^(t-1), copies of the companion's t-th power
+    (modulo the 5-part of absorber^2) and two absorbers times the construction from seeds, or return None when
+    the rest is too small or not divisible."""
+    N, M = con.champion
+    assert b in con.spread and t >= con.depth+2 and k > 0
+    head = [b] + [N]*(t-1)
+    divisor = con.absorber**2
+    modulus = five_part(divisor)
     remaining = 2**k - prod(head)
-    copies = remaining*pow(1728**t, -1, 25) % 25
-    q, remainder = divmod(remaining - copies*1728**t, 960**2)
-    assert remainder == 0
-    parts = [(1, head), (copies, [1728]*t)]
-    parts.extend((c, [960, 960] + factors) for c, factors in six_block_join(t-2, q))
+    copies = remaining*pow(con.companion**t, -1, modulus) % modulus
+    q, remainder = divmod(remaining - copies*con.companion**t, divisor)
+    if remainder or q % (1 << con.shift*(t-2)) or q < con.threshold*N**(t-2):
+        return None
+    parts = [(1, head), (copies, [con.companion]*t)]
+    parts.extend((c, [con.absorber]*2 + factors) for c, factors in fill(con, t-2, q))
     assert sum(c*prod(factors) for c, factors in parts) == 2**k
-    assert 2**(15*(k-1)) < 7360**(15*t-1)
     return [(c, factors) for c, factors in parts if c]
 
 
-def first_joins():
-    """The eight new joins used by the firsts, expanded entirely into known blocks.
-
-    Each row specifies k,j,t,h and product lengths to subtract from 2^k.
-    Then subtract e copies of 2^j·1728^t, with e chosen mod 5^h. The
-    remaining length is 2^j·960^h times a six-block length of depth t-h.
-    """
-    cases = [
-        (261,4,20,3, [[1504,7712]+[2368]*4+[7360]*15]),
-        (270,0,21,0, []),
-        (283,0,22,0, []),
-        (289,7,22,4, [[2528]+[2368]*3+[7360]*19]),
-        (294,12,22,3, [[2432]+[960]*2+[7360]*20, [2368,7840]+[7360]*21]),
-        # (Opus 5.5, 2026-12-01: excess 52 at 314, possible since the antisymmetric sequence of order 17 at 2400)
-        (314,6,24,3, [[7360]*21+[2368]*3+[1552], [7360]*22+[2400]*2+[2,2]]),
-        (318,10,24,3, [[7744]+[2368]*2+[7360]*22, [2368,2432]+[960]*2+[7360]*21]),
-        (342,9,26,3, [[2368]*3+[7360]*24, [2432]+[2368]*2+[960]*2+[7360]*22]),
-    ]
-    joins = {}
-    for k,j,t,h,heads in cases:
-        remaining = (1<<k) - sum(prod(factors) for factors in heads)
-        correction = [1<<j]+[1728]*t
-        e = remaining*pow(prod(correction), -1, 5**h) % (5**h)
-        fixed = [1<<j]+[960]*h
-        length, rem = divmod(remaining-e*prod(correction), prod(fixed))
-        assert rem == 0
-        parts = [(1,factors) for factors in heads] + [(e,correction)]
-        parts.extend((c, fixed+factors) for c,factors in six_block_join(t-h,length))
-        joins[k] = [(c,factors) for c,factors in parts if c]
-        assert sum(c*prod(factors) for c,factors in joins[k]) == 1<<k
-    return joins
+def offset(con, b):
+    """c_b in 0..5 with b = N 2^(c_b) modulo 9."""
+    N = con.champion[0]
+    c, = [c for c in range(6) if (b - N*2**c) % 9 == 0]
+    return c
 
 
-def first_exponents():
-    """Witness and exclude the predecessor of each catalogue first for excesses 43..58."""
-    blocks = catalogue()
-    order = {}
-    for n,m in blocks:
-        order[n] = max(m, order.get(n,0))
-    joins = first_joins()
-    joins[347] = join347()
-    lower = [0]+pow2_7360_orders()
-    start = len(lower)
-    lower.extend([0]*(max(joins)+1-start))
-    for k,parts in joins.items():
-        lower[k] = min(sum(order[n] for n in factors) for _,factors in parts)
-    for k in range(start,len(lower)):
-        lower[k] = max(lower[k], max(lower[j]+lower[k-j] for j in range(1,k//2+1)))
-    excesses = range(43,59)
-    firsts = [next(k for k,m in enumerate(lower) if m-k>=d) for d in excesses]
-    targets = [k-1+d for k,d in zip(firsts,excesses)]
-    products = shortest_products(blocks, 27, max(targets))
-    for k,m in zip(firsts,targets):
-        n = 1<<(k-1)
-        assert shortest_joins(products[m])[n%27] > n
-    return firsts
+def earliest_firsts(con, last=4096):
+    """For each spread length b, the least t at which first_at_bound gives the first of excess M t - k at the
+    earliest exponent k = ceil(d/gamma): N^t < 2^k and 2^(M(k-1)) < N^(M t - 1)."""
+    N, M = con.champion
+    found = []
+    for b in con.spread:
+        for t in count(con.depth+2):
+            k = (N**t).bit_length()  # the least k with 2^k > N^t
+            if k > last:
+                break
+            if 2**(M*(k-1)) < N**(M*t-1) and first_at_bound(con, k, t, b):
+                found.append((b, t, k))
+                break
+    return found
+
+
+def spread_numbers(con):
+    """2^(A_b) = n_b/D for each spread length b: n_b = den b N + num absorber^2 and D = den N^2, with
+    threshold = num/den."""
+    N, M = con.champion
+    num, den = con.threshold.numerator, con.threshold.denominator
+    return [den*b*N + num*con.absorber**2 for b in con.spread], den*N**2
+
+
+def spread_density_above(con, fraction):
+    """Whether sum over the spread of (u - A_b), divided by 6(M - log2 N), exceeds fraction, by integers: with
+    p/q = fraction and B = len(spread), P^(Mq) N^(Bq-6Mp) < 2^(MqB-6M^2 p) D^(BMq), P the product of the n_b."""
+    N, M = con.champion
+    nums, D = spread_numbers(con)
+    B, p, q = len(nums), fraction.numerator, fraction.denominator
+    assert all(n**M*N < 2**M*D**M for n in nums), 'an empty interval'
+    assert B*q >= 6*M*p
+    return prod(nums)**(M*q)*N**(B*q-6*M*p) < 2**(M*q*B-6*M*M*p)*D**(B*M*q)
 
 
 def check():
-    root = Path(__file__).resolve().parents[1]
-    page = (root/'index.html').read_text()
-    for n in (960,1632,1728,7360,7712,7744,7840):
-        half_code, = re.findall(fr'<code id="{n}:15">([0-9A-F]+)</code>', page)
-        check_code(n,15,half_code)
+    con = construction()
+    N, M = con.champion
+    codes = page_codes()
+    for n in lengths(con) + [con.absorber, con.companion, *con.coin, *con.spread]:
+        for code in codes.get((n, M), []):
+            check_code(n, M, code)
+    blocks = catalogue()
+    orders = {}
+    for n, m in blocks:
+        orders[n] = max(m, orders.get(n, 0))
+    for n, factors in con.products:
+        assert prod(factors) == n
+        orders[n] = max(orders.get(n, 0), sum(orders[f] for f in factors))
+    assert all(orders.get(n, 0) >= M for n in lengths(con) + [con.absorber, con.companion, *con.coin, *con.spread])
 
-    assert 1728 == 64*27 and 7360 == 64*115 and 7360**7 < 2**90
-    assert 1728**2 < 3**15  # The second block is shorter in the transfer for every 3-coprime length.
-    t, k = 236, 3034
-    d = coefficients(115,27,t,1 << (k-6*t))
-    assert min(d) >= 0 and sum(x * 1728**(t-j)*7360**j for j,x in enumerate(d)) == 2**k
-    assert t*15 == 3540 and 6*t*15 > 7*k
-    join347()
-    assert 6*405 > 7*347
+    # The coin lemma beats 7/6 for good: N^7 < 2^(6M).
+    assert N**7 < 2**(6*M)
+    k, t = coin_example(con)
+    assert 6*M*t > 7*k
 
     mstar = chart('mstar')
     bounds = [(n,col[1]) for n,col in enumerate(mstar['cols'],1)]
     assert len(bounds) == mstar['nmax'] >= 4096
-    blocks = catalogue()
-    assert (7360,15) in blocks
-    assert rate_gcds(blocks, 7360, 15) == (48, 16)
+    assert rate_gcds(blocks, N, M) == (48, 16)
     for n,m in bounds + blocks:
-        assert n % 3 == 0 or 7360**m <= n**15, (n,m)
-    check_uniform_bound()
-    check_sharpness()
-    check_approximation()
-    heads = (7360, 7712, 7744, 7840)
-    for b, offset, (k, t) in zip(heads, (0, 5, 4, 2), ((758,59), (591,46), (2672,208), (1092,85))):
-        assert (7360*2**offset-b) % 9 == 0
-        assert all(len(factors) == t for _, factors in first_at_bound(k, t, b))
-    # In the density formula, 2**A_b is nums[b]/denom.  All intervals
-    # A_b < x < u are nonempty, and the resulting lower bound exceeds 9/500.
-    denom = 25*7360**2
-    nums = [25*b*7360 + 29*960**2 for b in heads]
-    assert all(n**15*7360 < 2**15*denom**15 for n in nums)
-    assert prod(nums)**750*7360**119 < 2**1785*denom**3000
+        assert n % 3 == 0 or N**m <= n**M, (n,m)
+    check_thresholds(con)
+    uniform_gap(con)
+    check_sharpness(con)
+    approximations(con)
+    assert check_columns() == []
+    first_above(7, 6)
+    assert len({offset(con, b) for b in con.spread}) == len(con.spread)
+    assert [b for b, _, _ in earliest_firsts(con)] == list(con.spread)
+    assert spread_density_above(con, Fraction(2, 125))
+    return con
 
 
 if __name__ == '__main__':
     check()
-    assert check_columns() == [347]
-    first_exponents()

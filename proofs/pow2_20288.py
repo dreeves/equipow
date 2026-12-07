@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Standalone stdlib-only checker for Gemini Neon's 2026-12-06 3-coprime witnesses,
 the raised catalogue dyadic rate 17 / log2(20288) approx 1.188118, and the Figure 2
-advances (index.html#witnesses-20288 and index.html#pow2-rate-20288).
+advances (index.html#witnesses-20288; the rate is index.html#pow2-rate's since Opus 5.5 merged Gemini Neon's
+#pow2-rate-20288 into it on 2026-12-07).
 
 Run from anywhere (standard library only):
     python3 -B -I -S proofs/pow2_20288.py

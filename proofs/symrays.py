@@ -8,7 +8,7 @@ from math import prod
 from pathlib import Path
 import re
 
-from pow2rate import chart, check_code
+from pow2rate import chart, check_code, construction, lengths, uniform_gap
 
 
 def folds(signs,m):
@@ -32,7 +32,8 @@ def diagonal_doublings(j,D,k,d):
 
 @lru_cache(None)
 def chart_intervals():
-    """Certify [0,lo] as exact orders through the finite part of the proof."""
+    """Certify [0,lo] as exact orders at every exponent through K, from which the construction from seeds applies,
+    with lo >= floor(alpha h) - gap (alpha = M/log2 N for the catalogue's champion N:M)."""
     page = (Path(__file__).resolve().parents[1]/'index.html').read_text()
     half_codes = {(int(n),int(m)):h for n,m,h in
              re.findall(r'<code id="(\d+):(\d+)">([0-9A-F]+)</code>',page)}
@@ -51,10 +52,19 @@ def chart_intervals():
             return
         assert rows[n][:2]==[m,m], (n,m)
 
-    for n in (960,1632,7360,7712,7744,7840):
-        check_atom(n,15)
+    con = construction()
+    N, M = con.champion
+    gap, _, K = uniform_gap(con)
+    products = dict(con.products)
+    for n in lengths(con):
+        # A seed that is a product has the sum of its factors' exact orders.
+        factors = products.get(n, (n,))
+        orders = [M] if factors==(n,) else [rows[f][0] for f in factors]
+        assert prod(factors)==n and sum(orders)==M
+        for f,u in zip(factors,orders):
+            check_atom(f,u)
     lower = [0]
-    for k,(lo,hi,why,_) in enumerate(chart('pow2')['cols'][:148],1):
+    for k,(lo,hi,why,_) in enumerate(chart('pow2')['cols'][:K],1):
         # Doubling gives every order through previous+1. A single missing
         # top is supplied by signing the recorded join to attain its minimum.
         step = lo-lower[-1]
@@ -67,20 +77,30 @@ def chart_intervals():
             for term in terms:
                 for n,m in term:
                     check_atom(n,m)
-        assert 2**(15*k)<7360**(lo+2)
+        assert 2**(M*k)<N**(lo+gap+1)
         lower.append(lo)
-    assert len(lower)==149 and lower[148]>=170
+    assert len(lower)==K+1
     return lower
 
 
 def residue_seeds(lower):
-    """Choose a certified exact order for each residue used by the six-block bound."""
-    seeds = [(j,u) for j,u in enumerate(lower) if u<=81 and
-             (29*2**j)**15<=25**15*7360**(u+1)]
-    return [next((j,u) for j,u in seeds if u%15==r) for r in range(15)]
+    """For each residue r modulo M, the first exponent j with exact order u = lower[j] = r (mod M) and
+    (threshold 2^j)^M <= N^(u+gap): the residue inequality of the uniform bound. Every order from M depth + max u
+    on is then reached by the construction, and the orders below it persist from exponent K."""
+    con = construction()
+    N, M = con.champion
+    gap, _, K = uniform_gap(con)
+    c = con.threshold
+    seeds = [(j,u) for j,u in enumerate(lower) if
+             (c.numerator*2**j)**M<=c.denominator**M*N**(u+gap)]
+    table = [next((j,u) for j,u in seeds if u%M==r) for r in range(M)]
+    assert lower[K]>=M*con.depth+max(u for j,u in table)-1
+    return table
 
 
 if __name__ == '__main__':
-    seeds = residue_seeds(chart_intervals())
-    print('Exact orders through exponent 148 and all fifteen large-order residues verified.')
+    lower = chart_intervals()
+    seeds = residue_seeds(lower)
+    M = construction().champion[1]
+    print(f'Exact orders through exponent {len(lower)-1} and all {M} large-order residues verified.')
     print(seeds)

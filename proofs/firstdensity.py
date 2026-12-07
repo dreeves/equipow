@@ -11,7 +11,7 @@ from fractions import Fraction
 from functools import lru_cache
 from math import gcd, prod
 
-from pow2rate import POST_7360, catalogue, chart, check_columns, pow2_7360_orders, product_rows, shortest_joins
+from pow2rate import catalogue, chart, check_columns, construction, fill, five_part, product_rows, shortest_joins, v2
 
 
 def base_blocks():
@@ -26,7 +26,7 @@ def base_blocks():
             lengths, orders = (sum, min) if reason[0] == 'join' else (prod, sum)
             assert lengths(parts) == n and orders(rows[x][0] for x in parts) >= m
             derived.add((n, m))
-        elif m and (n, m) not in POST_7360:
+        elif m:
             kept.add((n, m))
     for k, (m, _, reason, _) in enumerate(chart('pow2')['cols'], 1):
         if reason[0] == 'thue-morse':
@@ -39,32 +39,32 @@ def base_blocks():
             assert all(n == 2**u or (n in rows and rows[n][0] >= u)
                        for factors in parts for n, u in factors)
         derived.add((2**k, m))
-    derived.update((2**k, m) for k, m in enumerate(pow2_7360_orders(), 1))
     return sorted(kept | {(n, m) for n, m in catalogue() if m and (n, m) not in derived})
 
 
-def stationary_sums(blocks, q):
+def stationary_sums(blocks, q, champion):
     """Return normalized least sums s_j(r) and the final order of the period check."""
-    assert q >= 3 and (7360, 15) in blocks
+    N, M = champion
+    assert q >= 3 and champion in blocks
     cofactor = q
     while cofactor % 3 == 0:
         cofactor //= 3
-    assert cofactor == 1 and all(n % 3 == 0 or n**15 >= 7360**u for n, u in blocks)
+    assert cofactor == 1 and all(n % 3 == 0 or n**M >= N**u for n, u in blocks)
     largest = max(u for _, u in blocks)
-    history = deque(maxlen=15)
+    history = deque(maxlen=M)
     matches = 0
     for m, row in enumerate(product_rows(blocks, q)):
-        if len(history) == 15:
+        if len(history) == M:
             old = history[0]
-            equal = all(row[7360*r % q] == 7360*old[r] for r in range(1, q))
+            equal = all(row[N*r % q] == N*old[r] for r in range(1, q))
             matches = matches+1 if equal else 0
         history.append(row)
         if matches == largest:
             break
-    rows = [None]*15
-    for order, row in enumerate(history, m-14):
-        t, j = divmod(order, 15)
-        scale = 7360**t
+    rows = [None]*M
+    for order, row in enumerate(history, m-M+1):
+        t, j = divmod(order, M)
+        scale = N**t
         sums = shortest_joins(row)
         rows[j] = [Fraction(sums[r*scale % q], scale) for r in range(q)]
     return rows, m
@@ -101,74 +101,107 @@ def log_interval(x):
     return Fraction((k+lo/b)*grid//1, grid), Fraction(-(-(k+hi/a)*grid//1), grid)
 
 
+def prefixes(blocks, M):
+    """b_j: the shortest catalogued length prime to 3 of order at least j, or 2^j."""
+    return [min([2**j]+[n for n, u in blocks if n % 3 and u >= j]) for j in range(M)]
+
+
+def complete(con, rest, m, h, b):
+    """Fill rest at order m = M t + j with products (count, factor lengths), or return None. From the lowest bit up,
+    subtract products 2^J absorber^i N^(t-i), i >= h, of valuation J + i v2(absorber) + (t-i) v2(N), with
+    J = j + v2(b), until the rest is divisible by 2^(v2(b) + h v2(absorber) + s (t-h)); then copies of
+    2^J companion^t modulo the odd part of b times the 5-part of absorber^h; then divide by b absorber^h, leaving a
+    multiple of 2^(s (t-h)) for the construction from seeds at depth t-h. rest is a multiple of 3^h (2^k less a least
+    sum in its class modulo 3^h). Factors: 2^J is Thue-Morse of order J, b a prefix of order at least j, the others
+    of order M, so every product has order at least m."""
+    N, M = con.champion
+    t, j = divmod(m, M)
+    s = con.shift
+    J = j + v2(b)
+    need = v2(b) + h*v2(con.absorber) + s*(t-h)
+    assert rest > 0 and rest % 3**h == 0 and t >= h
+    parts = []
+    while rest % (1 << need):
+        low = v2(rest)
+        cuts = [i for i in range(h, t+1) if J + i*v2(con.absorber) + (t-i)*v2(N) == low]
+        cut = [1 << J] + [con.absorber]*max(cuts, default=0) + [N]*(t-max(cuts, default=0))
+        if not cuts or rest < prod(cut):
+            return None
+        parts.append((1, cut))
+        rest -= prod(cut)
+    modulus = (b >> v2(b))*five_part(con.absorber)**h
+    correction = [1 << J] + [con.companion]*t
+    assert gcd(prod(correction), modulus) == 1
+    copies = rest*pow(prod(correction), -1, modulus) % modulus
+    tail, remainder = divmod(rest - copies*prod(correction), b*con.absorber**h)
+    if remainder or tail % (1 << s*(t-h)) or t-h < con.depth or tail < con.threshold*N**(t-h):
+        return None
+    parts.append((copies, correction))
+    parts.extend((c, [b] + [con.absorber]*h + factors) for c, factors in fill(con, t-h, tail))
+    return [(c, factors) for c, factors in parts if c]
+
+
 def density_bounds(blocks, h):
     """Enclose the natural density with necessary and sufficient tests modulo 3^h."""
-    assert h >= 1 and (2368, 13) in blocks
+    con = construction()
+    N, M = con.champion
+    assert h >= 1
     q = 3**h
-    rows, _ = stationary_sums(blocks, q)
-    lo_L, hi_L = log_interval(7360)
+    rows, _ = stationary_sums(blocks, q, con.champion)
+    lo_L, hi_L = log_interval(N)
+    rho = Fraction(con.absorber, N)
     lower = upper = 0
-    for j, row in enumerate(rows):
-        # The side prefix supplies the last j orders after removing h factors
-        # of length 960. For j=13, an order-13 sequence of length prime to 3 is shorter.
-        prefix = 2368 if j == 13 else 2**j
-        tail = Fraction(29*prefix, 25)*Fraction(960, 7360)**h
-        offsets = [(j-1)*L/15 for L in (lo_L, hi_L)]
+    for j, (row, b) in enumerate(zip(rows, prefixes(blocks, M))):
+        # complete() fills at the cost of the construction's threshold after removing h absorbers, plus at most
+        # one 2-adic cut 2^(j+v2(b)) rho^i N^t for each i > j+h: its bits run from the least sum's up.
+        tail = con.threshold*b*rho**h + 2**(j+v2(b))*rho**(j+h+1)/(1-rho)
+        offsets = [(j-1)*L/M for L in (lo_L, hi_L)]
         for r, head in enumerate(row):
             if gcd(r, q) != 1:
                 continue
-            # A positive interval has width 1+(j-1)L/15-log2(length).
-            if head**15*7360 < 2**15*7360**j:
+            # A positive interval has width 1+(j-1)L/M-log2(length).
+            if head**M*N < 2**M*N**j:
                 upper += 1+max(offsets)-log_interval(head)[0]
             filled = head+tail
-            if filled**15*7360 < 2**15*7360**j:
+            if filled**M*N < 2**M*N**j:
                 lower += 1+min(offsets)-log_interval(filled)[1]
     period = 2*q//3
-    return lower/(period*(15-lo_L)), upper/(period*(15-hi_L))
+    return lower/(period*(M-lo_L)), upper/(period*(M-hi_L))
 
 
 def finite_orders(last):
-    """Certify the catalogue optimum at each exponent through last using q≤243."""
-    base = pow2_7360_orders()
-    assert last >= len(base) and check_columns() == [347]
+    """Certify the catalogue optimum at each exponent through last using q<=243."""
+    con = construction()
+    N, M = con.champion
+    base = [col[0] for col in chart('pow2')['cols']]
+    assert last >= len(base) and check_columns() == []
     blocks = base_blocks()
-    prefixes = [min([2**j]+[n for n, u in blocks if n % 3 and u >= j]) for j in range(15)]
+    least = prefixes(blocks, M)
     orders = [0, *base]+[None]*(last-len(base))
-    # The all-exponent bound leaves just m and m-1. Update the largest m
-    # satisfying 7360**m <= 2**(15*k) using integers.
+    # Start each exponent at the largest m with N**m <= 2**(M*k), the catalogue's bound, using integers.
     pending = {}
     m, power = 0, 1
     for k in range(1, last+1):
-        while power*7360 <= 1 << (15*k):
+        while power*N <= 1 << (M*k):
             m += 1
-            power *= 7360
+            power *= N
         if k > len(base):
             pending[k] = m
     for h in range(2, 6):
         q = 3**h
-        sums, end = stationary_sums(blocks, q)
-        for k, m in tuple(pending.items()):
-            if m < end:
-                continue
-            t, j = divmod(m, 15)
-            r = pow(2, k, q)*pow(7360, -t, q) % q
-            head = sums[j][r]*7360**t
-            assert head.denominator == 1
-            remaining = 2**k-head.numerator
-            if remaining < 0:
-                orders[k] = m-1
-            elif remaining == 0:
+        sums, end = stationary_sums(blocks, q, con.champion)
+        def head(k, m):
+            t, j = divmod(m, M)
+            value = sums[j][pow(2, k, q)*pow(N, -t, q) % q]*N**t
+            assert value.denominator == 1
+            return value.numerator
+        for k in [k for k, m in pending.items() if m >= end]:
+            m = pending[k]
+            while head(k, m) > 2**k:  # no join of order m: try one less
+                m -= 1
+            pending[k] = m
+            if head(k, m) == 2**k or complete(con, 2**k - head(k, m), m, h, least[m % M]):
                 orders[k] = m
-            elif t >= h+6:
-                b = prefixes[j]
-                odd_part = b//gcd(b, 2**j)  # The chosen prefix b is at most 2**j.
-                modulus = odd_part*5**h
-                correction = 2**j*1728**t
-                copies = remaining*pow(correction, -1, modulus) % modulus
-                tail, rem = divmod(remaining-copies*correction, b*960**h)
-                if rem == 0 and tail % 32**(t-h) == 0 and 25*tail >= 29*7360**(t-h):
-                    orders[k] = m
-            if orders[k] is not None:
                 del pending[k]
     assert not pending, ('undecided exponents', list(pending))
     return orders
@@ -176,9 +209,9 @@ def finite_orders(last):
 
 if __name__ == '__main__':
     lo, hi = density_bounds(base_blocks(), 8)
-    assert Fraction('0.0309136') < lo < hi < Fraction('0.0309137')
+    assert Fraction('0.0276128') < lo < hi < Fraction('0.0276129')
     orders = finite_orders(4096)
-    assert orders[-1] == 4096+686
+    assert orders[-1] == 4096+769
     print('d k')
     previous = 0
     for k, m in enumerate(orders):

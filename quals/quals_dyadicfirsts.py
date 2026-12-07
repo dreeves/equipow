@@ -1,4 +1,5 @@
 """Verify the finite unrestricted dyadic excess bounds, independently of the catalogue optimum."""
+from functools import cache
 from math import comb, prod
 from pathlib import Path
 import sys
@@ -24,6 +25,67 @@ def frozen_changes():
             'print(json.dumps([ch(previous,first),ch(first,current)]))')
     with qi.frozen_tree(qi.BEFORE_BATCH) as root:
         return json.loads(subprocess.run([sys.executable,'-B','-c',code],cwd=root,capture_output=True,text=True,check=True).stdout)
+
+FROZEN = '''
+import json, sys
+sys.path.insert(0, 'proofs')
+import symfirsts
+# That day's certificates are checked by that day's symfirsts.py, whose tails (six blocks of order 15) today's checker
+# does not read: take the exponents its proofs/symfirsts.json records.
+recorded = frozenset(k for row in json.load(open('proofs/symfirsts.json')) for k in row[0])
+symfirsts.certified = lambda: recorded
+from dyadicfirsts import closed_rows, seeds, reflected_records, reflected_excess, verify, first_possible
+S = seeds()
+nonsplit = [s for s in S if not s[3].startswith('split')]
+regular = [s for s in S if not s[3].startswith(('split-odd', 'split-entropy'))]
+first_odd = {(622, 726), (627, 732), (633, 739), (651, 762)}
+first = regular + [s for s in S if s[3] == 'split-odd' and s[:2] in first_odd]
+pre_entropy = [s for s in S if 'entropy' not in s[3]]
+original = {(590, 689), (596, 696), (600, 701), (610, 712)}
+baseline = [s for s in S if 'entropy' not in s[3] or s[:2] in original]
+fillers = {(598, 699), (607, 709)}
+tables = {'nonsplit': closed_rows(nonsplit), 'regular': closed_rows(regular), 'first': closed_rows(first),
+          'pre_entropy': closed_rows(pre_entropy), 'baseline': closed_rows(baseline),
+          'fillers': closed_rows([s for s in S if s[:2] not in fillers]), 'all': closed_rows()}
+def reflected(rows, direct=None):
+    records, active = reflected_records(rows, direct)
+    return [len(records), len(active), max(records)-len(records)+len(active), [[k, records[k]] for k in sorted(active)]]
+best = reflected_excess(tables['regular'])
+out = {'rows': {name: [list(r) for r in rows] for name, rows in tables.items()},
+       'reflected': {'earlier': reflected(tables['nonsplit'], nonsplit),
+                     'ordinary': reflected(tables['regular'], [s for s in regular if s[3] != 'split-mirror']),
+                     'regular': reflected(tables['regular'], regular),
+                     'first': reflected(tables['first'], first),
+                     'before': reflected(tables['pre_entropy'], [s for s in pre_entropy if s[3] != 'split-odd-mirror']),
+                     'pre_entropy': reflected(tables['pre_entropy'], pre_entropy),
+                     'baseline': reflected(tables['baseline'], baseline),
+                     'all': reflected(tables['all'])},
+       'split_best': {k: k+best[k] for k in (634, 638, 641, 646, 648, 652, 661, 665, 674, 678)},
+       'brackets': [[d, first_possible(d), k] for d, c, k, *_ in verify()],
+       'verify': [[d, c, k] for d, c, k, *_ in verify()]}
+print(json.dumps(out))
+'''
+
+
+@cache
+def before_gemini():
+    """The tables that the pinned quals compare with, by today's dyadicfirsts.py on the data of quals_index.BEFORE_GEMINI
+    (FROZEN, run in qi.frozen_tree; Opus 5.5, 2026-12-07): numbers that never move. That day's symfirsts certificates
+    are taken as its proofs/symfirsts.json records them, since today's checker does not read their six-block tails."""
+    import json, subprocess
+    sys.path.insert(0, str(ROOT/'quals'))
+    import quals_index as qi
+    with qi.frozen_tree(qi.BEFORE_GEMINI) as root:
+        run = subprocess.run([sys.executable,'-B','-c',FROZEN],cwd=root,capture_output=True,text=True)
+    assert run.returncode == 0, run.stderr[-2000:]
+    return json.loads(run.stdout)
+
+
+def no_later(test, today, then):
+    """Today's table reaches each excess of the earlier table at the same exponent or earlier."""
+    test.assertTrue(all(a[0]==b[0] and a[2]<=b[2] for a,b in zip(today,then)))
+    test.assertGreaterEqual(len(today),len(then))
+
 
 class DyadicFirsts(unittest.TestCase):
     def test_product_radix_has_the_sum_of_its_factors_exact_orders(self):
@@ -95,13 +157,20 @@ class DyadicFirsts(unittest.TestCase):
         old=closed_rows(earlier)
         new=closed_rows([s for s in seeds() if not s[3].startswith(('split-odd','split-entropy'))])
         expected={107,108,109,110,112,113,114,115,116,117,118,119,121,125,127,129,131}
-        self.assertEqual({d for (d,c,k,*_),row in zip(old,new) if k>row[2]},expected)
         self.assertTrue(all(0<=a[2]-b[2]<=1 for a,b in zip(old,new)))
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The sequences of
+        # 2026-12-05 and 06 moved the catalogue firsts of these excesses before the constructions, so the table rows
+        # below are pinned on before_gemini()'s tables (today's code on the data of quals_index.BEFORE_GEMINI, where
+        # they are exactly those pinned here until then), and today's rows may only be earlier.
+        then=before_gemini()['rows']
+        self.assertEqual({d for (d,c,k,*_),row in zip(then['nonsplit'],then['regular']) if k>row[2]},expected)
+        self.assertTrue(all(0<=a[2]-b[2]<=1 for a,b in zip(then['nonsplit'],then['regular'])))
+        no_later(self,new,then['regular'])
         from dyadicfirsts import reflected_excess
         best=reflected_excess(new)
-        for k,m in ((634,740),(638,745),(641,749),(646,755),(648,758),
-                    (652,763),(661,773),(665,778),(674,788),(678,793)):
-            self.assertEqual(k+best[k],m)
+        pairs={634:740,638:745,641:749,646:755,648:758,652:763,661:773,665:778,674:788,678:793}
+        self.assertEqual({int(k):m for k,m in before_gemini()['split_best'].items()},pairs)
+        self.assertTrue(all(k+best[k]>=m for k,m in pairs.items()))
 
     def test_new_reflected_seams_have_one_center_and_an_exact_side_marker(self):
         from dyadicfirsts import check_seed, seeds, split_cases, split_recipe
@@ -171,7 +240,12 @@ class DyadicFirsts(unittest.TestCase):
                 self.assertEqual(sum(j for b,j in factors)+last,row[1])
                 self.assertEqual(end%(1<<last),0)
             previous=closed_rows([s for s in seeds() if 'entropy' not in s[3]])
-            self.assertEqual(previous[d-1][2],k)
+            # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The sequences of
+            # 2026-12-05 and 06 moved the catalogue firsts of these excesses before the constructions, so the table rows
+            # below are pinned on before_gemini()'s tables (today's code on the data of quals_index.BEFORE_GEMINI, where
+            # they are exactly those pinned here until then), and today's rows may only be earlier.
+            self.assertEqual(before_gemini()['rows']['pre_entropy'][d-1][2],k)
+            no_later(self,previous,before_gemini()['rows']['pre_entropy'])
 
     def test_prime_five_prefix_shortens_the_first_for_excess_101(self):
         from dyadicfirsts import seeds, split_cases, tile_coefficients, check_seed, closed_rows
@@ -191,8 +265,14 @@ class DyadicFirsts(unittest.TestCase):
         factors,left,last=check_seed(*choices[0])
         self.assertEqual((tail,sum(j for b,j in factors)+last),(left,m))
         current=closed_rows([s for s in seeds() if 'entropy' not in s[3]])
-        self.assertEqual(current[100][2],601)
-        self.assertEqual(current[102][2:],(614,717,0,'product','2,101'))
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The sequences of
+        # 2026-12-05 and 06 moved the catalogue firsts of these excesses before the constructions, so the table rows
+        # below are pinned on before_gemini()'s tables (today's code on the data of quals_index.BEFORE_GEMINI, where
+        # they are exactly those pinned here until then), and today's rows may only be earlier.
+        then=before_gemini()['rows']['pre_entropy']
+        self.assertEqual(then[100][2],601)
+        self.assertEqual(then[102][2:],[614,717,0,'product','2,101'])
+        no_later(self,current,then)
 
     def test_reflected_odd_width_joins_keep_their_exact_side_and_center(self):
         from dyadicfirsts import check_seed, seeds, split_cases, split_recipe
@@ -239,9 +319,15 @@ class DyadicFirsts(unittest.TestCase):
         self.assertFalse(allowed_stencil(h,P,False))
         from dyadicfirsts import closed_rows
         current=closed_rows([s for s in seeds() if 'entropy' not in s[3] or s[:2] in original])
-        self.assertEqual([s[2] for s in current[98:103]],[590,596,600,609,613])
-        self.assertEqual(current[101][5:],('product','2,100'))
-        self.assertEqual(current[102][5:],('product','2,101'))
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The sequences of
+        # 2026-12-05 and 06 moved the catalogue firsts of these excesses before the constructions, so the table rows
+        # below are pinned on before_gemini()'s tables (today's code on the data of quals_index.BEFORE_GEMINI, where
+        # they are exactly those pinned here until then), and today's rows may only be earlier.
+        then=before_gemini()['rows']['baseline']
+        self.assertEqual([s[2] for s in then[98:103]],[590,596,600,609,613])
+        self.assertEqual(then[101][5:],['product','2,100'])
+        self.assertEqual(then[102][5:],['product','2,101'])
+        no_later(self,current,then)
 
     def test_mixed_strides_preserve_the_previous_entropy_receipts(self):
         from dyadicfirsts import seeds, split_cases, check_seed, closed_rows
@@ -260,8 +346,14 @@ class DyadicFirsts(unittest.TestCase):
         self.assertEqual(new,[(595,695),(598,699),(599,700),(607,709),(608,710)])
         fillers={(598,699),(607,709)}
         current=closed_rows([s for s in seeds() if s[:2] not in fillers])
-        self.assertEqual([s[2] for s in current[98:107]],[590,595,599,608,612,621,625,632,636])
-        self.assertEqual([s[6] for s in current[104:107]],['2,103','6,100','6,101'])
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The sequences of
+        # 2026-12-05 and 06 moved the catalogue firsts of these excesses before the constructions, so the table rows
+        # below are pinned on before_gemini()'s tables (today's code on the data of quals_index.BEFORE_GEMINI, where
+        # they are exactly those pinned here until then), and today's rows may only be earlier.
+        then=before_gemini()['rows']['fillers']
+        self.assertEqual([s[2] for s in then[98:107]],[590,595,599,608,612,621,625,632,636])
+        self.assertEqual([s[6] for s in then[104:107]],['2,103','6,100','6,101'])
+        no_later(self,current,then)
 
     def test_products_of_literal_fillers_reach_the_required_order(self):
         from dyadicfirsts import filler_length, seeds, check_seed, closed_rows
@@ -275,8 +367,14 @@ class DyadicFirsts(unittest.TestCase):
             factors,tail,last=check_seed(*row)
             self.assertEqual(sum(u for _,u in factors)+last,m)
         current=closed_rows()
-        self.assertEqual([s[2] for s in current[98:107]],[590,595,598,607,611,620,624,632,635])
-        self.assertEqual([s[6] for s in current[102:107]],['2,101','2,102','2,103','5,101','6,101'])
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The sequences of
+        # 2026-12-05 and 06 moved the catalogue firsts of these excesses before the constructions, so the table rows
+        # below are pinned on before_gemini()'s tables (today's code on the data of quals_index.BEFORE_GEMINI, where
+        # they are exactly those pinned here until then), and today's rows may only be earlier.
+        then=before_gemini()['rows']['all']
+        self.assertEqual([s[2] for s in then[98:107]],[590,595,598,607,611,620,624,632,635])
+        self.assertEqual([s[6] for s in then[102:107]],['2,101','2,102','2,103','5,101','6,101'])
+        no_later(self,current,then)
 
     def test_scaled_prefix_has_the_checked_height_and_order(self):
         # Replicata: multiply each displayed factor directly in Z[x] at small orders.
@@ -350,9 +448,23 @@ class DyadicFirsts(unittest.TestCase):
         catalogue=[tuple(map(int,s.split())) for s in (ROOT/'pagedata/pow2-firsts.txt').read_text().splitlines()[1:]]
         self.assertEqual([(d,c) for d,c,*_ in rows],catalogue)
         improved=[(d,c,k) for d,c,k,*_ in rows if k<c]
-        self.assertTrue(set(range(112,687)) <= {d for d,c,k in improved})
-        self.assertLessEqual(dict((d,k) for d,c,k in improved)[119],712)
-        self.assertLessEqual(improved[-1][2],3078)
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The pins below hold
+        # on before_gemini()'s table (until then on today's); today the improved excesses are one unbroken range, and
+        # the page's paragraph that links the table states their count and both ends.
+        then=[(d,c,k) for d,c,k in before_gemini()['verify'] if k<c]
+        self.assertTrue(set(range(112,687)) <= {d for d,c,k in then})
+        self.assertLessEqual(dict((d,k) for d,c,k in then)[119],712)
+        self.assertLessEqual(then[-1][2],3078)
+        no_later(self,rows,before_gemini()['verify'])
+        ds=[d for d,c,k in improved]
+        self.assertEqual(ds,list(range(ds[0],ds[-1]+1)))
+        import re
+        page=(ROOT/'index.html').read_text()
+        body,=[b for b in re.findall(r'<details class="ai">.*?</details>',page,re.S) if 'id="dyadic-sharp"' in b]
+        para,=[x for x in re.findall(r'<p>(.*?)</p>',body,re.S) if 'href="pagedata/dyadic-firsts.txt"' in x]
+        numbers=re.findall(r'\d+',re.sub(r'<[^>]*>','',para))
+        for n in (len(improved),ds[0],ds[-1]):
+            self.assertIn(str(n),numbers)
 
     def test_first_possible_against_the_actual_three_class_slots(self):
         from dyadicfirsts import first_possible
@@ -377,28 +489,39 @@ class DyadicFirsts(unittest.TestCase):
         # 2026-12-02: the approved upper-bound label also applies to the command-line report.
         self.assertEqual(lines[0].split(),['excess','first_possible_k','unrestricted_k_upper_bound'])
         rows=[tuple(map(int,s.split())) for s in lines[1:]]
-        self.assertEqual([r[0] for r in rows],list(range(1,687)))
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. One row for each
+        # excess of the catalogue's table (686 until then), the last row the table's; the pins of 2026-12-02 hold on
+        # before_gemini()'s rows.
+        table=[tuple(map(int,s.split()[:3])) for s in (ROOT/'pagedata/dyadic-firsts.txt').read_text().splitlines()[1:]]
+        self.assertEqual([r[0] for r in rows],list(range(1,len(table)+1)))
         self.assertTrue(all(lo<=hi for _,lo,hi in rows))
+        from dyadicfirsts import first_possible
+        self.assertEqual(rows[-1],(table[-1][0],first_possible(table[-1][0]),table[-1][2]))
         # The older direct head at 670 remains checked after the stronger
         # product of the length-2^13 and length-2^648 sequences superseded it.
         from dyadicfirsts import closed_rows, seeds
         self.assertIn((670,782,15,'heads','112'),seeds())
-        historical=closed_rows([s for s in seeds() if not s[3].startswith('split')])
-        self.assertEqual(historical[111][2],661)
-        self.assertEqual(rows[111],(112,433,660))
-        self.assertEqual(rows[-1],(686,2625,3078))
+        self.assertEqual(before_gemini()['rows']['nonsplit'][111][2],661)
+        self.assertEqual(before_gemini()['brackets'][111],[112,433,660])
+        self.assertEqual(before_gemini()['brackets'][-1],[686,2625,3078])
+        self.assertTrue(all(r[2]<=b[2] for r,b in zip(rows,before_gemini()['brackets'])))
 
     def test_six_variable_valuation_recipes_total_their_dyadic_lengths(self):
         from dyadicfirsts import closed_rows, seeds, tile_recipe
         expected={106:634,107:638,108:641,109:646,110:648,111:652}
         # The first six reflected recipes remain individually certified even
         # where a shorter unrestricted sequence now moves the table's first.
-        data=closed_rows([s for s in seeds() if not s[3].startswith('split')])
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The rows that the six
+        # recipes give are pinned on before_gemini()'s table (until then on today's, where the catalogue now reaches
+        # these excesses first); each recipe's v is its seed's.
+        data=before_gemini()['rows']['nonsplit']
         for d,k in expected.items():
             _,cat,stored,m,v,kind,code=data[d-1]
             self.assertLess(k,int(cat))
             self.assertEqual((int(stored),int(m),kind,int(code)),(k,k+d,'mirror',d))
-            stages,tail=tile_recipe(d,k,k+d,int(v),True)
+            seed,=[s for s in seeds() if s[:2]==(k,k+d) and s[3]=='mirror']
+            self.assertEqual((seed[2],seed[4]),(v,str(d)))
+            stages,tail=tile_recipe(d,k,k+d,seed[2],True)
             total,scale=0,1
             for b,n,_ in stages:
                 total+=scale*n
@@ -493,75 +616,51 @@ class DyadicFirsts(unittest.TestCase):
         self.assertEqual(w[::-1],[-s for s in w])
         self.assertEqual(jet[:15],[0]*15)
         self.assertNotEqual(jet[15],0)
-        rows=closed_rows([s for s in seeds() if not s[3].startswith('split')])
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The four products
+        # with 8192:15 are pinned on before_gemini()'s table (until then on today's), and today's rows may only be
+        # earlier.
+        rows=before_gemini()['rows']['nonsplit']
+        no_later(self,closed_rows([s for s in seeds() if not s[3].startswith('split')]),rows)
         for d,k in ((112,661),(113,665),(114,674),(115,678)):
             row=rows[d-1]
-            self.assertEqual(row[2:],(k,k+d,0,'product',f'2,{d-2}'))
+            self.assertEqual(row[2:],[k,k+d,0,'product',f'2,{d-2}'])
             self.assertEqual(row[2],13+rows[d-3][2])
             self.assertEqual(row[3],15+rows[d-3][3])
 
     def test_reflected_orders_cover_the_intervals_between_firsts(self):
-        from dyadicfirsts import closed_rows, reflected_records, seeds
-        earlier=[s for s in seeds() if not s[3].startswith('split')]
-        old=closed_rows(earlier)
-        records,active=reflected_records(old,earlier)
-        self.assertEqual(len(records),557)
-        self.assertEqual(len(active),107)
-        self.assertEqual(max(records)-len(records)+len(active),2628)
-        certified=[(k,records[k]) for k in sorted(active) if k>=634]
-        self.assertEqual(certified,[(634,740),(638,745),(641,749),(646,755),(648,758),
-                                    (652,763),(661,773),(665,778),(674,788),(678,793)])
-        regular=[s for s in seeds() if not s[3].startswith(('split-odd','split-entropy'))]
-        rows=closed_rows(regular)
-        ordinary=[s for s in regular if s[3]!='split-mirror']
-        records,active=reflected_records(rows,ordinary)
-        self.assertEqual((len(records),len(active),max(records)-len(records)+len(active)),
-                         (557,99,2620))
-        self.assertEqual([(k,records[k]) for k in sorted(active) if k>=634],
-                         [(634,740),(652,763)])
-        records,active=reflected_records(rows,regular)
-        self.assertEqual((len(records),len(active),max(records)-len(records)+len(active)),
-                         (557,110,2631))
-        self.assertEqual([(k,records[k]) for k in sorted(active) if k>=634],
-                         [(634,740),(637,744),(645,754),(652,763),(660,772),(664,777),
-                          (673,787),(677,792),(682,798),(688,805),(696,815),(709,830),(770,901)])
+        from dyadicfirsts import closed_rows, reflected_records
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. Every count below,
+        # for each family of seeds, is pinned on before_gemini()'s tables, where today's code gives exactly the numbers
+        # pinned here until then on today's data; today's counts are those that #finite-reflections states.
+        R=before_gemini()['reflected']
+        def check(name,counts,since,expected,pairs=False):
+            self.assertEqual(R[name][:3],list(counts))
+            got=[(k,m) for k,m in R[name][3] if k>=since]
+            self.assertEqual(got if pairs else [k for k,m in got],expected)
+        check('earlier',(557,107,2628),634,[(634,740),(638,745),(641,749),(646,755),(648,758),
+                                            (652,763),(661,773),(665,778),(674,788),(678,793)],True)
+        check('ordinary',(557,99,2620),634,[(634,740),(652,763)],True)
+        check('regular',(557,110,2631),634,[(634,740),(637,744),(645,754),(652,763),(660,772),(664,777),
+                                            (673,787),(677,792),(682,798),(688,805),(696,815),(709,830),(770,901)],True)
         # Before the four cubically zero extensions, four more catalogue
         # witnesses still attained the record. Those sign sequences survive.
-        first_odd={(622,726),(627,732),(633,739),(651,762)}
-        first=regular+[s for s in seeds() if s[3]=='split-odd' and s[:2] in first_odd]
-        rows=closed_rows(first)
-        records,active=reflected_records(rows,first)
-        self.assertEqual((len(records),len(active),max(records)-len(records)+len(active)),
-                         (557,106,2627))
-        self.assertEqual([k for k in sorted(active) if k>=620],
-                         [637,645,660,664,673,677,682,688,696,709,770])
-        pre_entropy=[s for s in seeds() if 'entropy' not in s[3]]
-        rows=closed_rows(pre_entropy)
-        before=[s for s in pre_entropy if s[3]!='split-odd-mirror']
-        records,active=reflected_records(rows,before)
-        self.assertEqual((len(records),len(active),max(records)-len(records)+len(active)),
-                         (557,102,2623))
-        self.assertEqual([k for k in sorted(active) if k>=598],
-                         [637,645,660,664,673,677,682,688,696,709,770])
-        records,active=reflected_records(rows,pre_entropy)
-        self.assertEqual((len(records),len(active),max(records)-len(records)+len(active)),
-                         (557,109,2630))
-        self.assertEqual([k for k in sorted(active) if k>=598],
-                         [611,626,633,637,640,645,647,651,660,664,673,677,682,688,691,696,709,770])
-        original={(590,689),(596,696),(600,701),(610,712)}
-        baseline=[s for s in seeds() if 'entropy' not in s[3] or s[:2] in original]
-        rows=closed_rows(baseline)
-        records,active=reflected_records(rows,baseline)
-        self.assertEqual((len(records),len(active),max(records)-len(records)+len(active)),
-                         (557,107,2628))
-        self.assertEqual([k for k in sorted(active) if k>=590],
-                         [626,633,637,640,645,647,651,660,664,673,677,682,688,691,696,709,770])
+        check('first',(557,106,2627),620,[637,645,660,664,673,677,682,688,696,709,770])
+        check('before',(557,102,2623),598,[637,645,660,664,673,677,682,688,696,709,770])
+        check('pre_entropy',(557,109,2630),598,
+              [611,626,633,637,640,645,647,651,660,664,673,677,682,688,691,696,709,770])
+        check('baseline',(557,107,2628),590,
+              [626,633,637,640,645,647,651,660,664,673,677,682,688,691,696,709,770])
+        check('all',(557,104,2625),590,[640,645,647,651,660,664,673,677,682,688,691,696,709,770])
         rows=closed_rows()
         records,active=reflected_records(rows)
-        self.assertEqual((len(records),len(active),max(records)-len(records)+len(active)),
-                         (557,104,2625))
-        self.assertEqual([k for k in sorted(active) if k>=590],
-                         [640,645,647,651,660,664,673,677,682,688,691,696,709,770])
+        import re
+        para,=re.findall(r'<p id="finite-reflections">(.*?)</p>',(ROOT/'index.html').read_text(),re.S)
+        numbers=re.findall(r'\d+',re.sub(r'<[^>]*>','',para))
+        start=min(k for d,c,k,*_ in rows if k<c)
+        self.assertTrue(all(k<start for k in active))
+        for n in (len(records),len(active),max(records)-len(records),max(records)-len(records)+len(active),
+                  max(records),start):
+            self.assertIn(str(n),numbers)
         # Every non-record exponent extends an earlier exact sequence by one
         # order. A repeated exponent takes the largest reported excess.
         table={0:0}

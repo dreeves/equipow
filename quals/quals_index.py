@@ -212,6 +212,9 @@ def mstar_of(src):
 # there's a best-of-all-worlds way to make these less wolf-crying, that would be good"): the morning of that day,
 # before the bandit's first batch (2400:17 and sixteen more).  A control's numbers there never move.
 BEFORE_BATCH = '38cb052'
+# The last commit before Gemini Neon's sequences of 2026-12-06 (6880:15 to 21760:17), whose catalogue champion was
+# 7360:15 (Opus 5.5, 2026-12-07): the controls of the quals that those sequences moved run today's code on its data.
+BEFORE_GEMINI = 'a70c447'
 
 
 def at_commit(commit, path):

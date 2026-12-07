@@ -1,24 +1,24 @@
 """Check the centered sequences in index.html#symfirsts using Python 3.
 
 Each JSON row gives exponents, a side-order discount, a center product,
-side products with multiplicities, and an optional six-block remainder.
+side products with multiplicities, and an optional remainder [h,b,u] that
+firstdensity.complete fills with products of the construction from seeds.
 A product [a,[length,order],...] contains the listed factors together with
-a+floor(requested_order/15) copies of the length-7360 order-15 sequence.
+a+floor(requested_order/M) copies of the catalogue champion N:M (20288:17).
 Run python3 -B proofs/symfirsts.py from any directory.
 """
 from functools import cache
-from math import gcd, inf, prod
+from math import prod
 from pathlib import Path
 import json
 
 from catalogue_cancellation import codes
-from firstdensity import base_blocks
-from pow2rate import MOD9_PAIRS, heads_mod9, shortest_joins
+from firstdensity import base_blocks, complete
+from pow2rate import construction, lengths
 from sharpdyadic import certified_length
 from symcenters import coefficients
 
 ROOT = Path(__file__).resolve().parents[1]
-SIX = (960,1632,7360,7712,7744,7840)
 
 
 def wraps(p,q,m):
@@ -49,59 +49,35 @@ def check_atom(n,u):
 
 
 @cache
-def last_digits():
-    """Least sums of normalized lengths of individual sequences in each class modulo 30."""
-    edges = [inf]*30
-    for n in SIX:
-        c = n//32
-        edges[c%30] = min(c,edges[c%30])
-    return shortest_joins(edges)
-
-
-@cache
 def power(n,j):
     return n**j
 
 
-def six_products(t,length):
-    """Yield counts and factorizations as (length,exponent) pairs.
-
-    The mod-9 and mod-100 digits are the six-block construction. At the last
-    factor a minimum in the residue mod 30 also accepts short remainders.
-    """
-    assert t>=0 and length>=0
-    r, rem = divmod(length,32**t)
-    assert rem==0
-    for j in range(t,1,-2):
-        heads = heads_mod9(j)
-        i, = [i for i,n in enumerate(heads) if n%9==r%9]
-        e = (r-heads[i])*pow(51**j,-1,100)%100
-        r,rem = divmod(r-heads[i]-e*51**j,900)
-        assert r>=0 and rem==0
-        if i:
-            a,b = MOD9_PAIRS[i-1]
-            yield 1,((960,t-j),(7360,j-2),(32*a,1),(32*b,1))
-        if e:
-            yield e,((960,t-j),(1632,j))
-    if t%2:
-        small = last_digits()[r%30]
-        assert r>=small
-        r = (r-small)//30
-        while small:
-            n = next(n for n in SIX if small-n//32==last_digits()[(small-n//32)%30])
-            yield 1,((960,t-1),(n,1))
-            small -= n//32
-    if r:
-        yield r,((960,t),)
-
-
 def factorization(factors,order):
+    N,M = construction().champion
     offset,*rest = factors
-    copies = order//15+offset
+    copies = order//M+offset
     assert copies>=0
     for n,u in rest:
         check_atom(n,u)
-    return power(7360,copies)*prod(n for n,u in rest),15*copies+sum(u for n,u in rest)
+    return power(N,copies)*prod(n for n,u in rest),M*copies+sum(u for n,u in rest)
+
+
+@cache
+def seed_orders():
+    """Exact orders of the construction's lengths, each checked from its codes: the seeds (a product seed by its
+    factors), the absorber and the companion."""
+    con = construction()
+    N,M = con.champion
+    rows = dict(con.products)
+    for n in {*lengths(con),con.absorber,con.companion}:
+        factors = rows.get(n,(n,))
+        orders = [M] if factors==(n,) else [f.bit_length()-1 if f&(f-1)==0 else max(u for f2,u in codes() if f2==f)
+                                           for f in factors]
+        assert prod(factors)==n and sum(orders)==M, n
+        for f,u in zip(factors,orders):
+            check_atom(f,u)
+    return {n:M for n in {*lengths(con),con.absorber,con.companion,N}}
 
 
 def check(k,m,drop,center,sides,tail):
@@ -117,20 +93,18 @@ def check(k,m,drop,center,sides,tail):
     assert rem==0 and left>=0
     if tail:
         h,b,u = tail
-        t,j = divmod(p,15)
+        N,M = construction().champion
+        t,j = divmod(p,M)
         assert 1<=h<=t and u>=j
         check_atom(b,u)
-        correction = (1<<j)*power(1728,t)
-        modulus = (b//gcd(b,1<<j))*5**h
-        e = left*pow(correction,-1,modulus)%modulus
-        q,rem = divmod(left-e*correction,b*960**h)
-        assert rem==0 and q>=0
-        filled = 0
-        for count,powers in six_products(t-h,q):
-            assert count>0 and sum(v for a,v in powers)==t-h
-            assert all(a in SIX and v>=0 for a,v in powers)
-            filled += count*prod(power(a,v) for a,v in powers)
-        left -= e*correction + b*960**h*filled
+        parts = complete(construction(),left,p,h,b)
+        assert parts, (k,m)
+        orders = seed_orders()|{b:u}
+        for count,factors in parts:
+            # The one factor outside the table is the power of two 2^J, Thue–Morse of order J.
+            v = sum(orders[f] if f in orders else f.bit_length()-1 for f in factors)
+            assert count>0 and v>=p and all(f in orders or f&(f-1)==0 for f in factors)
+            left -= count*prod(factors)
     assert left==0, (k,m)
 
 
@@ -151,8 +125,7 @@ def certified():
     # order-raising fold at the exponents between records.
     for n,u in base_blocks():
         check_atom(n,u)
-    for n in (*SIX,1728):
-        check_atom(n,15)
+    seed_orders()
     data = json.loads(Path(__file__).with_suffix('.json').read_text())
     seen = set()
     for ks,drop,center,sides,tail in data:

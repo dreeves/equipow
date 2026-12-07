@@ -30,7 +30,9 @@ class FirstDensity(unittest.TestCase):
         from math import inf
         q = 9
         blocks = [(2, 1), (7360, 15), (1728, 15), (3*7360**4, 93)]
-        rows, end = stationary_sums(blocks, q)
+        # 2026-12-07 (Opus 5.5): stationary_sums takes the champion since the catalogue's moved to 20288:17 on
+        # 2026-12-06; this alphabet's is 7360:15, as before.
+        rows, end = stationary_sums(blocks, q, (7360, 15))
         finite = [[q, *range(1, q)]]
         for m in range(1, end+31):
             row = [inf]*q
@@ -61,7 +63,7 @@ class FirstDensity(unittest.TestCase):
         # checker attempted a recurrence whose termination was unproved.
         from firstdensity import stationary_sums
         with self.assertRaises(AssertionError):
-            stationary_sums([(2, 1), (7360, 15)], 7)
+            stationary_sums([(2, 1), (7360, 15)], 7, (7360, 15))  # the champion as an argument since 2026-12-07
 
     def test_rational_logarithm_interval(self):
         # Replicata: compare the enclosure with rational powers on both sides
@@ -102,16 +104,19 @@ class FirstDensity(unittest.TestCase):
         # Expectata: all published rows equal that independent scan, with
         # the earlier sixteen agreeing with their direct joins. Resultata
         # before: consecutive firsts were certified only through excess 58.
+        # Spec change (Opus 5.5, 2026-12-07; dreeves: "yes to that and fixing all the problems", of pointing the
+        # quals that Gemini Neon pinned on 2026-12-06 to the 7360:15 catalogue back at the live data): the orders
+        # through Figure 2 are its lower bounds again, as before that day. The sixteen direct joins of excesses 43
+        # to 58 (pow2rate.first_exponents) left the page with that catalogue; in their place the firsts that
+        # pow2rate.earliest_firsts builds at the earliest exponent (#first-at-bound) must be this scan's firsts.
         from firstdensity import finite_orders
-        from pow2rate import first_exponents, pow2_7360_orders
+        from pow2rate import chart, construction, earliest_firsts
         page = (ROOT/'index.html').read_text()
         proof, = re.findall(r'<p id="catalogue-prefix">(.*?)</p>', page, re.S)
         path, = re.findall(r'href="(pagedata/[^"]+)"', proof)
         last = int(re.search(r'k\\le(\d+)', proof)[1])
         orders = finite_orders(last)
-        # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
-        # pagedata/pow2-firsts.txt records the pre-2026-12-06 7360:15 catalogue; live chart is checked by quals_pow2.py.
-        chart_orders = pow2_7360_orders()
+        chart_orders = [r[0] for r in chart('pow2')['cols']]
         self.assertEqual(orders[:len(chart_orders)+1], [0]+chart_orders)
         firsts = {}
         for k, m in enumerate(orders):
@@ -119,7 +124,10 @@ class FirstDensity(unittest.TestCase):
                 firsts[d] = k
         table = [tuple(map(int, line.split())) for line in (ROOT/path).read_text().splitlines()[1:]]
         self.assertEqual(table, list(firsts.items()))
-        self.assertEqual([firsts[d] for d in range(43,59)], first_exponents())
+        con = construction()
+        built = {con.champion[1]*t-k: k for _, t, k in earliest_firsts(con)}
+        self.assertTrue(built)
+        self.assertEqual({d: firsts[d] for d in built}, built)
         self.assertIn(rf'K_{{{max(firsts)}}}={firsts[max(firsts)]}', proof)
 
 

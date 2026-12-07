@@ -2,14 +2,16 @@
 
 Check all block budgets using the mod-3 necessary condition. The separate
 finite search uses signed joins of products of positive-order primitive
-catalogue sequences. Each product may permute all its factors. For each maximizer
-of the cubic contrast, retain exactly the paths whose next Taylor coefficient
-vanishes. No search result in this checker excludes an unrestricted sign sequence.
+catalogue sequences other than those in LEFT_OUT. Each product may permute all
+its factors. For each maximizer
+of the cubic contrast, retain exactly the paths whose Taylor coefficients at one
+vanish in each degree that order 19 needs, each product's computed from its
+factors'. No search result in this checker excludes an unrestricted sign sequence.
 Run python3 -B proofs/first16.py.
 """
 from collections import defaultdict
 from functools import cache
-from itertools import permutations, product
+from itertools import product
 from math import comb, gcd, isqrt, prod
 
 from catalogue_cancellation import codes, projection_norms
@@ -77,8 +79,15 @@ def sequences(atom):
     return out
 
 
-def products(limit,d):
-    atoms=[a for a in base_blocks() if a[0]<=limit and (a==(2,1) or a[0]!=1<<a[1])]
+# The sequences that the finite search leaves out (Opus 5.5, 2026-12-07): each one raises the largest contrast of
+# the reflected half-length search above 19683, so the joins of the required contrast are no longer those of largest
+# contrast, which is all that check() decides.
+LEFT_OUT=frozenset({(6880,15),(6944,15),(20288,17),(20800,17)})
+
+
+def products(limit,d,left_out=LEFT_OUT):
+    assert left_out<=set(base_blocks()), left_out-set(base_blocks())
+    atoms=[a for a in base_blocks() if a[0]<=limit and (a==(2,1) or a[0]!=1<<a[1]) and a not in left_out]
     def extend(i,n,u,factors):
         if u>=d:
             yield n,u,factors
@@ -157,11 +166,12 @@ def exact_paths(graph,N):
     return graph
 
 
-@cache
-def check(d,mirror):
+def maximum(d,mirror,left_out=LEFT_OUT):
+    """The highest contrast of the joins (of half the length, to be reflected, if mirror), the arcs on the paths
+    attaining it, and the products of stated order at least d."""
     N=65536
     limit=N//(2 if mirror else 1)
-    terms=products(limit,d)
+    terms=products(limit,d,left_out)
     norms={a:max(s) for a,s in projection_norms().items()}
     edges=defaultdict(lambda:[0,0,0])
     for n,u,parts in terms:
@@ -170,25 +180,74 @@ def check(d,mirror):
         # such factor it can be placed outermost to attain the norm.
         norm=0 if sum(a%3==0 for a,b in parts)>1 else prod(norms[a] for a in parts)
         edges[n]=list(map(max,zip(edges[n],contrasts(n,u,norm))))
-    maximum,arcs=lossless(limit,edges)
-    assert maximum*(1+mirror)==39366
+    top,arcs=lossless(limit,edges)
+    return top,arcs,terms
+
+
+def truncated(a,b):
+    """The product of two power series in y, through the last degree of a."""
+    return tuple(sum(a[i]*b[k-i] for i in range(k+1)) for k in range(len(a)))
+
+
+def composed(jet,L):
+    """The jet of B((1+y)^L) from the jet of B(1+y): the sum of jet[j] z^j with z=(1+y)^L-1."""
+    z=(0,)+tuple(comb(L,k) for k in range(1,len(jet)))
+    total,power=(0,)*len(jet),(1,)+(0,)*(len(jet)-1)
+    for c in jet:
+        total=tuple(t+c*p for t,p in zip(total,power))
+        power=truncated(power,z)
+    return total
+
+
+@cache
+def factor(atom,top):
+    """The jet through degree top and the class sums of each published sign sequence of the atom."""
+    return frozenset((tuple(coefficients(w,top)),tuple(sum(w[r::3]) for r in range(3))) for w in sequences(atom))
+
+
+def jets(seq,top):
+    """The jet and class sums of each product of the factors in seq, the first innermost, one for each choice of
+    their sign sequences. The product W(x)B(x^L) of a block W of length L has Taylor expansion W(1+y)B((1+y)^L) and
+    puts index i of W and j of B at i+Lj."""
+    out=set()
+    for choice in product(*(factor(a,top) for a in seq)):
+        jet,D,L=(1,)+(0,)*top,(1,0,0),1
+        for (bjet,bD),(n,_) in zip(choice,seq):
+            jet=truncated(jet,composed(bjet,L))
+            D=tuple(sum(D[(k-L*j)%3]*bD[j] for j in range(3)) for k in range(3))
+            L*=n
+        out.add((jet,D))
+    return out
+
+
+@cache
+def orderings(parts):
+    """Every distinct ordering of the factors in parts, a sorted tuple; the copies of a repeated factor are
+    interchangeable, so a product of thirteen factors has a few orderings, not 13!."""
+    return frozenset((a,)+rest for i,a in enumerate(parts) for rest in orderings(parts[:i]+parts[i+1:])) or frozenset({()})
+
+
+@cache
+def check(d,mirror,left_out=LEFT_OUT,top=18):
+    """The highest contrast, the lengths on paths attaining it, and the edges left after each Taylor condition at one
+    of degree d through top: every degree for a full-length join, the odd ones for a reflected half, whose even ones
+    then vanish by its symmetry. Order 19 needs all of them through degree 18."""
+    N=65536
+    limit=N//(2 if mirror else 1)
+    highest,arcs,terms=maximum(d,mirror,left_out)
+    assert highest*(1+mirror)==39366
     used={n for i,n,v in arcs}
     options=defaultdict(set)
     for n,u,parts in terms:
         if n not in used:
             continue
-        for seq in set(permutations(parts)):
-            for blocks in product(*(sequences(a) for a in seq)):
-                w=(1,)
-                for block in blocks:
-                    w=tuple(z*b for b in block for z in w)
-                D=[sum(w[r::3]) for r in range(3)]
-                jet=tuple(coefficients(w,13))
-                assert jet[:u]==(0,)*min(u,14)
+        for seq in orderings(parts):
+            for jet,D in jets(seq,top):
+                assert jet[:u]==(0,)*min(u,top+1)
                 for sign in (1,-1):
                     options[n].add((u,tuple(sign*z for z in D),tuple(sign*z for z in jet)))
     graph=set()
-    degrees=(11,13) if mirror else (12,13)
+    degrees=tuple(range(d,top+1,1+mirror))
     for i,n,best in arcs:
         for u,D,jet in options[n]:
             if D[(1-i)%3]-D[(2-i)%3]!=best:
@@ -201,7 +260,7 @@ def check(d,mirror):
         graph=constrain(graph,start,end,v)
         counts.append(len(graph))
         start+=(0,);end+=(0,)
-    return maximum,len(used),tuple(counts)
+    return highest,len(used),tuple(counts)
 
 
 if __name__=='__main__':

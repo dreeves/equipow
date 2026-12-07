@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from firstdensity import base_blocks
-from pow2rate import POST_7360, chart
+from pow2rate import catalogue, champion, chart
 
 
 @cache
@@ -31,16 +31,13 @@ def codes():
 
 def atoms():
     # The other chart entries are formal joins and products checked by base_blocks().
-    # POST_7360 witnesses are checked under the live 20288:17 norm bound in proofs/pow2_20288.py.
-    return set(base_blocks()) | (codes().keys() - POST_7360)
+    return set(base_blocks()) | codes().keys()
 
 
 def projection_norms():
     """N(F(z)) at a primitive cube root z, obtained from signs in the three classes."""
     norms = {}
     for (n,u), values in codes().items():
-        if (n,u) in POST_7360:
-            continue
         found = set()
         for h in values:
             bits = f'{int(h,16):0{4*len(h)}b}'[:n//2]
@@ -56,14 +53,17 @@ def projection_norms():
 
 
 def check():
+    """With A = N^(1/M) for the catalogue's champion N:M, the two facts of the page at every atom, and the leading
+    coefficient modulo 3 at the atoms that need a direct check."""
+    N, M = champion(catalogue())
     for (n,u), norms in projection_norms().items():
-        assert max(norms)**15 * 7360**(2*u) <= (n*n*3**u)**15, (n,u)
+        assert max(norms)**M * N**(2*u) <= (n*n*3**u)**M, (n,u)
     exceptional = {}
     for n,u in atoms():
-        if n**15 < 7360**u:
+        if n**M < N**u:
             assert n%6 == 0 and n*n < 4*3**u, (n,u)
-        if n%3 and n**15 < 7360**(u+1):
-            assert 7360**u <= n**15, (n,u)
+        if n%3 and n**M < N**(u+1):
+            assert N**u <= n**M, (n,u)
             if ((n+2)//3)**2 >= 3**u:
                 half_codes = codes().get((n,u))
                 assert half_codes, (n,u)
@@ -74,6 +74,8 @@ def check():
                     c = sum(s*comb(i,u) for i,s in enumerate(signs))%3
                     assert c, (n,u)
                     exceptional[n] = c
+    # sqrt(3) < A and A^4 < 18: the bounds of the multilift paragraph.
+    assert 3**M < N**2 and N**4 < 18**M
     return exceptional
 
 

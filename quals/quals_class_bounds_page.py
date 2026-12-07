@@ -364,20 +364,25 @@ class ClassBoundsPageQuals(unittest.TestCase):
             lo = [0] + [row[0] for row in rows]
             return parts, lo, {33+j for j in range(1, len(lo)-33) if min(parts) + lo[j] > lo[33+j]}
 
-        # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
-        # Astra's #order13-targets describes the pre-2026-12-06 7360:15 catalogue (lo[33]=37, excess 5 at 34);
-        # in the live 20288:17 catalogue excess 5 already moved to 2^29>=34, lifting to lo[33]>=38.
-        from sys import path
-        path.insert(0, str(Path(qi.HERE) / 'proofs'))
-        from pow2rate import pow2_7360_orders
-        parts, lo, more = raised(qi.mstar_data()['cols'], [[m] for m in pow2_7360_orders()])
-        self.assertGreater(min(parts), lo[33])
-        self.assertEqual({k for k, _ in shown}, more)
+        # Spec change (Opus 5.5, 2026-12-07; dreeves: "yes to that and fixing all the problems", of pointing the
+        # quals that Gemini Neon pinned on 2026-12-06 to the 7360:15 catalogue back at the live data): since the
+        # sequences of that day 2^33 reaches 38, the smaller part's order, so the witness raises no column and the
+        # paragraph shows no product; the parts, the column's bound and the excess are shown. Until then the witness
+        # raised 2^33 (lo[33] = 37) and the qual asked for the excess's first, then 34; the data of BEFORE_GEMINI are
+        # the control for that.
+        parts, lo, more = raised(qi.mstar_data()['cols'], qi.pow2_data()['cols'])
+        self.assertLessEqual(min(parts), lo[33])
+        self.assertEqual(more, set())
+        self.assertEqual(shown, set())
         excess = min(parts) - 33
-        first = next(k for k in range(1, len(lo)) if lo[k] - k >= excess)
-        for x in parts + (excess, first):
+        self.assertLess(next(k for k in range(1, len(lo)) if lo[k] - k >= excess), 33)
+        for x in parts + (excess, lo[33]):
             self.assertIn(rf'\({x}\)', fold)
-        self.assertGreaterEqual(qi.pow2_data()['cols'][32][0], min(parts))
+        then = lambda f: qi.at_commit(qi.BEFORE_GEMINI, 'pagedata/' + f)
+        cols = json.loads(subprocess.run(['node', '-e', then('pow2.js') + '\nprocess.stdout.write(JSON.stringify(POW2))'],
+                                         capture_output=True, text=True, timeout=60, check=True).stdout)['cols']
+        parts, lo, more = raised(qi.mstar_of(then('mstar.js'))['cols'], cols)
+        self.assertGreater(min(parts), lo[33])
         # Control: the data of 38cb052, before 2400:17, where the witness raised 2^94
         # too, which this paragraph no longer shows.
         old = lambda f: qi.at_commit(qi.BEFORE_BATCH, 'pagedata/' + f)
@@ -405,93 +410,107 @@ class ClassBoundsPageQuals(unittest.TestCase):
         self.assertEqual(earlier, [480])
         self.assertIn('href="#order13-targets"', fold)
 
-    def test_first_excess_127_attains_its_earliest_catalogue_exponent(self):
+    def test_first_at_the_earliest_catalogue_exponent(self):
         # Replicata: subtract the displayed products from 2^k and compare the
-        # rest with the six-block construction's exact threshold. Expectata:
-        # the resulting join reaches the claimed excess, and the catalogue
-        # bound rules it out at every earlier exponent. Resultata before:
-        # the lower endpoint had no worked example beyond the chart.
-        fold, = re.findall(r'<p id="first-excess-127">(.*?)</p>', qi.page(), re.S)
-        k, t, copies = map(int, re.search(
-            r'Q=\(2\^\{(\d+)\}-7360\^\{(\d+)\}-(\d+)\\cdot1728\^\{\2\}\)/960\^2', fold).groups())
-        q, remainder = divmod(2**k-7360**t-copies*1728**t, 960**2)
-        self.assertEqual(remainder, 0)
-        self.assertEqual(q % 32**(t-2), 0)
-        self.assertGreaterEqual(25*q, 29*7360**(t-2))
-        delta = 15*t-k
-        self.assertEqual((k, delta), (758, 127))
-        self.assertLess(2**(15*(k-1)), 7360**(k-1+delta))
-        self.assertIn(rf'K_{{{delta}}}={k}', fold)
+        # rest with the construction's exact threshold. Expectata: the resulting
+        # join reaches the claimed excess, and the catalogue bound rules it out
+        # at every earlier exponent. Resultata before: the lower endpoint had no
+        # worked example beyond the chart.
+        # Spec change (Opus 5.5, 2026-12-07; dreeves: "yes to that and fixing all the problems"): the example is the
+        # first that pow2rate.earliest_firsts builds for the live champion (#first-at-bound; K_86 = 458 since the
+        # sequences of 2026-12-06), its lengths those of the construction, in place of #first-excess-127 (K_127 = 758
+        # from 7360 and 1728, divided by 960^2), which left the page with that catalogue; quals_pow2rate's frozen
+        # control holds that catalogue's firsts.
         from math import prod
         from sys import path
         path.insert(0, str(Path(qi.HERE) / 'proofs'))
-        from pow2rate import first_at_bound
-        parts = first_at_bound(k, t, 7360)
-        allowed = {960, 1632, 1728, 7360, 7712, 7744, 7840}
+        import pow2rate as p
+        con = p.construction()
+        N, M = con.champion
+        fold, = re.findall(r'<p id="first-at-bound">(.*?)</p>', qi.page(), re.S)
+        k, n, t, copies, companion, absorber = map(int, re.search(
+            r'Q=\(2\^\{(\d+)\}-(\d+)\^\{(\d+)\}-(\d+)\\cdot(\d+)\^\{\3\}\)/(\d+)\^2', fold).groups())
+        self.assertEqual((n, companion, absorber), (N, con.companion, con.absorber))
+        self.assertEqual((N, t, k), tuple(p.earliest_firsts(con)[0]))
+        q, remainder = divmod(2**k-N**t-copies*companion**t, absorber**2)
+        self.assertEqual(remainder, 0)
+        self.assertEqual(q % (1 << con.shift*(t-2)), 0)
+        num, den = con.threshold.numerator, con.threshold.denominator
+        self.assertGreaterEqual(den*q, num*N**(t-2))
+        delta = M*t-k
+        self.assertLess(2**(M*(k-1)), N**(k-1+delta))
+        for shown in (rf'K_{{{delta}}}={k}', rf'{1 << con.shift}^{{{t-2}}}\midQ', rf'{den}Q\ge{num}\cdot{N}^{{{t-2}}}',
+                      rf'2^{{{M}\cdot{k-1}}}\lt{N}^{{{k-1+delta}}}'):
+            self.assertIn(shown, ''.join(re.findall(r'\\\((.*?)\\\)', fold)).replace(' ', ''))
+        parts = p.first_at_bound(con, k, t, N)
+        self.assertIn((copies, [companion]*t), parts)
+        allowed = set(p.lengths(con)) | {N, con.absorber, con.companion}
         self.assertTrue(all(c > 0 and len(factors) == t and set(factors) <= allowed for c, factors in parts))
         self.assertEqual(sum(c*prod(factors) for c, factors in parts), 2**k)
 
     def test_frequency_of_earliest_catalogue_firsts(self):
-        # Replicata: read the four lengths and their residue offsets from the
+        # Replicata: read the lengths and their residue offsets from the
         # density proof, and expand one join using each length. Expectata: all
-        # four achieve the earliest possible exponent and their disjoint
+        # achieve the earliest possible exponent and their disjoint
         # intervals give the stated density. Resultata before: the page gave
         # infinitude with one worked example.
+        # Spec change (Opus 5.5, 2026-12-07; dreeves: "yes to that and fixing all the problems"): the lengths, their
+        # offsets, the joins and the density come from the live champion's construction (pow2rate's spread,
+        # earliest_firsts, spread_numbers and spread_density_above), the density's digits from rational enclosures of
+        # the logarithms (firstdensity.log_interval), in place of the four lengths of 7360:15 with their pinned joins
+        # (758, 591, 2672, 1092), its 1.8% and the floating-point density, which left the page with that catalogue.
         from fractions import Fraction
-        from math import log2, prod
+        from math import prod
         from sys import path
         path.insert(0, str(Path(qi.HERE) / 'proofs'))
+        import pow2rate as p
+        from firstdensity import log_interval
+        con = p.construction()
+        N, M = con.champion
         page = qi.page()
         proof, = re.findall(r'<p id="first-density">(.*?)</p>', page, re.S)
         heads, offsets = [tuple(map(int, row.split(','))) for row in re.search(
             r'B=\\\{([0-9,]+)\\\}.*?\(c_b\)=\(([0-9,]+)\)', proof, re.S).groups()]
-        self.assertEqual(len(set(offsets)), 4)
-        self.assertEqual(len(heads), len(offsets))
-        from pow2rate import first_at_bound
-        cases = [(758, 59, 7), (591, 46, 12), (2672, 208, 11), (1092, 85, 22)]
-        for b, offset, (k, t, copies) in zip(heads, offsets, cases):
-            self.assertEqual((7360*2**offset-b) % 9, 0)
-            parts = first_at_bound(k, t, b)
-            self.assertIn((copies, [1728]*t), parts)
-            self.assertTrue(all(c > 0 and len(factors) == t and
-                                set(factors) <= {960, 1632, 1728, *heads} for c, factors in parts))
+        self.assertEqual(heads, con.spread)
+        self.assertEqual(len(set(offsets)), len(heads))
+        for b, offset in zip(heads, offsets):
+            self.assertEqual((N*2**offset-b) % 9, 0)
+        allowed = set(p.lengths(con)) | {N, con.absorber, con.companion, *heads}
+        for b, t, k in p.earliest_firsts(con):
+            parts = p.first_at_bound(con, k, t, b)
+            self.assertTrue(all(c > 0 and len(factors) == t and set(factors) <= allowed for c, factors in parts))
             self.assertEqual(sum(c*prod(factors) for c, factors in parts), 2**k)
-            self.assertLess(2**(15*(k-1)), 7360**(15*t-1))
-        for k, t, _ in cases:
-            self.assertIn(rf'K_{{{15*t-k}}}={k}', page)
-        self.assertIn(r'\frac{\sum_{b\in B}(u-A_b)}{6(15-L)}', proof)
-        denom = 25*7360**2
-        nums = [25*b*7360 + 29*960**2 for b in heads]
-        self.assertTrue(all(n**15*7360 < 2**15*denom**15 for n in nums))
-        length_log = log2(7360)
-        density = sum(1-length_log/15-log2(n/denom) for n in nums)/(6*(15-length_log))
+            self.assertLess(2**(M*(k-1)), N**(M*t-1))
+            self.assertIn(rf'K_{{{M*t-k}}}={k}', page)
+        self.assertIn(rf'\frac{{\sum_{{b\in B}}(u-A_b)}}{{6({M}-L)}}', proof)
+        nums, D = p.spread_numbers(con)
+        L = log_interval(N)
+        A = [log_interval(Fraction(n, D)) for n in nums]
+        # The density sum(u - A_b)/(6(M - L)), u = 1 - L/M, falls as L or any A_b rises.
+        density = lambda L, A: (len(A) - len(A)*L/M - sum(A))/(6*(M-L))
+        lo, hi = density(L[1], [a[1] for a in A]), density(L[0], [a[0] for a in A])
         shown, = re.findall(r'\\approx(0\.\d+)', proof)
-        self.assertEqual(shown, f'{density:.{len(shown)-2}f}')
+        places = len(shown)-2
+        self.assertEqual({round(lo, places), round(hi, places)}, {Fraction(shown)})
         percent, = re.findall(r'([\d.]+)\\%', proof)
-        self.assertEqual(Fraction(percent)/100, Fraction(9, 500))
-        # The displayed density exceeds 9/500, after multiplying through by
-        # 6(15-L) and exponentiating base two to clear all logarithms.
-        self.assertLess(prod(nums)**750*7360**119, 2**1785*denom**3000)
+        self.assertTrue(p.spread_density_above(con, Fraction(percent)/100))
 
     def test_power_chart_links_to_the_firsts_beyond_its_last_column(self):
         # Replicata: follow the continuation from Figure 2's section.
-        # Expectata: its target starts at the excess after the chart's last
-        # one. Resultata before: the two lists had no link between them.
+        # Expectata: its target is the first of the excess after the chart's
+        # last one. Resultata before: the two lists had no link between them.
+        # Spec change (Opus 5.5, 2026-12-07; dreeves: "yes to that and fixing all the problems"): the target is the
+        # paragraph of the next excess's first (#excess-48 since the sequences of 2026-12-06), in place of
+        # #catalogue-firsts, the 7360:15 catalogue's list of sixteen firsts that left the page with it.
         page = qi.page()
         section, = re.findall(r'<section class="pow2"[^>]*>(.*?)</section>', page, re.S)
-        self.assertIn('href="#catalogue-firsts"', section)
-        self.assertIn('href="#first-density"', section)
-        target, = re.findall(r'<p id="catalogue-firsts">(.*?)</p>', page, re.S)
-        # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
-        # Astra's #catalogue-firsts continues the pre-2026-12-06 7360:15 catalogue beyond its excess 42 (43..58);
-        # the live 20288:17 Figure 2 chart now reaches excess 47 at 2^253>=300.
-        from sys import path
-        path.insert(0, str(Path(qi.HERE) / 'proofs'))
-        from pow2rate import pow2_7360_orders
-        next_excess = 1+max(m-k for k, m in enumerate(pow2_7360_orders(), 1))
-        self.assertEqual(re.findall(r'\\\((\d+)\\\)', target)[0], str(next_excess))
         cols = qi.pow2_data()['cols']
-        self.assertGreaterEqual(max(r[0]-k for k, r in enumerate(cols, 1)), 47)
+        next_excess = 1+max(r[0]-k for k, r in enumerate(cols, 1))
+        self.assertIn(f'href="#excess-{next_excess}"', section)
+        self.assertIn('href="#first-density"', section)
+        target, = re.findall(rf'<p id="excess-{next_excess}">(.*?)</p>', page, re.S)
+        self.assertIn(rf'\delta=', target)
+        self.assertGreaterEqual(next_excess-1, 47)
 
     def test_two_open_lengths_would_advance_the_first_excess_three(self):
         # Replicata: substitute the two proposed orders into the displayed sum.

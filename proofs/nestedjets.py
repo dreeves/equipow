@@ -3,7 +3,9 @@
 The grade of a source is its stated order. A join takes the smaller grade
 and a product adds grades. A source may be ANY sign sequence of at least its
 stated order. For the six lengths below, the largest catalogue grade is k+2.
-No expression of that grade can cancel its leading coefficient to reach k+3.
+No expression of that grade can cancel its leading coefficient to reach k+3:
+at 2^21 only without the sources in LEFT_OUT, with either of which the leading
+residues include zero at every depth through 14.
 Two adjacent coefficients also exclude lifts from grade k+1 at k=16 through
 20. The companion nestedmixed.py reaches k=21 with exact grades and residues
 modulo fifteen. These are construction-class obstructions. Python 3, standard library only.
@@ -317,22 +319,35 @@ class Catalogue:
 
 
 @cache
-def grammar():
+def grammar(out=frozenset()):
+    """The catalogue grammar to 2^21, less the sources in out."""
     N=1<<21
-    source={(n,h) for n,h in atoms() if n<=N}
+    source={(n,h) for n,h in atoms() if n<=N and (n,h) not in out}
+    assert out<=set(atoms()), out
     source.update((1<<u,u) for u in range(1,22))
     return Catalogue(N,24,source)
 
 
+# The parse depths: one more at 2^16 to 2^20 and nine at 2^21 since the sequences of 2026-12-02; seven at 2^21
+# since 2400:17 (Opus 5.5, 2026-12-01 and 02); six, seven and eight at 2^18 to 2^20 since the sequences of
+# 2026-12-06 (Opus 5.5, 2026-12-07).
+DEPTHS=dict(zip(range(16,22),(2,3,6,7,8,9)))
+# The sources each exponent's exclusion leaves out (Opus 5.5, 2026-12-07): at 2^21 the leading residues include 0
+# with either of these, at every depth through 14.
+LEFT_OUT={21:frozenset({(6880,15),(20288,17)})}
+
+
+def jets_at(k,out=frozenset()):
+    g=grammar(out)
+    assert g.contains(1<<k,k+2) and not g.contains(1<<k,k+3)
+    return g.jets(1<<k,k+2,DEPTHS[k])
+
+
 def firsts():
-    g=grammar()
     assert all(cap(k)<k+3 for k in range(1,16))
     rows=[]
-    # The parse depths: one more at 2^16 to 2^20 and nine at 2^21 since the sequences of 2026-12-02; seven at 2^21
-    # since 2400:17 (Opus 5.5, 2026-12-01 and 02).
-    for k,depth in zip(range(16,22),(2,3,4,5,6,9)):
-        assert g.contains(1<<k,k+2) and not g.contains(1<<k,k+3)
-        jets=g.jets(1<<k,k+2,depth)
+    for k,depth in DEPTHS.items():
+        jets=jets_at(k,LEFT_OUT.get(k,frozenset()))
         assert jets and 0 not in jets
         rows.append((k,depth,jets))
     return rows

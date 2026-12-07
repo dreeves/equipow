@@ -36,23 +36,33 @@ class SymmetricFirsts(unittest.TestCase):
                             forced.add(bool(p and order(p)==m-1))
         self.assertEqual(forced,{False,True})
 
-    def test_sparse_and_uniform_six_block_tails(self):
-        # Reconstruct every summand of lengths below and above the uniform
-        # theorem, with an incongruent length next to each valid input.
-        from symfirsts import six_products
-        for t in (0,1,2,3,6,9):
-            for n in (960,1632,7360):
-                target = n**t
-                parts = list(six_products(t,target))
-                self.assertEqual(sum(c*prod(a**v for a,v in factors) for c,factors in parts),target)
-                self.assertTrue(all(c>0 and sum(v for a,v in factors)==t for c,factors in parts))
-                self.assertTrue(all(v>=0 and a in (960,1632,7360,7712,7744,7840)
-                                    for c,factors in parts for a,v in factors))
-                if t:
-                    with self.assertRaises(AssertionError):
-                        list(six_products(t,target+1))
-        with self.assertRaises(AssertionError):
-            list(six_products(1,32))
+    def test_tails_are_filled_by_the_catalogue_construction(self):
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The six-block tail
+        # (six_products, of 7360:15) went with that champion; a tail is firstdensity.complete's fill now. Until then this
+        # qual rebuilt six_products' summands at t = 0, 1, 2, 3, 6, 9 with an incongruent length beside each. Now:
+        # rebuild every summand of a spread of the certificates' tails, with an odd remainder beside each, which no
+        # product of the construction has.
+        from symfirsts import firsts, factorization, seed_orders
+        from firstdensity import complete
+        from pow2rate import construction
+        con = construction()
+        rows = json.loads((ROOT/'proofs/symfirsts.json').read_text())
+        tails = [(k,drop,center,sides,tail) for ks,drop,center,sides,tail in rows for k in ks if tail]
+        self.assertGreater(len(tails),100)
+        for k,drop,center,sides,tail in tails[::len(tails)//12]:
+            m = firsts()[k]
+            p = m-drop
+            n = factorization(center,m)[0]+sum(2*c*factorization(f,p)[0] for c,f in sides)
+            left = ((1<<k)-n)//2
+            h,b,u = tail
+            parts = complete(con,left,p,h,b)
+            self.assertEqual(sum(c*prod(f) for c,f in parts),left)
+            orders = seed_orders()|{b:u}
+            for c,factors in parts:
+                self.assertGreater(c,0)
+                self.assertTrue(all(f in orders or f&(f-1)==0 for f in factors))
+                self.assertGreaterEqual(sum(orders[f] if f in orders else f.bit_length()-1 for f in factors),p)
+            self.assertIsNone(complete(con,left+3**h,p,h,b))
 
     def test_exact_atoms_and_all_record_certificates(self):
         from symfirsts import firsts, check, certified, check_atom, by_transport
@@ -68,19 +78,66 @@ class SymmetricFirsts(unittest.TestCase):
         # 2026-12-02 (Opus 5.5): nine, 843 among them (eight until then): that day's sequences moved excess 141's
         # catalogue first from 2^844, which had a centered certificate, to 2^843, where symtail.py and symcert.py
         # find none and transport does not reach (scratch/grind-20261201/NOTES.md).
-        self.assertEqual(sorted(set(firsts())-got-by_transport()),[22,37,45,50,61,69,151,424,843])
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The sequences of
+        # 2026-12-05 and 06 moved most firsts, and the certificates were made anew on that catalogue
+        # (scratch/recompute-20261206/symfirsts/). The firsts left are read from the page, which lists those the
+        # centered certificates miss and, apart, those transport reaches; test_visible_report_matches_certificates
+        # and test_further_firsts_by_the_uniform_order_bound hold both lists to the checker, so a certificate lost or a
+        # first moved still turns this red. Until then pinned here: [22,37,45,50,61,69,151,424,843]. The control's
+        # exponent was the page's example, 34, no longer a first; it is now the least exponent whose certificate has
+        # a center with a listed factor and at least two side terms.
+        body = fold('symfirsts')
+        shown, = [list(map(int,x.split(','))) for x in re.findall(r'<p>([\d,]+)\.</p>',body.replace(' ',''))]
+        lists = [[int(k) for k in x.replace('\\allowbreak','').split(',')]
+                 for x in re.findall(r'\\\(k=((?:\d|,|\\allowbreak)+)\\\)',body)]
+        transported, = [l for l in lists if len(l)>1]
+        self.assertEqual(sorted(set(firsts())-got-by_transport()),[k for k in shown if k not in transported])
         rows = json.loads((ROOT/'proofs/symfirsts.json').read_text())
-        ks,drop,center,sides,tail = next(r for r in rows if 34 in r[0])
+        k = min(k for ks,drop,center,sides,tail in rows for k in ks if len(center)>1 and len(sides)>1)
+        ks,drop,center,sides,tail = next(r for r in rows if k in r[0])
+        check(k,firsts()[k],drop,center,sides,tail)
+        n,u = center[1]
         # Removing one compulsory side term, or overstating the order of a
         # center, must invalidate the certificate.
         with self.assertRaises(AssertionError):
-            check(34,firsts()[34],drop,center,sides[:-1],tail)
+            check(k,firsts()[k],drop,center,sides[:-1],tail)
         with self.assertRaises(AssertionError):
-            check_atom(848,12)
+            check_atom(n,u+1)
         with self.assertRaises(AssertionError):
-            check(34,firsts()[34]-1,drop,center,sides,tail)
+            check(k,firsts()[k]-1,drop,center,sides,tail)
 
-    def test_six_further_firsts_by_the_uniform_order_bound(self):
+    def test_worked_example_is_a_certificate(self):
+        # 2026-12-07 (Opus 5.5): the fold's worked example against the certificate at its exponent, factor by factor
+        # (its example at 34 had stopped being a first unnoticed). The example is the paragraph with 2|P|+|Q|=2^k.
+        from symfirsts import firsts, check_atom
+        from pow2rate import construction
+        N,M = construction().champion
+        para, = [x for x in fold('symfirsts').split('<p>') if '2|P|+|Q|=2^{' in x]
+        f = re.findall(r'\\\((.*?)\\\)',para)
+        k = int(re.fullmatch(r'2\|P\|\+\|Q\|=2\^\{(\d+)\}',f[-1]).group(1))
+        self.assertEqual(f[0],f'k={k}')
+        m = firsts()[k]
+        rows = json.loads((ROOT/'proofs/symfirsts.json').read_text())
+        ks,drop,center,sides,tail = next(r for r in rows if k in r[0])
+        self.assertEqual(tail,[])
+        def expand(factors,order):
+            offset,*rest = factors
+            return sorted([(N,M)]*(order//M+offset)+[tuple(a) for a in rest])
+        def read(lengths,orders):
+            terms = [list(map(int,t.split('\\cdot'))) for t in lengths.split('+')]
+            self.assertEqual(len(terms),len(orders))
+            return [sorted(zip(t,map(int,o.split('+')))) for t,o in zip(terms,orders)]
+        total,_,stated = f[3].partition('=')
+        self.assertEqual(int(stated),m)
+        self.assertEqual(read(f[1],[total]),[expand(center,m)])
+        self.assertEqual(sorted(read(f[2],f[4:-1])),
+                         sorted(expand(fs,m-drop) for c,fs in sides for _ in range(c)))
+        for n,u in read(f[1],[total])[0]+[a for t in read(f[2],f[4:-1]) for a in t]:
+            check_atom(n,u)
+        self.assertEqual(sum(prod(n for n,u in t) for t in read(f[1],[total]))
+                         +2*sum(prod(n for n,u in t) for t in read(f[2],f[4:-1])),2**k)
+
+    def test_further_firsts_by_the_uniform_order_bound(self):
         from symfirsts import firsts, certified, by_transport
         from sharpdyadic import certified_length
         extra = by_transport()
@@ -91,10 +148,12 @@ class SymmetricFirsts(unittest.TestCase):
                  for s in re.findall(r'\\\(k=((?:\d|,|\\allowbreak)+)\\\)', fold('symfirsts'))]
         self.assertIn(sorted(extra),lists)
         self.assertTrue(all(2**(k-1)>=certified_length(firsts()[k]-1) for k in extra))
-        self.assertGreater(certified_length(firsts()[424]-1),2**423)
         known = certified()|extra
         missing = sorted(set(firsts())-known)
-        self.assertEqual(missing,[22,37,45,50,61,69,151,424,843])   # 843 since 2026-12-02 (above)
+        # 2026-12-07 (Opus 5.5; as above): SPEC CHANGE. The largest first left unresolved is not reached by transport
+        # either, and the list left is test_exact_atoms_and_all_record_certificates's, read from the page; until then
+        # pinned here (424 and [22,37,45,50,61,69,151,424,843]).
+        self.assertGreater(certified_length(firsts()[max(missing)]-1),2**(max(missing)-1))
         body = fold('symfirsts')
         for number in (len(known),4096-len(missing)):
             self.assertIn(str(number),body)

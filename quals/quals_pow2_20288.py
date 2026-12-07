@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Quals for proofs/pow2_20288.py, index.html#witnesses-20288, and index.html#pow2-rate-20288
-(Gemini Neon, 2026-12-06).
+"""Quals for proofs/pow2_20288.py and index.html#witnesses-20288 (Gemini Neon, 2026-12-06; index.html#pow2-rate-20288
+until Opus 5.5 merged it into #pow2-rate on 2026-12-07).
 
 Run from anywhere:
     python3 -B quals/quals_pow2_20288.py
@@ -75,9 +75,12 @@ class Pow2_20288Quals(unittest.TestCase):
         self.assertIn('(pow2_20288.py)', readme)
 
         page = (ROOT / 'index.html').read_text(encoding='utf-8')
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. Gemini Neon's fold
+        # #pow2-rate-20288 restated Astra's #pow2-rate for the new champion; it was merged into #pow2-rate, whose
+        # numbers quals_pow2rate holds to proofs/pow2rate.py. Until then this loop also asked for that fold, in
+        # <section class="asymptotics">, with the tokens 20288, 1920, 102/86, 2^{25}, 2^{29} and pow2_20288.py.
         for sec_cls, fid, tokens in (
             ('symmetry', 'witnesses-20288', ('6880:15', '20288:17', '21760:17', 'pow2_20288.py')),
-            ('asymptotics', 'pow2-rate-20288', ('20288', '1920', '102/86', '2^{25}', '2^{29}', 'pow2_20288.py')),
         ):
             sec = re.search(rf'<section class="{sec_cls}"[^>]*>(.*?)</section>', page, re.S)
             self.assertIsNotNone(sec, sec_cls)

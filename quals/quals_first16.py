@@ -188,7 +188,8 @@ class FirstSixteen(unittest.TestCase):
         self.assertEqual(d,[0,-13775,13775])
 
     def test_catalogue_product_exclusions_and_controls(self):
-        from first16 import exact_paths,lossless,check
+        from first16 import exact_paths,lossless,check,maximum,jets,sequences,LEFT_OUT
+        from symcenters import coefficients
         # Four signs can be built as (+,-,-,+). Its two signed length-two
         # blocks with equal contrast are a positive control for exact_paths.
         graph={((0,),(2,),(1,3)),((0,),(2,),(3,2)),((2,),(4,),(-1,-3))}
@@ -204,12 +205,34 @@ class FirstSixteen(unittest.TestCase):
         # each new sequence moves (47 eligible lengths and 3956 arcs that day, 34
         # and 2601 before it; 36 and 76, 32 and 76), are pinned on the data of the
         # morning before the batch, run by today's code.
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The search leaves
+        # out first16.LEFT_OUT, the four sequences of 2026-12-06 that each raise the reflected search's maximum above
+        # 19683, and carries the Taylor conditions through degree 18, all that order 19 needs. Until then it took every
+        # sequence and stopped at degree 13; with 7040:15 or 21440:17, joins of the required contrast now survive
+        # degrees 12 and 13 (33 edges), and none survives 15. The frozen run, today's code on the data of BEFORE_BATCH,
+        # is that day's search (nothing left out, through degree 13), its counts pinned as they were. New beside it:
+        # the page's reasons for leaving the four out, its list of them, and the composed jets against the expanded
+        # sequences.
         for d,mirror in ((12,False),(11,True)):
-            top,_,(_,left)=check(d,mirror)
+            top,_,(*_,left)=check(d,mirror)
             self.assertEqual((top*(1+mirror),left),(39366,0))
+        for a in LEFT_OUT:
+            self.assertGreater(maximum(11,True,LEFT_OUT-{a})[0],19683)
+        self.assertEqual(maximum(12,False,frozenset())[0],40824)
+        para,=[p for p in re.findall(r'<p>(.*?)</p>',(ROOT/'index.html').read_text(),re.S) if 'proofs/first16.py' in p]
+        self.assertEqual({tuple(map(int,x)) for x in re.findall(r'\\\((\d+):(\d+)\\\)',para)},set(LEFT_OUT))
+        for seq in (((32,5),(1024,11)),((1024,11),(32,5)),((2,1),(32,5),(2,1))):
+            expanded=set()
+            for blocks in product(*(sequences(a) for a in seq)):
+                w=(1,)
+                for block in blocks:
+                    w=tuple(z*b for b in block for z in w)
+                expanded.add((tuple(coefficients(w,18)),tuple(sum(w[r::3]) for r in range(3))))
+            self.assertEqual(jets(seq,18),expanded)
         with qi.frozen_tree(qi.BEFORE_BATCH) as root:
             run=subprocess.run([sys.executable,'-B','-I','-S','-c','import json,sys; sys.path.insert(0,"proofs"); '
-                                'from first16 import check; print(json.dumps([check(12,False),check(11,True)]))'],
+                                'from first16 import check; '
+                                'print(json.dumps([check(12,False,frozenset(),13),check(11,True,frozenset(),13)]))'],
                                cwd=root,capture_output=True,text=True,check=True)
         self.assertEqual(json.loads(run.stdout),[[39366,34,[2601,0]],[19683,32,[76,0]]])
 

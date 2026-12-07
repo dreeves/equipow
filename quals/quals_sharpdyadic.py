@@ -97,6 +97,8 @@ class SharpDyadic(unittest.TestCase):
 
     def test_norm_height_and_upper_bound_really_beat_the_catalogue(self):
         from sharpdyadic import certified_length
+        from pow2rate import construction
+        from quals_dyadicfirsts import before_gemini
         self.assertLess(1440**2,3**16)
         self.assertLess(1728**2,3**15)
         # A direct finite check of a new excess, using only integers. The
@@ -104,12 +106,23 @@ class SharpDyadic(unittest.TestCase):
         m=3072
         X=certified_length(m)
         k=(X-1).bit_length()
-        self.assertLess(2**(15*k),7360**m)
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The catalogue's
+        # uniform bound is its champion's (20288:17 now; until then 7360:15 was written here, which this implies), and
+        # excess 542's catalogue first, 3234 until then, is pinned on before_gemini()'s table, today's code on the data
+        # of quals_index.BEFORE_GEMINI. Today: that first is later than 2530, and #dyadic-sharp's first paragraph
+        # states it with the exponent, the order and the excess.
+        N,M=construction().champion
+        self.assertLess(2**(M*k),N**m)
         self.assertTrue(2**(k-1)<X<=2**k)
         self.assertEqual((k,m-k),(2530,542))
+        self.assertEqual({d:c for d,c,_ in before_gemini()['verify']}[m-k],3234)
         catalogue=dict(tuple(map(int,line.split())) for line in
                        (ROOT/'pagedata/pow2-firsts.txt').read_text().splitlines()[1:])
-        self.assertEqual(catalogue[m-k],3234)
+        self.assertGreater(catalogue[m-k],k)
+        first=(ROOT/'index.html').read_text().split('id="dyadic-sharp">')[1].split('</p>')[0]
+        numbers=re.findall(r'\d+',first)
+        for n in (k,m,m-k,catalogue[m-k]):
+            self.assertIn(str(n),numbers)
 
     def test_finite_firsts_are_reachable_from_the_figure_and_proof(self):
         page=(ROOT/'index.html').read_text()
@@ -122,15 +135,25 @@ class SharpDyadic(unittest.TestCase):
         gains=[tuple(map(int,row[:4])) for row in rows if int(row[2])<int(row[1])]
         # Nov 30: the six new constructions add requirements. Every previously
         # qualified excess still beats its original catalogue record.
-        self.assertEqual([r[0] for r in gains if r[0]>=112],list(range(112,687)))
-        by_excess={r[0]:r for r in gains}
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The sequences of
+        # 2026-12-05 and 06 moved the catalogue's firsts, so the improved excesses are 185 through 769 today. The pins
+        # below hold on before_gemini()'s table (today's code on the data of quals_index.BEFORE_GEMINI; until then on
+        # today's), excess 112's pair (672, 660) among them, which the proof stated then. Today: the improved excesses
+        # are one range, every improved row's order is at least its exponent plus its excess, and the proof states
+        # both ends' numbers.
+        from quals_dyadicfirsts import before_gemini
+        then={d:(c,k) for d,c,k in before_gemini()['verify'] if k<c}
+        self.assertEqual([d for d in sorted(then) if d>=112],list(range(112,687)))
         for d,k in enumerate((635,639,646,651,659,664),106):
-            self.assertLessEqual(by_excess[d][2],k)
+            self.assertLessEqual(then[d][1],k)
+        self.assertEqual(then[112],(672,660))
+        ds=[r[0] for r in gains]
+        self.assertEqual(ds,list(range(ds[0],ds[-1]+1)))
         for passage in (proof,figure):
             self.assertIn(f'{gains[0][0]} through {gains[-1][0]}',passage)
         self.assertIn(str(len(gains)),proof)
-        for d,old,new,m in (gains[0],by_excess[112],gains[-1]):
-            self.assertGreaterEqual(m,new+d)
+        self.assertTrue(all(m>=new+d for d,old,new,m in gains))
+        for d,old,new,m in (gains[0],gains[-1]):
             self.assertTrue(all(str(n) in proof for n in (d,old,new)))
 
     def test_local_window_of_simultaneous_symmetry(self):
@@ -156,7 +179,15 @@ class SharpDyadic(unittest.TestCase):
         rows=[line.split() for line in (ROOT/'pagedata/dyadic-firsts.txt').read_text().splitlines()[1:]]
         claim=(ROOT/'index.html').read_text().split('id="finite-reflections">')[1].split('</p>')[0]
         numbers=list(map(int,re.findall(r'\b\d+\b',claim)))
-        self.assertTrue(all(int(rows[d-1][2]) in numbers for d in range(106,116)))
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The improvements
+        # begin at excess 185 today, and no improved exponent has a reflected witness at the table order, so the passage
+        # names where they begin, not ten of their exponents. The ten upper exponents of excesses 106 through 115, which
+        # it stated until then, are pinned on before_gemini()'s table (today's code on the data of
+        # quals_index.BEFORE_GEMINI).
+        from quals_dyadicfirsts import before_gemini
+        then={d:k for d,c,k in before_gemini()['verify']}
+        self.assertEqual([then[d] for d in range(106,116)],[632,635,640,645,647,651,660,664,673,677])
+        self.assertIn(min(int(row[2]) for row in rows if int(row[2])<int(row[1])),numbers)
         self.assertIn(len({int(row[2]) for row in rows}),numbers)
         self.assertIn('--reflections',claim)
 
@@ -213,7 +244,17 @@ class SharpDyadic(unittest.TestCase):
         self.assertIn('736',passage('subclass-unit'))
         self.assertIn(HUB+'proofs/proof752.py',passage('leading-752'))
         self.assertIn('href="#leading-752"',page)
-        self.assertIn('2631',passage('finite-reflections').replace(',',''))
+        # 2026-12-07 (Opus 5.5; dreeves: "yes to that and fixing all the problems"): SPEC CHANGE. The count before the
+        # odd-width constructions, 2631, is pinned on before_gemini()'s table (today's code on the data of
+        # quals_index.BEFORE_GEMINI; until then on today's page). Today the passage states the checker's count without
+        # them, which is now also its count with them.
+        from quals_dyadicfirsts import before_gemini
+        from dyadicfirsts import seeds, closed_rows, reflected_records
+        self.assertEqual(before_gemini()['reflected']['regular'][2],2631)
+        regular=[s for s in seeds() if not s[3].startswith(('split-odd','split-entropy'))]
+        records,active=reflected_records(closed_rows(regular),regular)
+        self.assertIn(str(max(records)-len(records)+len(active)),
+                      re.findall(r'\d+',passage('finite-reflections').replace(',','')))
 
     def test_rate_and_firsts_are_stated_with_their_scope(self):
         page=(ROOT/'index.html').read_text()
