@@ -22,6 +22,8 @@
   --stan: #3460c8;
   /* Astra's result uses a separate hue and the glyph ✦. */
   --astra: #7560a7;
+  /* Gemini Neon's result uses a separate teal hue and the glyph ▲ (2026-12-06; OKLab ΔE >= 18.3 normal, >= 13.1 protan, >= 11.2 deutan against the other provenance hues and paper). */
+  --gemini: #2c968c;
   /* The m*(n) chart's colors, dreeves's to tweak (2026-10-12); the readout states each cell's bounds in words. */
   --exists: #00A86B; /* CHART COLOR GREEN */
   --open: #243447; /* CHART COLOR BLACK */
@@ -159,6 +161,8 @@ td.cf { --hue: var(--claude); --glyph: "◆◇"; }
 td.a { --hue: var(--astra); --glyph: "✦"; }
 td.j { --glyph: "◆●"; }
 td.ca { --glyph: "◆✦"; }
+/* Opus 5.5 and Gemini Neon (2026-12-06): stripes of --claude and --gemini over a striped bar, glyph half in each hue */
+td.cg { --glyph: "◆▲"; }
 td.s { --hue: var(--stan); --glyph: "●"; }
 td.a, td.c, td.cf, td.j, td.s { background: color-mix(in oklab, var(--hue) var(--tint), var(--paper)); }
 tr.vals td.a, tr.vals td.c, tr.vals td.cf, tr.vals td.j, tr.vals td.s { box-shadow: inset 0 -3px 0 var(--hue); }
@@ -178,6 +182,10 @@ tr.ns td.j::before, .key.j > span, .remarks li.j .mk { background: linear-gradie
 td.ca, .key.ca { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--claude) var(--tint), var(--paper)) 0 0.3rem, color-mix(in oklab, var(--astra) var(--tint), var(--paper)) 0.3rem 0.6rem); }
 tr.vals td.ca, .key.ca { background: repeating-linear-gradient(90deg, var(--claude) 0 0.3rem, var(--astra) 0.3rem 0.6rem) bottom / 100% 3px no-repeat, repeating-linear-gradient(135deg, color-mix(in oklab, var(--claude) var(--tint), var(--paper)) 0 0.3rem, color-mix(in oklab, var(--astra) var(--tint), var(--paper)) 0.3rem 0.6rem); box-shadow: none; }
 tr.ns td.ca::before, .key.ca > span, .remarks li.ca .mk { background: linear-gradient(90deg, var(--claude) 50%, var(--astra) 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Opus 5.5 and Gemini Neon (2026-12-06): stripes of the two tints over a striped bar, its glyph half in each hue */
+td.cg, .key.cg { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--claude) var(--tint), var(--paper)) 0 0.3rem, color-mix(in oklab, var(--gemini) var(--tint), var(--paper)) 0.3rem 0.6rem); }
+tr.vals td.cg, .key.cg { background: repeating-linear-gradient(90deg, var(--claude) 0 0.3rem, var(--gemini) 0.3rem 0.6rem) bottom / 100% 3px no-repeat, repeating-linear-gradient(135deg, color-mix(in oklab, var(--claude) var(--tint), var(--paper)) 0 0.3rem, color-mix(in oklab, var(--gemini) var(--tint), var(--paper)) 0.3rem 0.6rem); box-shadow: none; }
+tr.ns td.cg::before, .key.cg > span, .remarks li.cg .mk { background: linear-gradient(90deg, var(--claude) 50%, var(--gemini) 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 .legend {
   list-style: none;

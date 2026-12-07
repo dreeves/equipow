@@ -283,7 +283,10 @@ def q_page_parse():
     assert src['new'] == mstar.NEW and mstar.NEW
     # Spec change (Fable 5.2, 2026-11-11; dreeves, of the cells whose lower bounds Fable 5.2 raised that day: "yes, please make the legend accurate"): the class
     # cf, Opus 5.5 and Fable 5.2, is among NEW's credits (quals_index's q_opus_and_fable_is_a_category_of_its_own); the set was {'s', 'c', 'j', 'a', 'ca'}.
-    assert set(who for _, _, who in mstar.NEW.values()) == {'s', 'c', 'j', 'a', 'ca', 'cf'}
+    # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"): the class
+    # cg, Opus 5.5 and Gemini Neon, is among NEW's credits (quals_index's q_opus_and_gemini_is_a_category_like_claude_and_astra);
+    # the set was {'s', 'c', 'j', 'a', 'ca', 'cf'}.
+    assert set(who for _, _, who in mstar.NEW.values()) == {'s', 'c', 'j', 'a', 'ca', 'cf', 'cg'}
     assert [(m, h) for _, m, h in mstar.PAGE_CODES] == [(m, h) for m, h in src['codes']]
     # since 2026-10-31 the joins of codes, in place of the section "Claude's examples as sets" (dreeves: "every
     # bipartition we give should be presented the same way as an expandable hex code"): the 528 entry's f = p192 ∨
@@ -488,9 +491,9 @@ def q_schema():
             assert type(why) is list and why and why[0] in forms, (n, why)
             assert tuple(type(x) for x in why[1:]) == forms[why[0]], (n, why)
         assert (lw == ['none']) == (n % 2 == 1) == (hw == ['odd']), (n, c)
-        # the cells' classes; cf among them since 2026-11-11 (q_page_parse's spec change of that day)
-        assert lw[0] != 'page' or lw[1] in ('s', 'c', 'j', 'a', 'ca', 'cf'), (n, lw)
-        assert hw[0] != 'page' or hw[1] in ('s', 'c', 'j', 'a', 'ca', 'cf'), (n, hw)
+        # the cells' classes; cf among them since 2026-11-11, cg since 2026-12-06 (q_page_parse's spec changes)
+        assert lw[0] != 'page' or lw[1] in ('s', 'c', 'j', 'a', 'ca', 'cf', 'cg'), (n, lw)
+        assert hw[0] != 'page' or hw[1] in ('s', 'c', 'j', 'a', 'ca', 'cf', 'cg'), (n, hw)
 
 
 def q_every_example_has_its_code():

@@ -152,8 +152,9 @@ const READ = i => {
       sums: ['+1', '-1'].map(s => cells(`[data-sum="${s}"]`).map(c => [c.textContent, lines(c)])),
       spill: Math.max(...cells('[data-power-sums] th, [data-power-sums] td').map(c => c.getBoundingClientRect().right)) - rect(box)[2]}};
 };
-// Item i scrolled to the middle of the viewport
-const SHOW = i => { qualsItems()[i].scrollIntoView({block: 'center'}); return 0; };
+// Item i's first line scrolled to the middle of the viewport (2026-12-06, Gemini Neon, harness fix: scrollIntoView({block: 'center'})
+// pushed getClientRects()[0] off screen above a 390x844 phone viewport for the 2720-digit code 21760:17, which is taller than 844 px)
+const SHOW = i => { const b = qualsItems()[i].getClientRects()[0]; scrollBy(0, b.top + b.height / 2 - innerHeight / 2); return 0; };
 // The middle of the first line of item i (a code in a sentence may wrap), in CSS px of the viewport, and whether the
 // element there is the item or inside it
 const MIDDLE = i => { const e = qualsItems()[i], b = e.getClientRects()[0], x = b.left + b.width / 2, y = b.top + b.height / 2;

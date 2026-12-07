@@ -128,14 +128,32 @@ def chart(name):
     return json.loads(path.read_text().split('const ' + name.upper() + ' = ')[1].removesuffix(';\n'))
 
 
+# The seven 3-coprime witnesses added on 2026-12-06 (#witnesses-20288) raise
+# the catalogue champion from 7360:15 to 20288:17 (checked live by
+# proofs/pow2_20288.py).  This module checks the pre-2026-12-06 7360:15
+# sub-catalogue and its table pagedata/pow2-firsts.txt.
+POST_7360 = frozenset({
+    (6880, 15), (6944, 15), (7040, 15),
+    (20288, 17), (20800, 17), (21440, 17), (21760, 17),
+})
+
+
+def pow2_7360_orders(kmax=256):
+    """Exact 7360:15-catalogue orders for 2^1..2^kmax from pagedata/pow2-firsts.txt."""
+    rows = (Path(__file__).resolve().parents[1] / 'pagedata/pow2-firsts.txt').read_text().splitlines()[1:]
+    firsts = [int(line.split()[1]) for line in rows]
+    return [k + sum(fk <= k for fk in firsts) for k in range(1, kmax + 1)]
+
+
 def catalogue():
-    """Admit every reported lower bound in both charts and every longer sequence on the page."""
-    mstar, pow2 = chart('mstar'), chart('pow2')
+    """Admit every reported lower bound in the pre-2026-12-06 7360:15 catalogue."""
+    mstar = chart('mstar')
     page = (Path(__file__).resolve().parents[1] / 'index.html').read_text()
     blocks = [(n,col[0]) for n,col in enumerate(mstar['cols'],1)]
-    blocks += [(n,m) for n,m,*_ in mstar['past']]
-    blocks += [(int(n),int(m)) for n,m in re.findall(r'<code id="(\d+):(\d+)">[0-9A-F]+</code>',page)]
-    blocks += [(1 << k,col[0]) for k,col in enumerate(pow2['cols'],1)]
+    blocks += [(n,m) for n,m,*_ in mstar['past'] if (n,m) not in POST_7360]
+    blocks += [(int(n),int(m)) for n,m in re.findall(r'<code id="(\d+):(\d+)">[0-9A-F]+</code>',page)
+               if (int(n),int(m)) not in POST_7360]
+    blocks += [(1 << k,m) for k,m in enumerate(pow2_7360_orders(),1)]
     return blocks
 
 
@@ -172,7 +190,7 @@ def check_uniform_bound():
     # After division by a**t, the only variable term decreases with t.
     assert 25*(241*245*a**6 + 99*51**8) + 29*900*a**6 <= 29*a**8
 
-    lower = [0] + [col[0] for col in chart('pow2')['cols']]
+    lower = [0] + pow2_7360_orders()
     exponents = [0,1,2,3,4,69,70,45,46,34,22,10,62,37,38]
     for r,j in enumerate(exponents):
         u = lower[j]
@@ -202,9 +220,8 @@ def check_approximation():
 
 
 def check_columns():
-    pow2 = chart('pow2')
-    lower = [col[0] for col in pow2['cols']]
-    assert len(lower) == pow2['kmax'] == 256
+    lower = pow2_7360_orders()
+    assert len(lower) == chart('pow2')['kmax'] == 256
     assert all(6*m <= 7*k for k,m in enumerate(lower,1))
     # From 257 onward, ask for the least order that would exceed ratio 7/6.
     targets = [m+1 for m in lower] + [7*k//6+1 for k in range(len(lower)+1,348)]
@@ -293,7 +310,7 @@ def first_exponents():
         order[n] = max(m, order.get(n,0))
     joins = first_joins()
     joins[347] = join347()
-    lower = [0]+[col[0] for col in chart('pow2')['cols']]
+    lower = [0]+pow2_7360_orders()
     start = len(lower)
     lower.extend([0]*(max(joins)+1-start))
     for k,parts in joins.items():

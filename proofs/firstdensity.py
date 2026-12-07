@@ -11,7 +11,7 @@ from fractions import Fraction
 from functools import lru_cache
 from math import gcd, prod
 
-from pow2rate import catalogue, chart, check_columns, product_rows, shortest_joins
+from pow2rate import POST_7360, catalogue, chart, check_columns, pow2_7360_orders, product_rows, shortest_joins
 
 
 def base_blocks():
@@ -26,7 +26,7 @@ def base_blocks():
             lengths, orders = (sum, min) if reason[0] == 'join' else (prod, sum)
             assert lengths(parts) == n and orders(rows[x][0] for x in parts) >= m
             derived.add((n, m))
-        elif m:
+        elif m and (n, m) not in POST_7360:
             kept.add((n, m))
     for k, (m, _, reason, _) in enumerate(chart('pow2')['cols'], 1):
         if reason[0] == 'thue-morse':
@@ -39,6 +39,7 @@ def base_blocks():
             assert all(n == 2**u or (n in rows and rows[n][0] >= u)
                        for factors in parts for n, u in factors)
         derived.add((2**k, m))
+    derived.update((2**k, m) for k, m in enumerate(pow2_7360_orders(), 1))
     return sorted(kept | {(n, m) for n, m in catalogue() if m and (n, m) not in derived})
 
 
@@ -128,7 +129,7 @@ def density_bounds(blocks, h):
 
 def finite_orders(last):
     """Certify the catalogue optimum at each exponent through last using q≤243."""
-    base = [r[0] for r in chart('pow2')['cols']]
+    base = pow2_7360_orders()
     assert last >= len(base) and check_columns() == [347]
     blocks = base_blocks()
     prefixes = [min([2**j]+[n for n, u in blocks if n % 3 and u >= j]) for j in range(15)]

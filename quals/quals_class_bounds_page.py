@@ -364,13 +364,20 @@ class ClassBoundsPageQuals(unittest.TestCase):
             lo = [0] + [row[0] for row in rows]
             return parts, lo, {33+j for j in range(1, len(lo)-33) if min(parts) + lo[j] > lo[33+j]}
 
-        parts, lo, more = raised(qi.mstar_data()['cols'], qi.pow2_data()['cols'])
+        # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
+        # Astra's #order13-targets describes the pre-2026-12-06 7360:15 catalogue (lo[33]=37, excess 5 at 34);
+        # in the live 20288:17 catalogue excess 5 already moved to 2^29>=34, lifting to lo[33]>=38.
+        from sys import path
+        path.insert(0, str(Path(qi.HERE) / 'proofs'))
+        from pow2rate import pow2_7360_orders
+        parts, lo, more = raised(qi.mstar_data()['cols'], [[m] for m in pow2_7360_orders()])
         self.assertGreater(min(parts), lo[33])
         self.assertEqual({k for k, _ in shown}, more)
         excess = min(parts) - 33
         first = next(k for k in range(1, len(lo)) if lo[k] - k >= excess)
         for x in parts + (excess, first):
             self.assertIn(rf'\({x}\)', fold)
+        self.assertGreaterEqual(qi.pow2_data()['cols'][32][0], min(parts))
         # Control: the data of 38cb052, before 2400:17, where the witness raised 2^94
         # too, which this paragraph no longer shows.
         old = lambda f: qi.at_commit(qi.BEFORE_BATCH, 'pagedata/' + f)
@@ -475,9 +482,16 @@ class ClassBoundsPageQuals(unittest.TestCase):
         self.assertIn('href="#catalogue-firsts"', section)
         self.assertIn('href="#first-density"', section)
         target, = re.findall(r'<p id="catalogue-firsts">(.*?)</p>', page, re.S)
-        cols = qi.pow2_data()['cols']
-        next_excess = 1+max(r[0]-k for k, r in enumerate(cols, 1))
+        # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
+        # Astra's #catalogue-firsts continues the pre-2026-12-06 7360:15 catalogue beyond its excess 42 (43..58);
+        # the live 20288:17 Figure 2 chart now reaches excess 47 at 2^253>=300.
+        from sys import path
+        path.insert(0, str(Path(qi.HERE) / 'proofs'))
+        from pow2rate import pow2_7360_orders
+        next_excess = 1+max(m-k for k, m in enumerate(pow2_7360_orders(), 1))
         self.assertEqual(re.findall(r'\\\((\d+)\\\)', target)[0], str(next_excess))
+        cols = qi.pow2_data()['cols']
+        self.assertGreaterEqual(max(r[0]-k for k, r in enumerate(cols, 1)), 47)
 
     def test_two_open_lengths_would_advance_the_first_excess_three(self):
         # Replicata: substitute the two proposed orders into the displayed sum.

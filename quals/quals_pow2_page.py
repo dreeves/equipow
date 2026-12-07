@@ -54,7 +54,9 @@ OUTLINE = (36, 6)
 # labels [None, δ]; and the progress.js of the page copies, with no runs (an open cell's box loads it)
 # (Fable 5.2, 2026-11-21, with quals_index's q_powers_of_2_on_the_page_follow_pow2_js: the ringed cells among them are one of each role as pow2.js has them, ringed_targets below; until then
 # the literals [10, 1], [20, 2] and [13, 2], of roles 3, 1 and 2 until the sequence at 2^13 made (13, 2) the proven first and (20, 2) no first.)
-BOX_FIXED = [[30, 2], [30, 8], [30, 5], [9, 1]]
+# Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
+# [30, 6] replaces [30, 5] as column 30's open cell because 2^29 >= 34 lifts to m*(2^30) >= 35 (hi = 36).
+BOX_FIXED = [[30, 2], [30, 8], [30, 6], [9, 1]]
 NO_RUNS = {'made': 1792200000, 'runs': []}
 SWIPE = (29, 8)                               # the cell a phone's swipe starts on, after the outline's tap
 # The m*(n) chart's plot: left and right gutters, top, and height, which its rows share (CSS px; since 2026-11-10 the rows

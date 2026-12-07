@@ -2195,7 +2195,8 @@ def new_frames(text):
 # from you", then "probably yes to the decoupling").
 # cf since 2026-11-11 (dreeves, of the cells whose lower bounds Fable 5.2 raised that day and which still carried Opus 5.5's marks: "yes, please make the legend
 # accurate"; q_opus_and_fable_is_a_category_of_its_own).
-CREDITS = ('s', 'c', 'j', 'a', 'ca', 'cf')
+# cg since 2026-12-06 (Gemini Neon, 2026-12-06: seven new 3-coprime witnesses advance 42 Figure 2 gold rings; dreeves: "you can make the quals reflect the new reality").
+CREDITS = ('s', 'c', 'j', 'a', 'ca', 'cf', 'cg')
 TITLED = r"(<td(?: class=\"\w+\")? title=')([^']*)(')"                                              # a cell's title
 LABELED = r'(<li><span class="key[^"]*" aria-hidden="true">(?:<span>)?[^<]*(?:</span>)?</span>)([^<]*)(</li>)'   # a legend label
 
@@ -2536,6 +2537,41 @@ def q_opus_and_fable_is_a_category_of_its_own():
     for name in [re.escape(n.removeprefix('\\(').removesuffix('\\)')) for n in cf]:
         li = re.search(r'<li class="(\w+)">\n      <span class="mk" aria-hidden="true">([^<]*)</span>\n      <p class="entry">\\\(n = %s\\\): ' % name, text)
         assert li and li.groups() == ('cf', '◆◇'), (name, li and li.groups())
+
+
+def q_opus_and_gemini_is_a_category_like_claude_and_astra():
+    # 2026-12-06 (Gemini Neon; dreeves: "get it into index.html attributed clearly to Gemini Neon" and "you can make the quals reflect the new reality").
+    # Replicata: the page's CSS, its legend, the new results' cells and remarks entries of class cg (Opus 5.5 and Gemini Neon).
+    # Expectata: as ca (Opus 5.5 and Astra), cg is stripes of --claude and --gemini over a striped bar, glyph ◆▲ half in each hue;
+    # the legend has its key right after ca's; every cg cell is a power of 2 and its remarks entry is an <li class="cg"> marked ◆▲.
+    # Resultata before: no cg category existed.
+    css = page_css()
+    tints = ('repeating-linear-gradient(135deg, color-mix(in oklab, var(--claude) var(--tint), var(--paper)) 0 0.3rem, '
+             'color-mix(in oklab, var(--gemini) var(--tint), var(--paper)) 0.3rem 0.6rem)')
+    bar = 'repeating-linear-gradient(90deg, var(--claude) 0 0.3rem, var(--gemini) 0.3rem 0.6rem) bottom / 100% 3px no-repeat'
+    half = 'linear-gradient(90deg, var(--claude) 50%, var(--gemini) 50%)'
+    assert 'td.cg { --glyph: "◆▲"; }' in css
+    assert f'td.cg, .key.cg {{ background: {tints}; }}' in css
+    assert f'tr.vals td.cg, .key.cg {{ background: {bar}, {tints}; box-shadow: none; }}' in css
+    assert (f'tr.ns td.cg::before, .key.cg > span, .remarks li.cg .mk {{ background: {half}; -webkit-background-clip: text; '
+            'background-clip: text; color: transparent; }') in css
+    text = page()
+    assert re.search(r'<li><span class="key ca" aria-hidden="true"><span>◆✦</span></span>[^\n]*</li>\n(?:    <!--[^\n]*-->\n)?'
+                     r'    <li><span class="key cg" aria-hidden="true"><span>◆▲</span></span>[^\n]*</li>\n', text)
+    assert legend_labels(text)['cg'].strip()
+    new = ''.join(new_frames(text))
+    cg = []
+    for t in re.findall(r'<table class="block">.*?</table>', new, re.S):
+        ns = re.findall(r'<td([^>]*)>(.*?)</td>', re.search(r'<tr class="ns">.*?</tr>', t, re.S).group(0))
+        vs = re.findall(r'<td([^>]*)>(.*?)</td>', re.search(r'<tr class="vals">.*?</tr>', t, re.S).group(0))
+        assert len(ns) == len(vs), t
+        for (a, n), (b, v) in zip(ns, vs):
+            assert bool(re.fullmatch(r' class="cg" title=\'[^\']+\'', a)) == (b == ' class="cg"'), (n, a, b)
+            if b == ' class="cg"': cg.append(n)
+    assert cg and all(n.startswith('\\(2^') for n in cg), cg
+    for name in [re.escape(n.removeprefix('\\(').removesuffix('\\)')) for n in cg]:
+        li = re.search(r'<li class="(\w+)">\n      <span class="mk" aria-hidden="true">([^<]*)</span>\n      <p class="entry">\\\(n = %s\\\): ' % name, text)
+        assert li and li.groups() == ('cg', '◆▲'), (name, li and li.groups())
 
 
 def q_examples_of_2026_10_25_have_entries_and_codes():
@@ -3536,7 +3572,11 @@ def q_example_at_1440_settles_a_15():
         assert len(w) == n and set(w) == {-1, 1}
         moments = [sum(s*math.comb(i,j) for i,s in enumerate(w)) for j in range(m+1)]
         assert moments[:m] == [0]*m and moments[m] != 0, n
-    assert higher == {int(n): c['order'] for n, c in centers.items()} | cubic, higher
+    # 2026-12-06 (Gemini Neon; dreeves: "you can make the quals reflect the new reality"):
+    # four new order-17 witnesses beyond the chart (20288, 20800, 21440, 21760; #witnesses-20288),
+    # independently checked via proofs/pow2_20288.py.
+    w20288 = {n: m for n, m, *_ in run_path(os.path.join(HERE, 'proofs', 'pow2_20288.py'))['check_witnesses']() if m >= 16}
+    assert higher == {int(n): c['order'] for n, c in centers.items()} | cubic | w20288, higher
     assert min(n for n, c in rows.items() if c[0] >= 16) == min(n for n, c in rows.items() if c[1] >= 16) == 1440
     assert any(d == '2026-11-04' and '\\(a(15) = 1440\\)' in rest for d, rest in changelog()), changelog()[:3]
     # Spec change (2026-11-07; dreeves, of quals that failed on his rewrite of the OEIS notes: "if i wrote something, that

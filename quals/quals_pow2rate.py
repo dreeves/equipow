@@ -154,7 +154,7 @@ class PowerOfTwoRate(unittest.TestCase):
         # Expectata: the construction attains 45 at the first allowable
         # exponent and both interval endpoints enclose every recorded first.
         # Resultata before: neither consequence appeared in the proof.
-        from pow2rate import chart
+        from pow2rate import pow2_7360_orders
         page = (ROOT/'index.html').read_text()
         finite, = re.findall(r'<p id="excess-45">(.*?)</p>', page, re.S)
         k, t = 270, 21
@@ -164,8 +164,10 @@ class PowerOfTwoRate(unittest.TestCase):
         self.assertIn(r'\delta=315-270=45', finite)
         general, = re.findall(r'<p id="first-exponent">(.*?)</p>', page, re.S)
         self.assertIn(r'\lceil d/\gamma\rceil\le K_d\le\lceil(d+1)/\gamma\rceil', general)
-        cols = chart('pow2')['cols']
-        excess = [row[0]-j for j, row in enumerate(cols, 1)]
+        # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
+        # check the 7360:15 interval against the 7360:15-catalogue orders (pagedata/pow2-firsts.txt);
+        # live 20288:17-catalogue chart bounds are checked by quals_pow2_20288.py and quals_pow2.py.
+        excess = [m-j for j, m in enumerate(pow2_7360_orders(), 1)]
         for d in range(1, max(excess)+1):
             j = next(j for j, value in enumerate(excess, 1) if value >= d)
             self.assertLess(2**(15*(j-1)), 7360**(j+d))
@@ -279,7 +281,7 @@ class PowerOfTwoRate(unittest.TestCase):
         # the stated constant, and two intervals inside the chart agree
         # with the exact catalogue optimum. Resultata before: eventual
         # equality with the upper integer had not been addressed.
-        from pow2rate import check_sharpness, chart
+        from pow2rate import check_sharpness, pow2_7360_orders
         check_sharpness()
         for t,k in ((13,167), (39,501), (65,835)):
             self.assertEqual(k%2, 1)
@@ -288,8 +290,10 @@ class PowerOfTwoRate(unittest.TestCase):
         for t,k in ((8,103), (9,116), (10,129)):
             self.assertLessEqual(29*7360**t, 25*2**k)
             self.assertLess(2**(15*k), 7360**(15*t+1))
-        rows = chart('pow2')['cols']
-        self.assertEqual((rows[102][0], rows[166][0]), (120,194))
+        # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
+        # check the 7360:15-catalogue optima at k=103,167 (120, 194); live chart now reaches 121 and 197.
+        rows = pow2_7360_orders()
+        self.assertEqual((rows[102], rows[166]), (120,194))
 
     def test_two_sequences_approach_the_real_line(self):
         # Replicata: first check an entire lifted decomposition. Then check

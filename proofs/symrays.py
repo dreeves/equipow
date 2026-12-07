@@ -39,6 +39,8 @@ def chart_intervals():
     ms = chart('mstar')
     rows = dict(enumerate(ms['cols'],1))
     rows.update((n,row) for n,*row in ms['past'])
+    for n,h,_ in ms['examples']:
+        half_codes.setdefault((n,rows[n][0]),h)
 
     @lru_cache(None)
     def check_atom(n,m):

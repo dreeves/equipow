@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from firstdensity import base_blocks
-from pow2rate import chart
+from pow2rate import POST_7360, chart
 
 
 @cache
@@ -31,13 +31,16 @@ def codes():
 
 def atoms():
     # The other chart entries are formal joins and products checked by base_blocks().
-    return set(base_blocks()) | codes().keys()
+    # POST_7360 witnesses are checked under the live 20288:17 norm bound in proofs/pow2_20288.py.
+    return set(base_blocks()) | (codes().keys() - POST_7360)
 
 
 def projection_norms():
     """N(F(z)) at a primitive cube root z, obtained from signs in the three classes."""
     norms = {}
     for (n,u), values in codes().items():
+        if (n,u) in POST_7360:
+            continue
         found = set()
         for h in values:
             bits = f'{int(h,16):0{4*len(h)}b}'[:n//2]

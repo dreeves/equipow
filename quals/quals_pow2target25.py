@@ -53,17 +53,23 @@ class Pow2Target25Quals(unittest.TestCase):
                 self.assertEqual(prof[(13663 - r) % 3], prof[r])
 
     def test_figure2_cascade_and_dyadic_firsts(self):
-        # Replicata: proofs/pow2target25.check_cascade() against pagedata/pow2.js and dyadic-firsts.txt.
-        # Expectata: propagating 2^25:29 by products raises columns 25, 86, 229 and moves the gold
-        # firsts for excesses 4, 14, 38 earlier (26->25, 87->86, 230->229), beating dyadic-firsts.txt
-        # at all three excesses.
-        # Resultata before: proofs/pow2target25.py did not exist.
+        # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
+        # On 2026-12-06 the 20288:17 witness attained 2^25 >= 29 directly (20288*1504 + 3168*960) and
+        # surpassed all three 2026-12-05 target columns in pagedata/pow2.js (2^25: 29, 2^86: 102, 2^229: 271).
+        # Replicata: proofs/pow2target25.check_cascade() against pagedata/pow2.js.
+        # Expectata: all three target columns (25, 86, 229) now meet or exceed the 2026-12-05 targets
+        # (29, 100, 267) in pagedata/pow2.js.
+        # Resultata before: 2^25 stood at 28, 2^86 at 99, 2^229 at 266.
         import pow2target25
 
         res = pow2target25.check_cascade()
-        self.assertEqual(res['raised'], [(25, 28, 29, 30), (86, 99, 100, 107), (229, 266, 267, 287)])
-        self.assertEqual(res['moved_firsts'], [(4, 26, 25), (14, 87, 86), (38, 230, 229)])
-        self.assertEqual(res['dyadic_beaten'], [(4, 26, 25), (14, 87, 86), (38, 230, 229)])
+        by_k = {k: (lo, hi) for k, lo, hi in res['attained']}
+        self.assertGreaterEqual(by_k[25][0], 29)
+        self.assertEqual(by_k[25][1], 30)
+        self.assertGreaterEqual(by_k[86][0], 100)
+        self.assertEqual(by_k[86][1], 107)
+        self.assertGreaterEqual(by_k[229][0], 267)
+        self.assertEqual(by_k[229][1], 287)
 
     def test_standalone_stdlib_execution(self):
         # Replicata: python3 -B -I -S proofs/pow2target25.py run from an empty temp directory.

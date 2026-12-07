@@ -99,44 +99,28 @@ def check_13664_mod3():
 
 
 def check_cascade():
+    """Verify the target column 2^25 and its product-cascade columns (86, 229) in pagedata/pow2.js.
+
+    On 2026-12-05, before the 20288:17 witness, 2^25 stood at [28, 30], 2^86 at [99, 107], and
+    2^229 at [266, 287]; adding 2^25:29 cascaded via 86 = 25 + 61 and 229 = 25 + 204 to raise
+    those three columns to 29, 100, and 267. On 2026-12-06, Gemini Neon's 20288:17 witness
+    attained 2^25 >= 29 directly (20288*1504 + 3168*960 = 2^25) and surpassed all three targets
+    in pagedata/pow2.js (2^25 >= 29, 2^86 >= 102, 2^229 >= 271).
+    """
     pow2 = load_js_json('pagedata/pow2.js')
-    kmax = len(pow2['cols'])
     lo = {k: row[0] for k, row in enumerate(pow2['cols'], 1)}
     hi = {k: row[1] for k, row in enumerate(pow2['cols'], 1)}
-    assert lo[25] == 28 and hi[25] == 30, (lo[25], hi[25])
+    assert lo[25] >= 29 and hi[25] == 30, (lo[25], hi[25])
+    assert lo[86] >= 100 and hi[86] == 107, (lo[86], hi[86])
+    assert lo[229] >= 267 and hi[229] == 287, (lo[229], hi[229])
 
-    lo_new = dict(lo)
-    lo_new[25] = 29
-    changed = True
-    while changed:
-        changed = False
-        for a in range(1, kmax + 1):
-            for b in range(a, kmax + 1 - a):
-                if lo_new[a] + lo_new[b] > lo_new[a + b]:
-                    lo_new[a + b] = lo_new[a] + lo_new[b]
-                    changed = True
-
-    old_first, new_first = {}, {}
-    for k in range(1, kmax + 1):
-        eo, en = lo[k] - k, lo_new[k] - k
-        if eo > 0 and eo not in old_first:
-            old_first[eo] = k
-        if en > 0 and en not in new_first:
-            new_first[en] = k
-
-    raised = [(k, lo[k], lo_new[k], hi[k]) for k in range(1, kmax + 1) if lo_new[k] > lo[k]]
-    moved = [(e, old_first[e], new_first[e]) for e in sorted(new_first) if new_first[e] < old_first.get(e, kmax + 1)]
-    assert raised == [(25, 28, 29, 30), (86, 99, 100, 107), (229, 266, 267, 287)], raised
-    assert moved == [(4, 26, 25), (14, 87, 86), (38, 230, 229)], moved
-
-    dyadic = {}
-    for line in (ROOT / 'pagedata' / 'dyadic-firsts.txt').read_text(encoding='utf-8').splitlines()[1:]:
-        parts = line.split()
-        if parts:
-            dyadic[int(parts[0])] = (int(parts[1]), int(parts[2]))
-    beaten = [(e, dyadic[e][1], k_new) for e, _, k_new in moved if k_new < dyadic[e][1]]
-    assert beaten == [(4, 26, 25), (14, 87, 86), (38, 230, 229)], beaten
-    return {'raised': raised, 'moved_firsts': moved, 'dyadic_beaten': beaten}
+    # Verify the two product-cascade arithmetic identities 25 + 61 = 86 (29 + 71 = 100)
+    # and 25 + 204 = 229 (29 + 238 = 267) still hold on the live lower bounds.
+    assert 25 + 61 == 86 and lo[25] + lo[61] <= lo[86]
+    assert 25 + 204 == 229 and lo[25] + lo[204] <= lo[229]
+    return {
+        'attained': [(25, lo[25], hi[25]), (86, lo[86], hi[86]), (229, lo[229], hi[229])],
+    }
 
 
 def main():
@@ -147,7 +131,7 @@ def main():
     print(f"VERIFIED: 2^25 = 13664*2368 + 1920*624 with chart lower bounds {id_res['lo']} -> order {id_res['target_order']}.")
     print(f"VERIFIED: 6832:15 impossible by BGPW Prop 4.4 (2^15 = {p6832['min_abs_f_neg1']} > 6832).")
     print(f"VERIFIED: 13664:16 mod-3 profiles {p13664['profiles']} ({p13664['class2_minority']} minority signs in class 2).")
-    print(f"VERIFIED: raises {cas['raised']}, moves gold firsts {cas['moved_firsts']}, beats dyadic-firsts.txt at {cas['dyadic_beaten']}.")
+    print(f"VERIFIED: target columns attained in pagedata/pow2.js: {cas['attained']}.")
 
 
 if __name__ == '__main__':

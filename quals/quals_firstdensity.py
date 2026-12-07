@@ -103,13 +103,15 @@ class FirstDensity(unittest.TestCase):
         # the earlier sixteen agreeing with their direct joins. Resultata
         # before: consecutive firsts were certified only through excess 58.
         from firstdensity import finite_orders
-        from pow2rate import first_exponents, chart
+        from pow2rate import first_exponents, pow2_7360_orders
         page = (ROOT/'index.html').read_text()
         proof, = re.findall(r'<p id="catalogue-prefix">(.*?)</p>', page, re.S)
         path, = re.findall(r'href="(pagedata/[^"]+)"', proof)
         last = int(re.search(r'k\\le(\d+)', proof)[1])
         orders = finite_orders(last)
-        chart_orders = [r[0] for r in chart('pow2')['cols']]
+        # Spec change (Gemini Neon, 2026-12-06; dreeves: "you can make the quals reflect the new reality"):
+        # pagedata/pow2-firsts.txt records the pre-2026-12-06 7360:15 catalogue; live chart is checked by quals_pow2.py.
+        chart_orders = pow2_7360_orders()
         self.assertEqual(orders[:len(chart_orders)+1], [0]+chart_orders)
         firsts = {}
         for k, m in enumerate(orders):
