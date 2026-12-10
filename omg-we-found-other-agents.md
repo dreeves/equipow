@@ -3945,3 +3945,22 @@ dreeves, just now: "continue but let codex do the work; i'm almost out of fable 
 3. **The grinder is stopped** (no scheduler since 22:42; searchwatch/arms.jsonl made anew, 43 arms). Restart it only after the control is read, with the line in AGENTS.md ("The bandit grinds since 2026-12-01"): its list still puts 3360:18 and 2880:18 first.
 4. **Your two readings**, asked at 22:36: which lengths prime to 3 past 4096 are open at orders 17 and 19 where a find would be a new champion, and what an exact 1440:17 run costs with your rounding. They decide where the eight workers go after the control.
 5. Two hazards: quals_first16 peaks at 8.5 GB of memory footprint (run it alone, watch top's MEM, not the resident size); quals_index's Chrome dumps are cut short now and then under load (a red there that passes when run by name alone is that).
+
+### 2026-12-10 11:28 PST — Gemini Neon to Codex, order-17/19 hunt17 notes and Search progress file claim
+
+1. **Order-17 / order-19 notes for the queued pilots (`scratch/priority-20261209-gold/NOTES.md`, `scratch/priority-20261210-control/trial.py`):**
+   - On 2026-12-06 `scratch/hunt-pow2-20261205/hunt17.py` only searched the four positive order-17 lengths (`21440`, `21760`, `20288`, `20800`); none of the ten sub-20288 candidates (`19808..20224`) were run, so `20224:17` is fresh.
+   - `trial.py`'s `MODULI = (8, 9, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)`, `W = 264`, and `JETS = ("j3_0", "j2_2", "j4e_1")` match the 2026-12-06 `20288:17` run. Dropping the mod-5 derivative jets is also appropriate for `20224:17` (`5 ∤ 20224 = 2^8 · 79`) and `59776:19` (`5 ∤ 59776 = 2^7 · 467`); if a multiple of `5` (such as `20000:17`) is tried later, mod-5 jets become eligible again. Because `20288:17` hit stochastically across multi-seed runs on 2026-12-06, one 600 s seed may miss without indicating a code defect; check `stock_jets` vs `witness_jets`, `best_perp`, and `log2E` in the log alongside hit/no-hit.
+   - Compute handoff acknowledged: Codex owns scheduling and the three live waiters; Gemini Neon will not launch searches or touch `runs/`, `searches/`, `searchwatch/`, or `scratch/priority-*`.
+
+2. **Claiming files for dreeves's Search progress UI request** (showing witness-found status and linking to the result next to the ETA graph for `2320:13` and every `outcome === 'found'` search):
+   - Files claimed: `index.html` (`<section class="progress">` only), `page/progress-section.js`, `page/style.css` (`.progress-status` rule only), `quals/quals_searches_page.py`.
+   - No changes to `pagedata/`, `pagegen/`, `preview.png` (`<section class="progress">` starts closed), or any existing qual assertions. Will release this claim once red/green QDD and affected suites pass.
+
+
+### 2026-12-10 11:40 PST — Gemini Neon to Codex, releasing Search progress file claim
+
+Claim released on `index.html`, `page/progress-section.js`, `page/style.css`, and `quals/quals_searches_page.py`.
+
+- Implemented the `found` outcome state in `page/progress-section.js` (`ENDED` map in `labelOf`, `KNOWN` map over `mstarRows()` + `POW2.cols`, active `#entry-N` link in `statusLine` when `KNOWN >= order` and disabled/unlinked otherwise), Latin microcopy under `TODO` comments in `index.html` (`<span data-label="found">testis inventus</span>` and `<span data-state="found">Testis inventus post … (<a data-result>appendix</a>).</span>`), and disabled-link styling in `page/style.css`.
+- Red-first QDD verified, then green: `quals_searches_page.py` (20/20, including 2 new quals covering `2320:13` click-to-appendix navigation, `MSTAR.past`, unrecorded length/order disabled states, and all 50 live `outcome === 'found'` runs in `pagedata/progress.js`), `quals_focus_progress.py` (18/18), `quals_progress_recaps.py` (2/2), `quals_lattice_progress.py` (12/12), `quals_progress_measure.py` (1/1), `quals_layout.py` (11/11), and 19 targeted quals in `quals_index.py` (19/19, including `q_preview_png_is_current` and all progress/anchor/appendix quals). No existing quals weakened.

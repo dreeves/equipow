@@ -91,6 +91,11 @@ HARNESS = r"""<script>
         bar: rect(q('.progress-bar')), done: rect(part('done')), band: rect(part('band')), median: rect(part('median')),
         ticks: [...q('[data-bar="ticks"]').children].map(e => e.textContent),
         status: [...box.querySelectorAll('.progress-status [data-state]')].filter(shown).map(e => e.innerText.replace(/\s+/g, ' ').trim()),
+        statusState: [...box.querySelectorAll('.progress-status [data-state]')].filter(shown).map(e => e.dataset.state),
+        result: (() => {
+          const a = [...box.querySelectorAll('.progress-status [data-result]')].find(shown);
+          return a ? {href: a.getAttribute('href'), disabled: a.getAttribute('aria-disabled'), text: a.textContent.trim()} : null;
+        })(),
         runsLine: q('[data-track-line]').textContent.replace(/\s+/g, ' ').trim(),
         hint: q('[data-readout]').textContent.replace(/\s+/g, ' ').trim(),
         prior: q('[data-odds-prior]').textContent,
@@ -624,6 +629,169 @@ def q_a_cell_s_box_briefs_its_searches():
     assert numbers(text[3]) == ['4,200,000', '510.3', '22M–410M'], text   # its numbers, not its words (2026-11-12)
     assert len(text) == 4, text
     assert r['none'] == ['—'], r['none']
+
+
+def q_a_search_that_found_a_witness_says_so_and_links_its_entry():
+    # Replicata: the page at 1280 px wide with SEARCHES plus four ended searches that found a witness (outcome 'found'):
+    # 2320:13 (recorded in MSTAR.cols, m*(2320) = 13), 7360:15 (recorded in MSTAR.past, m*(7360) = 15), 64:7 (length in
+    # the appendix with m*(64) = 6 < 7, so order 7 is not recorded), and an unrecorded length past MSTAR.nmax and
+    # MSTAR.past (not in the appendix at all).  Then click 2320:13's result link and check progressView.want(2320n, 13).
+    # Expectata (dreeves, 2026-12-10: "in the search progress section of a page, 2320:13 found a witness, correct? so
+    # shouldn't it say so and link to the result there next to the ETA graphs etc?"):
+    # - Every ended outcome='found' search shows data-label='found' in its summary and data-state='found' right below
+    #   its ETA graph, carrying its elapsed time (8h 2m 8s for 2320:13); completed (none) and aborted (null) searches
+    #   show no visible result link.
+    # - Recorded finds (2320:13 and 7360:15) show an active link [data-result] to their appendix entry (#entry-2320,
+    #   #entry-7360; aria-disabled='false'), and clicking 2320:13's link opens section.appendix and brings #entry-2320
+    #   into the viewport with zero JS errors.
+    # - Unrecorded finds (64:7 and the length absent from the appendix) show [data-result] grayed out (no href,
+    #   aria-disabled='true') rather than a broken or premature anchor.
+    # - progressView.want(2320n, 13) briefs the found label and #entry-2320 link.
+    # Resultata before: labelOf mapped outcome='found' to 'completed', the summary said 'completed', and the status line
+    # below the ETA graph said 'Completed after running for ...' with no witness-found notice or link.
+    M = page.mstar_data()
+    absent_n = max([M['nmax'], *[row[0] for row in M['past']]]) + 12   # 4 | absent_n, never a power of 2 or in MSTAR
+    assert absent_n & (absent_n - 1) != 0, absent_n
+    found_2320 = entry('bandit', 2320, 13, 'ended', 'found', 'lindy',
+                       dict(unit='seconds', done=28928.77, rate=1.0, total=band(113751.0, 39802.0, 487573.0)),
+                       28928.77, band(0.0, 0.0, 0.0), dict(runs=48, running=0, frozen=0, ended=41, aborted=7, paused=0, found=1),
+                       '0' * 41 + '1' * 7, [0.5, 0.5, 0.5], [None] * 3, [None] * 3, [None] * 3)
+    found_past = entry('tilted', 7360, 15, 'ended', 'found', 'lindy',
+                       dict(unit='seconds', done=4200.0, rate=1.0, total=band(8400.0, 4600.0, 42000.0)),
+                       4200.0, band(0.0, 0.0, 0.0), dict(runs=2, running=0, frozen=0, ended=2, aborted=0, paused=0, found=1),
+                       '00', [0.5, 0.5, 0.5], [None] * 3, [None] * 3, [None] * 3)
+    found_low = entry('future-ord', 64, 7, 'ended', 'found', 'lindy',
+                      dict(unit='seconds', done=900.0, rate=1.0, total=band(1800.0, 1000.0, 9000.0)),
+                      900.0, band(0.0, 0.0, 0.0), dict(runs=1, running=0, frozen=0, ended=1, aborted=0, paused=0, found=1),
+                      '0', [0.5, 0.5, 0.5], [None] * 3, [None] * 3, [None] * 3)
+    found_absent = entry('future-len', absent_n, 17, 'ended', 'found', 'lindy',
+                         dict(unit='seconds', done=600.0, rate=1.0, total=band(1200.0, 700.0, 6000.0)),
+                         600.0, band(0.0, 0.0, 0.0), dict(runs=1, running=0, frozen=0, ended=1, aborted=0, paused=0, found=1),
+                         '0', [0.5, 0.5, 0.5], [None] * 3, [None] * 3, [None] * 3)
+    searches = dict(SEARCHES, runs=SEARCHES['runs'] + [found_2320, found_past, found_low, found_absent])
+    r = render(1280, searches)
+    by_key = {(b['label'], int(b['n']), int(b['order'])): b for b in r['boxes']}
+    b2320 = by_key[('bandit', 2320, 13)]
+    bpast = by_key[('tilted', 7360, 15)]
+    blow = by_key[('future-ord', 64, 7)]
+    babsent = by_key[('future-len', absent_n, 17)]
+    bsym = by_key[('formtree-sym', 480, 14)]
+    bold = by_key[('tilt', 1104, 14)]
+    for b in (b2320, bpast, blow, babsent):
+        assert b['state'] == ['found'] and b['statusState'] == ['found'], (b['label'], b['state'], b['statusState'])
+    assert '8h 2m 8s' in b2320['status'][0].replace('\u202f', ' '), b2320['status']
+    assert b2320['result'] and b2320['result']['href'] == '#entry-2320' and b2320['result']['disabled'] == 'false' and b2320['result']['text'], b2320['result']
+    assert bpast['result'] and bpast['result']['href'] == '#entry-7360' and bpast['result']['disabled'] == 'false' and bpast['result']['text'], bpast['result']
+    assert blow['result'] and blow['result']['href'] is None and blow['result']['disabled'] == 'true', blow['result']
+    assert babsent['result'] and babsent['result']['href'] is None and babsent['result']['disabled'] == 'true', babsent['result']
+    assert bsym['result'] is None and bold['result'] is None, (bsym['result'], bold['result'])
+    # Verify clicking 2320:13's link opens the appendix and lands on #entry-2320, and brief() carries the found state and link
+    probe = r"""<script>
+(async () => {
+  const errs = [], sleep = ms => new Promise(r => setTimeout(r, ms));
+  addEventListener('error', e => errs.push(String(e.message)));
+  const sec = document.querySelector('section.progress');
+  sec.querySelector('details').open = true;
+  for (let i = 0; i < 120 && !window.progressView.data; i++) await sleep(50);
+  const box = [...sec.querySelectorAll('.progress-run')].find(b => b.querySelector('[data-n]').textContent === '2320');
+  box.querySelector('details').open = true;
+  await sleep(100);
+  const link = box.querySelector('.progress-status [data-state="found"] [data-result]');
+  const eta = box.querySelector('.progress-eta svg'), status = box.querySelector('.progress-status');
+  const belowEta = !!(eta && status && (eta.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const appendixBefore = document.querySelector('section.appendix details').open;
+  if (link) link.click();
+  await sleep(500);
+  const target = document.getElementById('entry-2320'), rect = target && target.getBoundingClientRect();
+  const brief = await new Promise(done => window.progressView.want(2320n, 13, done));
+  const briefLink = brief[1] && brief[1].querySelector('[data-state="found"] [data-result]');
+  const briefLabels = brief[0] ? [...brief[0].querySelectorAll('[data-label]')].filter(e => !e.hidden).map(e => e.dataset.label) : [];
+  const pre = document.createElement('pre'); pre.id = 'harness-out';
+  pre.textContent = JSON.stringify({
+    errs, belowEta, appendixBefore,
+    appendixAfter: document.querySelector('section.appendix details').open,
+    inAppendix: !!target && target.closest('section.appendix') !== null,
+    inView: !!rect && rect.top > -2 && rect.top < innerHeight,
+    briefLabels, briefHref: briefLink ? briefLink.getAttribute('href') : null,
+  });
+  document.body.append(pre);
+})();
+</script>"""
+    with tempfile.TemporaryDirectory(prefix='searches-found-quals-') as d:
+        source = page.page().replace('<head>\n', '<head>\n' + page.PROGRESS_REMEMBERED)
+        Path(d, 'index.html').write_text(source.replace('</body>', probe + '</body>'))
+        page.copy_page_dir(d)
+        shutil.copy(page.DATA, page.data_file(d, 'mstar.js'))
+        shutil.copy(page.POW2, page.data_file(d, 'pow2.js'))
+        Path(page.data_file(d, 'progress.js')).write_text('progressData(' + json.dumps(searches) + ');\n')
+        dom = page.chrome(d, ['--window-size=1280,900', '--virtual-time-budget=15000', '--dump-dom',
+                              'file://' + str(Path(d, 'index.html'))])
+    m = re.search(r'<pre id="harness-out">(.*?)</pre>', dom, re.S)
+    assert m, dom[-2000:]
+    got = json.loads(html.unescape(m[1]))
+    assert got == dict(errs=[], belowEta=True, appendixBefore=False, appendixAfter=True,
+                       inAppendix=True, inView=True, briefLabels=['found'], briefHref='#entry-2320'), got
+
+
+def q_every_live_found_search_links_to_its_recorded_appendix_entry():
+    # Replicata: the real page at 1280 px wide loaded with the real pagedata/progress.js, section "Search progress"
+    # opened and every ended outcome='found' search inspected against mstar.js and pow2.js.
+    # Expectata: 2320:13 (bandit) shows found and links to #entry-2320; every ended outcome='found' run shows
+    # data-label='found' and data-state='found', linking to a real #entry-... element inside section.appendix whenever
+    # the page's data already records lo >= order, and staying disabled (no href, aria-disabled='true') otherwise.
+    M, P = page.mstar_data(), page.pow2_data()
+    known = {i + 1: c[0] for i, c in enumerate(M['cols'])}
+    for row in M['past']:
+        known[row[0]] = row[1]
+    for k, c in enumerate(P['cols'], 1):
+        known[1 << k] = c[0]
+    probe = r"""<script>
+(async () => {
+  const errs = [], sleep = ms => new Promise(r => setTimeout(r, ms));
+  addEventListener('error', e => errs.push(String(e.message)));
+  const sec = document.querySelector('section.progress');
+  sec.querySelector('details').open = true;
+  for (let i = 0; i < 120 && !window.progressView.data; i++) await sleep(50);
+  const runs = window.progressView.data.runs;
+  const boxes = [...sec.querySelectorAll('.progress-runs .progress-run')];
+  const rows = runs.map((run, i) => {
+    const box = boxes[i];
+    const labels = [...box.querySelectorAll('.progress-run-state [data-label]')].filter(e => !e.hidden).map(e => e.dataset.label);
+    const states = [...box.querySelectorAll('.progress-status > [data-state]')].filter(e => !e.hidden).map(e => e.dataset.state);
+    const a = box.querySelector('.progress-status [data-state="found"] [data-result]');
+    const href = a ? a.getAttribute('href') : null;
+    const target = href && href.startsWith('#') ? document.getElementById(href.slice(1)) : null;
+    return {search: run.search, n: run.n, order: run.order, state: run.state, outcome: run.outcome, labels, states,
+            href, disabled: a ? a.getAttribute('aria-disabled') : null,
+            inAppendix: !!target && target.closest('section.appendix') !== null};
+  });
+  const pre = document.createElement('pre'); pre.id = 'harness-out';
+  pre.textContent = JSON.stringify({errs, rows});
+  document.body.append(pre);
+})();
+</script>"""
+    with tempfile.TemporaryDirectory(prefix='searches-live-quals-') as d:
+        source = page.page().replace('<head>\n', '<head>\n' + page.PROGRESS_REMEMBERED)
+        Path(d, 'index.html').write_text(source.replace('</body>', probe + '</body>'))
+        page.copy_page_dir(d)
+        for name in ('mstar.js', 'pow2.js', 'progress.js'):
+            shutil.copy(Path(page.DATA).parent / name, page.data_file(d, name))
+        dom = page.chrome(d, ['--window-size=1280,900', '--virtual-time-budget=20000', '--dump-dom',
+                              'file://' + str(Path(d, 'index.html'))])
+    m = re.search(r'<pre id="harness-out">(.*?)</pre>', dom, re.S)
+    assert m, dom[-2000:]
+    got = json.loads(html.unescape(m[1]))
+    assert got['errs'] == [], got['errs']
+    found_rows = [row for row in got['rows'] if row['state'] == 'ended' and row['outcome'] == 'found']
+    assert found_rows, 'no ended found runs in pagedata/progress.js'
+    r2320 = next((row for row in found_rows if row['n'] == 2320 and row['order'] == 13), None)
+    assert r2320 and r2320['labels'] == ['found'] and r2320['states'] == ['found'] and r2320['href'] == '#entry-2320' and r2320['inAppendix'], r2320
+    for row in found_rows:
+        assert row['labels'] == ['found'] and row['states'] == ['found'], row
+        if known.get(row['n'], -1) >= row['order']:
+            assert row['href'] and row['href'].startswith('#entry-') and row['disabled'] == 'false' and row['inAppendix'], row
+        else:
+            assert row['href'] is None and row['disabled'] == 'true', row
 
 
 def q_a_page_without_the_data_file_says_so():

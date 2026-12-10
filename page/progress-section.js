@@ -163,9 +163,16 @@
   const wants = [];
   view.want = (n, m, put) => { wants.push([n, m, put]); load(); };
   const answer = f => wants.splice(0).forEach(([n, m, put]) => put(f(n, m)));
-  // A run's state as its fold's summary names it: running, paused or frozen, or, ended, completed if it recorded an
-  // outcome, else aborted (dreeves, 2026-10-25)
-  const labelOf = run => run.state !== 'ended' ? run.state : run.outcome === null ? 'aborted' : 'completed';
+  // Each length's known lower bound on the page (mstar.js and pow2.js), by its digits, matching page/appendix.js's
+  // sources, so a search that found a witness links to its appendix entry only once that result is recorded there.
+  const KNOWN = new Map([
+    ...[...mstarRows()].map(([n, [lo]]) => [String(n), lo]),
+    ...POW2.cols.map(([lo], i) => [String(2n ** BigInt(i + 1)), lo]),
+  ]);
+  // A run's state as its fold's summary and status line name it: running, paused or frozen, or, ended, found if it
+  // found a witness (dreeves, 2026-12-10), completed if it recorded another outcome, else aborted (dreeves, 2026-10-25)
+  const ENDED = new Map([[null, 'aborted'], ['found', 'found']]);
+  const labelOf = run => run.state !== 'ended' ? run.state : (ENDED.get(run.outcome) ?? 'completed');
   // Into a search's box (box) its fold's summary: its question, its label and its state
   function heading(box, run) {
     for (const e of box.querySelectorAll('[data-label]')) e.hidden = e.dataset.label !== labelOf(run);
@@ -326,6 +333,14 @@
     status.querySelector('[data-state="running"]').replaceChildren(line.content.cloneNode(true));
     snapshot(status, run.stale ?? made, run.so_far, run.to_go);
     live.push([status.querySelector('[data-state="running"] [data-so-far]'), (run.stale ?? made) - run.so_far]);
+    const link = status.querySelector('[data-result]');
+    const key = String(run.n), recorded = (KNOWN.get(key) ?? -1) >= run.order;
+    const entry = recorded ? ENTRY.get(key) : undefined;
+    assert(!recorded || entry !== undefined, 'a known length with no appendix entry', key, run.order);
+    const id = entry && entry.querySelector(':scope > p.entry')?.id;
+    assert(!recorded || Boolean(id), 'an appendix entry with no id', key);
+    if (id) link.setAttribute('href', `#${id}`); else link.removeAttribute('href');
+    link.setAttribute('aria-disabled', String(!id));
   }
 
   // a run whose survey failed or ran past its limit (progress.py's snapshot, 2026-10-30) shows its last good data,

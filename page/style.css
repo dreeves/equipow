@@ -496,6 +496,7 @@ blockquote.claude .attrib { color: var(--muted); }
 .progress-tip .spent, .progress-status .spent { color: var(--progress-spent); stroke: none; }
 .progress-tip .togo, .progress-status .togo { color: var(--progress-togo); stroke: none; }
 .progress-tip .total, .progress-status .total { color: var(--progress-total); stroke: none; }
+.progress-status [data-result][aria-disabled="true"] { color: var(--muted); text-decoration: none; cursor: default; }
 
 /* Claude's table of the smallest length known for each order (Stan Wagon's suggestion, 2026-10-17), its table drawn as
    BGPW's (table.block) but not of that class, which mstar.py reads as Table 2's and the new results'; its body filled
