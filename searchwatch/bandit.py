@@ -24,7 +24,10 @@ currently at the top of that list", then "oh, right, bayesian bandit").
             search of 2026-11-11 to 2026-11-29, leave-one-out: scratch/grind-20261201/fit3.py and fit4.py; under the hinge the
             rate halves about with the solutions a coset holds), and no find comes at all if nothing exists.  A run's own
             reading is NOISE bits under reach.py's.  Hours searched without a find weigh the slow rates, and
-            the chance that nothing exists, up (Bayes).
+            the chance that nothing exists, up (Bayes).  The windows of one cell share one existence and one deviation (the
+            Student t's place), so hours in vain at one window count against the cell's other windows too (shared; Fable
+            5.2, 2026-12-09: until then each window had its own, and after 530 core-hours in vain at 2880:18 W 360 the list
+            offered that cell's W 320 at a fresh 0.95 that a sequence exists: scratch/general-b-20261209/NOTES.md).
   pull      one run of an arm: one process, its slice of search or to its first find, under track.py (search `bandit`), in
             runs/bandit/NAME, its settings in pull.jsonl there and its output in pull.log (names that VS Code's Live Server
             ignores, as it does scratch/: the page on localhost:5501 reloads for every other file that changes).
@@ -168,27 +171,42 @@ def rates(a):
     return 10.0 ** -(mu + SCALE * Z), WZ
 
 
-def survival(a, t):
-    """The chance of no find in the arm's first t core-hours of search."""
+def survival(a, t, tilt=1.0):
+    """The chance of no find in the arm's first t core-hours of search.  tilt reweighs the rates' grid (shared's)."""
     lam, w = rates(a)
-    return 1 - a['exists'] * (1 - float(w @ np.exp(-lam * t)))
+    return 1 - a['exists'] * (1 - float((w * tilt) @ np.exp(-lam * t)))
 
 
-def exists(a, t):
+def exists(a, t, tilt=1.0):
     """The chance that something exists, given no find in t core-hours."""
     lam, w = rates(a)
-    return a['exists'] * float(w @ np.exp(-lam * t)) / survival(a, t)
+    return a['exists'] * float((w * tilt) @ np.exp(-lam * t)) / survival(a, t, tilt)
 
 
-def score(a, points, searched, flying, workers=1):
+def shared(arms, searched):
+    """Each arm as its cell's other windows leave it, {key: (arm, tilt)}: the windows of one cell share one existence and one
+    rate deviation (one place on the rates' grid), so the core-hours searched in vain at the cell's other windows lower the
+    arm's chance that something exists and tilt its rates' weights to the slow ones.  An arm alone in its cell is left as it
+    is, to rounding."""
+    out = {}
+    for a in arms:
+        lam, w = rates(a)
+        vain = functools.reduce(np.multiply, (np.exp(-rates(b)[0] * (b['before'] + searched.get(key(b), 0.0)))
+                                               for b in arms if (b['n'], b['m']) == (a['n'], a['m']) and key(b) != key(a)), np.ones_like(lam))
+        seen = float(w @ vain)                                   # the chance, something existing, of the others' hours in vain
+        out[key(a)] = dict(a, exists=a['exists'] * seen / (a['exists'] * seen + 1 - a['exists'])), vain / seen
+    return out
+
+
+def score(a, points, searched, flying, workers=1, tilt=1.0):
     """Expected points per core-hour and the search time limit in hours for each worker, given past and in-flight effort."""
     lam, w = rates(a)
     done = a['before'] + searched
-    left = a['exists'] * w * np.exp(-lam * (done + flying))
+    left = a['exists'] * w * tilt * np.exp(-lam * (done + flying))
     exposure = workers * SLICES
     hit = -np.expm1(-np.outer(exposure, lam))
-    chance = hit @ left / survival(a, done)
-    spent = workers * a['setup'] + ((1 - a['exists']) * exposure + hit @ (left / lam)) / survival(a, done + flying)
+    chance = hit @ left / survival(a, done, tilt)
+    spent = workers * a['setup'] + ((1 - a['exists']) * exposure + hit @ (left / lam)) / survival(a, done + flying, tilt)
     value = points * chance / spent
     i = int(np.argmax(value))
     return float(value[i]), float(SLICES[i])
@@ -203,28 +221,31 @@ def key(a): return a['n'], a['m'], a['W']
 
 def ranking(arms, charts, finds, searched, flying, workers=1):
     """The list: for each cell its best arm's row, the highest score first.  A pull's find counts for what it adds to the
-    pulls in flight of the cell's other arms: times the chance that they are in vain."""
-    vain = {key(a): survival(a, a['before'] + searched.get(key(a), 0.0) + flying.get(key(a), 0.0)) / survival(a, a['before'] + searched.get(key(a), 0.0)) for a in arms}
+    pulls in flight of the cell's other arms: times the chance that they are in vain.  Each arm is scored as its cell's other
+    windows leave it (shared)."""
+    seen = shared(arms, searched)
+    vain = {key(a): survival(c, a['before'] + searched.get(key(a), 0.0) + flying.get(key(a), 0.0), tilt) / survival(c, a['before'] + searched.get(key(a), 0.0), tilt)
+            for a in arms for c, tilt in [seen[key(a)]]}
     rows = {}
     for a in arms:
-        s, f, cell = searched.get(key(a), 0.0), flying.get(key(a), 0.0), (a['n'], a['m'])
+        (c, tilt), s, f, cell = seen[key(a)], searched.get(key(a), 0.0), flying.get(key(a), 0.0), (a['n'], a['m'])
         points = worth(a, charts, finds)
-        value, hours = score(a, points, s, f, workers)
+        value, hours = score(c, points, s, f, workers, tilt)
         row = dict(cell=cell, arm=a, worth=points, score=value * float(np.prod([vain[key(b)] for b in arms if (b['n'], b['m']) == cell])) / vain[key(a)], slice=hours,
-                   searched=s, flying=f, effects=both(a, charts, finds), day=1 - survival(a, a['before'] + s + 24 * CORES) / survival(a, a['before'] + s))
+                   searched=s, flying=f, effects=both(a, charts, finds), day=1 - survival(c, a['before'] + s + 24 * CORES, tilt) / survival(c, a['before'] + s, tilt))
         rows[cell] = max(rows.get(cell, row), row, key=lambda r: r['score'])
     return sorted(rows.values(), key=lambda r: -r['score'])
 
 
 # ---------- the estimator ----------
 
-def estimate(a, age, searched, running, found):
+def estimate(a, age, searched, running, found, tilt=1.0):
     """The estimate, without its time, of the search at the arm's cell: age its seconds of running, searched its core-hours since
     arms.jsonl, running its pulls at work, found whether one of them found.  The time to go is to a find, given that something
-    exists."""
+    exists.  tilt reweighs the rates' grid (shared's)."""
     lam, w = rates(a)
     done = a['before'] + searched
-    left = w * np.exp(-lam * done)
+    left = w * tilt * np.exp(-lam * done)
     def hours(q):
         lo, hi = 1e-9, 1e15
         for _ in range(200):
@@ -233,7 +254,7 @@ def estimate(a, age, searched, running, found):
         return hi
     to_go = {k: 3600 * hours(q) / running for k, q in (('lo', 0.1), ('median', 0.5), ('hi', 0.9))}
     return dict(event='estimate', basis='bandit', unit='seconds', done=age, rate=1.0, total={k: age + v for k, v in to_go.items()}, to_go=to_go,
-                prior=a['exists'], exists=max(exists(a, done), float(found)), finds=None, pending=None, finished=None)
+                prior=a['exists'], exists=max(exists(a, done, tilt), float(found)), finds=None, pending=None, finished=None)
 
 
 # ---------- the pulls ----------
@@ -395,10 +416,12 @@ def listed():
 
 def eta(n, m, W):
     record, now = os.environ[track.RECORD], time.time()
-    a = next(a for a in arms() if key(a) == (n, m, W))
-    mine = [p for p in pulls() if (p['n'], p['m']) == (n, m)]
+    prior = next(a for a in arms() if key(a) == (n, m, W))
+    mine, hours = [p for p in pulls() if (p['n'], p['m']) == (n, m)], {}
+    for p in mine: hours[key(p)] = hours.get(key(p), 0.0) + p['searched']
+    a, tilt = shared(arms(), hours)[n, m, W]                 # the arm as its cell's other windows leave it; the record's prior is the file's
     age = track.running(track.search_of(record, now)[1], now)
-    track.append(record, dict(estimate(a, age, sum(p['searched'] for p in mine if p['W'] == W), max(1, sum(p['state'] == 'running' for p in mine)), any(p['found'] for p in mine)), time=now))
+    track.append(record, dict(estimate(a, age, hours.get((n, m, W), 0.0), max(1, sum(p['state'] == 'running' for p in mine)), any(p['found'] for p in mine), tilt), prior=prior['exists'], time=now))
 
 
 def main(argv):

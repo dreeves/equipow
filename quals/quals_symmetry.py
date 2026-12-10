@@ -674,6 +674,35 @@ def q_symmetry_large_lengths_states_the_proof_s_numbers():
     assert set(decimals) <= allowed, (decimals, allowed)
 
 
+def q_the_paragraph_of_2320_names_firsts_that_its_sequence_makes():
+    # 2026-12-10 (Fable 5.2; the bandit's sequences of 2026-12-05 and 2026-12-07, whose paragraph says which firsts of
+    # Figure 2 the sequence of order 13 at 2320 moved).
+    # Replicata: the paragraph before the account's list that holds the code 2320:13, the powers of 2 it writes as
+    # \(2^{k}\), and its numbers outside its math; pow2.js's columns.
+    # Expectata: each power it names is a first of Figure 2 (its excess over Thue-Morse is more than the column
+    # before's), its join there has the sequence of order 13 at 2320 among its blocks, and its excess is one of the
+    # paragraph's numbers.  So a later sequence that moves one of those firsts again turns this red until the
+    # paragraph says so.  A paragraph that names no power asks nothing.  Control: with a named power's column one
+    # order lower, as before the sequence, that power fails.
+    # Resultata before: the paragraphs of 2026-11-19 to 2026-11-23 above it name firsts that have since moved, and
+    # say so only by their tense; no qual read a paragraph's firsts.
+    sec = account()
+    i = sec.index('<code id="2320:13">')
+    u = sec.rindex('<ul>', 0, i)
+    para = sec[sec.rindex('<p>', 0, u):u]
+    ks = sorted({int(k) for k in re.findall(r'\\\(2\^\{(\d+)\}\\\)', para)})
+    numbers = set(re.findall(r'\d+', re.sub(r'<[^>]*>|\\\(.*?\\\)', ' ', para)))
+    def bad(cols):
+        return [k for k in ks if not (cols[k - 1][0] - k > cols[k - 2][0] - (k - 1) and str(cols[k - 1][0] - k) in numbers
+                                      and cols[k - 1][2][0] == 'joins' and any(b == [2320, 13] for p in cols[k - 1][2][1] for b in p))]
+    cols = qi.pow2_data()['cols']
+    assert bad(cols) == [], bad(cols)
+    for k in ks:
+        lowered = [list(c) for c in cols]
+        lowered[k - 1][0] -= 1
+        assert bad(lowered) == [k], (k, bad(lowered))
+
+
 def main():
     names = sys.argv[1:] or [n for n in globals() if n.startswith('q_')]
     failed = 0

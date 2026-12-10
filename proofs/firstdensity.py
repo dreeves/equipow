@@ -102,8 +102,12 @@ def log_interval(x):
 
 
 def prefixes(blocks, M):
-    """b_j: the shortest catalogued length prime to 3 of order at least j, or 2^j."""
-    return [min([2**j]+[n for n, u in blocks if n % 3 and u >= j]) for j in range(M)]
+    """b_j: the shortest catalogued length prime to 3 of order at least j whose odd part is prime to the companion, or 2^j.
+    (Fable 5.2, 2026-12-10: prime to the companion since the sequence of order 13 at 2320 = 2^4 5 29: complete() takes
+    copies of a product of the companion, 5568 = 2^6 3 29, modulo the odd part of b_j, which needs the two coprime.
+    Until then no shortest length shared a prime with it, and b_13 stays 2368.)"""
+    companion = construction().companion
+    return [min([2**j]+[n for n, u in blocks if n % 3 and u >= j and gcd(n >> v2(n), companion) == 1]) for j in range(M)]
 
 
 def complete(con, rest, m, h, b):

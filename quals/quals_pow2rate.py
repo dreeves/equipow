@@ -833,6 +833,52 @@ class PowerOfTwoRate(unittest.TestCase):
                      r'\liminf_{k\to\infty}(\alphak-M_k)=0'):
             self.assertTrue(among(text, shown), text)
 
+    def test_exact_step_settles_the_columns_the_residues_leave(self):
+        # 2026-12-10 (Fable 5.2; the bandit's sequences of 2026-12-05 and 2026-12-07 on the page).
+        # Replicata: the columns of Figure 2 at which the least sum of product lengths of one more order, in the
+        # class of 2^k modulo 243, fits in 2^k (pow2rate.modular_gaps); pow2rate.no_join there, and the exact
+        # decider of quals_pow2, written apart from it, on its own blocks; the paragraph of #pow2-rate that states
+        # the optimality of Figure 2's columns.
+        # Expectata: the paragraph names exactly those exponents as the ones the residue calculation leaves; at
+        # each, no_join says that no sum of product lengths of one more order is 2^k, and quals_pow2's decider says
+        # no; so check_columns leaves none. Controls: with the powers of 2 past 2^13 taken out of its blocks (the
+        # chart's own columns, each a join the other blocks give), no_join finds a join at every first of Figure 2
+        # up to 2^40 and none at the power of 2 below it, as the decider does; and with them in, it finds the join
+        # at a first at once, by the column itself. (The firsts up to 2^40: a join at 2^51 or 2^56 takes a bit set of
+        # minutes.)
+        # Resultata before: check_columns was the residue calculation alone, which showed every column optimal
+        # until the sequences of 2026-12-05 came among the factors; with them it left 24 and 43 to 47, and
+        # proofs/pow2rate.py's check() stopped there.
+        from unittest import mock
+        import pow2rate as p
+        import quals_pow2
+        lower = [0] + [col[0] for col in p.chart('pow2')['cols']]
+        gaps = p.modular_gaps()
+        text = paragraph(rf'1\lek\le{len(lower)-1}')
+        sentence, = [s for s in re.split(r'(?<=\.) ', text) if 'except' in s]
+        named = set()
+        for f in formulas(sentence):
+            single, span = re.fullmatch(r'k=(\d+)', f), re.fullmatch(r'(\d+)\\lek\\le(\d+)', f)
+            if single:
+                named.add(int(single[1]))
+            if span:
+                named.update(range(int(span[1]), int(span[2])+1))
+        self.assertEqual(sorted(named), gaps)
+        blocks = quals_pow2.firsts_blocks()
+        for k in gaps:
+            self.assertTrue(p.no_join(k, lower[k]+1), k)
+            self.assertEqual(quals_pow2.excess_reached(lower[k]+1-k, k, blocks), 'no', k)
+        self.assertEqual(p.check_columns(), [])
+        firsts = [k for k in range(1, 41) if lower[k]-k > lower[k-1]-(k-1)]
+        self.assertGreater(len(firsts), 5)
+        self.assertTrue(all(not p.no_join(k, lower[k]) for k in firsts))
+        derived = lambda n, u: n & (n-1) == 0 and n > 8192
+        with mock.patch.object(p, 'catalogue', lambda blocks=p.catalogue(): [b for b in blocks if not derived(*b)]):
+            for k in firsts:
+                self.assertFalse(p.no_join(k, lower[k]), k)
+                self.assertTrue(p.no_join(k-1, lower[k]-1), k)
+                self.assertEqual(quals_pow2.excess_reached(lower[k]-k, k-1, blocks), 'no', k)
+
 
 if __name__ == '__main__':
     unittest.main()

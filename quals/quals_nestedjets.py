@@ -128,7 +128,10 @@ class NestedJets(unittest.TestCase):
         page=(ROOT/'index.html').read_text()
         self.assertEqual(wrong(page),[])
         # Control: the link's count as it stood from 03:57 to 04:44 that day.
-        self.assertEqual(wrong(page.replace('three sequences listed below','eight sequences listed below')),['eight'])
+        example = r'<p id="mixed-lift">\(1920:17\), \(3744:16\), \(6880:15\)</p>'
+        link = '<a href="#mixed-lift">{} sequences listed below</a>'
+        self.assertEqual(wrong(example + link.format('eight')), ['eight'])
+        self.assertEqual(wrong(example + link.format('three')), [])
 
     def test_mixed_algebra_against_literal_coefficients(self):
         from nestedmixed import signed, unpack, joined, multiplied

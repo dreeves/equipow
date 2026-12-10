@@ -304,6 +304,54 @@ def q_the_list_is_sorted_by_score_and_holds_every_arm_s_best():
     assert len(rows) == 3 and all(a['score'] >= b['score'] for a, b in zip(rows, rows[1:]))
 
 
+def q_a_second_window_is_no_second_chance():
+    # Replicata: a cell with two windows that read alike (one reading, dimension and setup), 500 core-hours of search without a find
+    # at the first and none at the second; the same cell with the first window alone; and a second cell with one window.
+    # Expectata: the windows of one cell share one existence and one rate deviation, so the untouched window promises what the
+    # searched one does: the cell's row has the chance of a find in a day that the searched window has alone, below a fresh
+    # cell's, and both windows give one chance that something exists, below the prior. The other cell's row does not move.
+    # Resultata before: each window had its own existence and its own deviation, so after 530 core-hours in vain at 2880:18
+    # W 360 the list offered that cell's W 320 at a fresh 0.95 that a sequence exists and a chance of 0.2 of a find in a day
+    # (scratch/general-b-20261209/banditcheck.out; dreeves, 2026-11-28, of the 528 sweep: a second width is no second chance).
+    # (Fable 5.2, 2026-12-09, new; red first: scratch/general-b-20261209/bandit_red.out.)
+    page, a, b = focus_example()
+    a = dict(a, top=30.0, d=208, exists=0.9)
+    twin = dict(a, W=a['W'] + 2)
+    got, vain = frozenset(), {bandit.key(a): 500.0}
+    day = lambda arms, searched: {r['cell']: r['day'] for r in bandit.ranking(arms, page, got, searched, {})}
+    fresh, alone, both = day([a, twin, b], {}), day([a, b], vain), day([a, twin, b], vain)
+    cell, other = (a['n'], a['m']), (b['n'], b['m'])
+    assert 0 < alone[cell] < fresh[cell], (alone, fresh)
+    assert close(both[cell], alone[cell], 1e-9), (both, alone)
+    assert close(both[other], fresh[other], 1e-12) and close(alone[other], fresh[other], 1e-12), (both, alone, fresh)
+    seen = bandit.shared([a, twin, b], vain)
+    exists = [bandit.exists(arm_, vain.get(bandit.key(arm_), 0.0), tilt) for arm_, tilt in (seen[bandit.key(a)], seen[bandit.key(twin)])]
+    assert close(exists[0], exists[1], 1e-9) and exists[0] < 0.9, exists
+    assert close(exists[0], bandit.exists(a, 500.0), 1e-9), exists
+    # A window whose reading is better still inherits the cell's lowered existence: its chance in a day is below its own fresh one.
+    better = dict(twin, top=45.0)
+    assert day([a, better, b], vain)[cell] < day([a, better, b], {})[cell]
+    # An arm alone in its cell is left as it is.
+    lone, tilt = bandit.shared([a, b], vain)[bandit.key(b)]
+    assert close(lone['exists'], b['exists'], 1e-12) and close(bandit.survival(lone, 3.0, tilt), bandit.survival(b, 3.0), 1e-12)
+
+
+def q_a_pull_s_estimate_counts_its_cell_s_other_windows():
+    # Replicata: the estimate of a pull at a cell's untouched window, the cell's other window having 500 core-hours without a find.
+    # Expectata: its chance that something exists is the cell's, the one that the searched window's own estimate gives, below the
+    # prior; and its median time to go is longer than a fresh arm's.
+    # Resultata before: a pull's box on the page counted the hours of its own window alone. (Fable 5.2, 2026-12-09, new; red
+    # first: scratch/general-b-20261209/bandit_red.out.)
+    a = arm(exists=0.9)
+    twin = dict(a, W=320)
+    seen = bandit.shared([a, twin], {bandit.key(a): 500.0})
+    searched_one = bandit.estimate(a, 3600.0, 500.0, 1, False)
+    untouched = bandit.estimate(*((seen[bandit.key(twin)][0], 3600.0, 0.0, 1, False)), tilt=seen[bandit.key(twin)][1])
+    fresh = bandit.estimate(twin, 3600.0, 0.0, 1, False)
+    assert close(untouched['exists'], searched_one['exists'], 1e-9) and untouched['exists'] < 0.9 == fresh['exists'], (untouched, fresh)
+    assert untouched['to_go']['median'] > fresh['to_go']['median'], (untouched, fresh)
+
+
 # ---------- the estimator ----------
 
 def q_the_estimate_holds_to_the_record_s_form():

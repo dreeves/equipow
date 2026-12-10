@@ -343,13 +343,104 @@ def check_sharpness(con):
     return n2, m2
 
 
-def check_columns(q=243):
-    """Every Figure 2 column is the catalogue's optimum: one more order needs a least sum above 2^k mod q."""
+def modular_gaps(q=243):
+    """The Figure 2 columns at which the least sum of product lengths of one more order, in the class of 2^k mod q,
+    does not exceed 2^k: the residue calculation alone does not show them optimal."""
     lower = [col[0] for col in chart('pow2')['cols']]
     targets = [m+1 for m in lower]
     products = shortest_products(catalogue(), q, max(targets))
     return [k for k,m in enumerate(targets,1)
             if shortest_joins(products[m])[(1 << k) % q] <= 1 << k]
+
+
+def threes(n):
+    """The number of factors 3 of n."""
+    v = 0
+    while n % 3 == 0:
+        n, v = n//3, v+1
+    return v
+
+
+def product_lengths(blocks, order, cap, budget=None):
+    """Every length up to cap of a product of blocks {length: order} times one Thue-Morse sequence, of order at least
+    `order`; with a budget, only the products whose blocks hold at most that many factors 3 in all. A walk over
+    multisets of blocks, most order per bit first. A branch stops when the d orders it still lacks cannot fit in
+    what is left of cap: they cost a factor of at least 2^d when Thue-Morse is the best left, n^(d/u) when the block
+    (n, u) is, compared as integers."""
+    faster = cmp_to_key(lambda a, b: (b[0]**a[1] < a[0]**b[1]) - (b[0]**a[1] > a[0]**b[1]))
+    ranked = sorted(blocks.items(), key=faster)
+    found = set()
+    def walk(i, length, got, left):
+        j = max(0, order-got)
+        while length << j <= cap:
+            found.add(length << j)
+            j += 1
+        for i2 in range(i, len(ranked)):
+            n, u = ranked[i2]
+            if length*n > cap or threes(n) > left:
+                continue
+            d = order-got-u
+            if d > 0 and ((length*n) << d > cap if n >= 1 << u else n**d*(length*n)**u > cap**u):
+                continue
+            walk(i2, length*n, got+u, left-threes(n))
+    walk(0, 1, 0, cap if budget is None else budget)
+    return found
+
+
+def no_join(k, m, units=1 << 27):
+    """No sum of product lengths of order at least m equals 2^k, exactly (Fable 5.2, 2026-12-10, for the columns
+    that modular_gaps leaves). 2^k is prime to 3, and a product is prime to 3 only if all its blocks are, so a sum
+    has a nonempty multiset of such products, and what is left of 2^k is a multiple of 3 and a sum of products that
+    are multiples of 3. For each multiset: nothing left is a join; a rest with fewer factors 3 than every product
+    that fits in it is no sum; any other rest is decided by one bit set over those products, in units of their
+    greatest common divisor."""
+    blocks = {}
+    for n, u in catalogue():
+        if u > 0 and n != 1 << u:  # Thue-Morse is product_lengths' own factor
+            blocks[n] = max(u, blocks.get(n, 0))
+    target = 1 << k
+    heads = sorted(product_lengths({n: u for n, u in blocks.items() if n % 3}, m, target))
+    rests = set()
+    def choose(i, total):
+        if total and (target-total) % 3 == 0:
+            rests.add(target-total)
+        for i2 in range(i, len(heads)):
+            if total+heads[i2] > target:
+                break
+            choose(i2, total+heads[i2])
+    choose(0, 0)
+    for rest in sorted(rests):
+        if rest == 0:
+            return False
+        if not any(c % 3 == 0 for c in product_lengths(blocks, m, rest, threes(rest))):
+            continue
+        coins = sorted(c for c in product_lengths(blocks, m, rest) if c % 3 == 0)
+        unit = 0
+        for c in coins:
+            unit = gcd(unit, c)
+        if rest % unit:
+            continue
+        goal = rest//unit
+        assert goal <= units, ('undecided', k, m)
+        reach, mask = 1, (1 << goal+1)-1
+        for c in coins:
+            step = c//unit
+            if reach >> step & 1:
+                continue  # a sum of smaller products already
+            while step <= goal:
+                reach |= reach << step & mask
+                step *= 2
+        if reach >> goal & 1:
+            return False
+    return True
+
+
+def check_columns(q=243):
+    """Every Figure 2 column is the catalogue's optimum: one more order needs a least sum above 2^k mod q, or,
+    where that least sum fits (modular_gaps), no sum of product lengths of that order is 2^k (no_join). Returns
+    the columns that neither test settles."""
+    lower = [col[0] for col in chart('pow2')['cols']]
+    return [k for k in modular_gaps(q) if not no_join(k, lower[k-1]+1)]
 
 
 def first_above(numerator, denominator):

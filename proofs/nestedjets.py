@@ -333,8 +333,9 @@ def grammar(out=frozenset()):
 # 2026-12-06 (Opus 5.5, 2026-12-07).
 DEPTHS=dict(zip(range(16,22),(2,3,6,7,8,9)))
 # The sources each exponent's exclusion leaves out (Opus 5.5, 2026-12-07): at 2^21 the leading residues include 0
-# with either of these, at every depth through 14.
-LEFT_OUT={21:frozenset({(6880,15),(20288,17)})}
+# with either of these, at every depth through 14. (Fable 5.2, 2026-12-10: and with the sequence of order 13 at 2320 of
+# 2026-12-07, at every depth through 16; with the three left out the residues at depth 9 are the units, as before.)
+LEFT_OUT={21:frozenset({(2320,13),(6880,15),(20288,17)})}
 
 
 def jets_at(k,out=frozenset()):

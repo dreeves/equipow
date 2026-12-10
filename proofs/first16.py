@@ -81,8 +81,9 @@ def sequences(atom):
 
 # The sequences that the finite search leaves out (Opus 5.5, 2026-12-07): each one raises the largest contrast of
 # the reflected half-length search above 19683, so the joins of the required contrast are no longer those of largest
-# contrast, which is all that check() decides.
-LEFT_OUT=frozenset({(6880,15),(6944,15),(20288,17),(20800,17)})
+# contrast, which is all that check() decides. (Fable 5.2, 2026-12-10: and the sequence of order 13 at 2320 of
+# 2026-12-07, which raises it to 20169, as each of the four does.)
+LEFT_OUT=frozenset({(2320,13),(6880,15),(6944,15),(20288,17),(20800,17)})
 
 
 def products(limit,d,left_out=LEFT_OUT):
