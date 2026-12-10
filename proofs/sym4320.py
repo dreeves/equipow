@@ -140,6 +140,58 @@ def check_gauss_sum_profile(p, s, n):
     }
 
 
+def check_forced_profile(p, s, n):
+    """Return the first order forcing the profile (up to sign), the unrestricted
+    upper bound, the profile, and the minimum number of pairs violating the
+    opposite reflection law guaranteed by the class sums.
+
+    Let p be an odd prime, h=(p-1)/2, d=p^s, and n=pk+e, where e is ±1,
+    k is odd, d <= k, and k+e < 2d. Put L=floor(h/2)+1. At order at least
+    s(p-1)+L every sign polynomial has class sums ±d χ(r-r0), where χ is
+    the quadratic character and 2r0=n-1 mod p. Its order is at most s(p-1)+h.
+
+    Indeed, in Z[x]/(x^p-1) one has (x-1)^p=p(x-1)H: subtract x^p-1 and
+    divide by p, then evaluate at one. Induction makes (x-1)^(s(p-1)+1)
+    divisible by d. Each class sum is therefore a multiple of d. The fixed
+    class r0 has even size k+e < 2d and sum zero. The other p-1 classes have
+    odd size k < 3d, hence sums ±d. Exactly h are positive since F(1)=0.
+
+    At a primitive pth root w, use the valuation v(w-1)=1. Then v(p)=p-1
+    by p=product(1-w^j) over 1 <= j < p, each factor a unit times w-1.
+    Write z_a for the translated class sums divided by d and U(x)=sum z_a x^a.
+    Since F(w)=d w^r0 U(w), v(U(w)) >= L. Its first L Taylor coefficients
+    vanish mod p: the first nonzero one below L would give the valuation,
+    as L < p-1. Binomial coefficients through degree L-1 give the same
+    conditions as powers. Thus sum_a z_a a^j=0 mod p for j < L.
+
+    For 1 <= j < L the sum of jth powers over all nonzero residues vanishes
+    too, so it vanishes separately on each sign set. By Newton's identities
+    their monic root polynomials are X^h+A and X^h+B with deg A,B <= h-L.
+    Their product is X^(2h)-1. Since deg AB < h, comparing degrees >= h
+    gives A+B=0, then AB=-1. Thus A and B are the opposite constants ±1:
+    the two sets are the nonzero squares and nonsquares.
+
+    For χ(a)=a^h mod p the first nonzero power sum has degree h, since
+    sum_{a≠0} a^(2h)=-1 mod p. This gives v(U(w))=h and the upper bound.
+    The prescribed sums have reflection sign χ(-1)=(-1)^h. In each of
+    the h nonzero class pairs their discrepancy from the opposite law
+    is 2d. Each violating coefficient pair accounts for at most two units.
+    """
+    assert is_prime(p) and p % 2 and s >= 1, (p, s)
+    k = (n + p//2) // p
+    e = n - p*k
+    d = p**s
+    assert abs(e) == 1 and k % 2 and d <= k and k+e < 2*d, (p, s, n)
+    h = (p-1)//2
+    base = s*(p-1)
+    assert gcd(*x_minus_1_pow_mod(p, base+1)) % d == 0
+    fixed = (n-1)*pow(2, -1, p) % p
+    character = tuple(legendre(r-fixed, p) for r in range(p))
+    moments = [sum(z*comb(r, j) for r, z in enumerate(character)) % p for j in range(h+1)]
+    assert moments[:h] == [0]*h and moments[h] != 0
+    return base + h//2 + 1, base + h, tuple(d*z for z in character), h*d
+
+
 def norm_bound_ok(n, m, q):
     """Necessary cyclotomic norm condition at prime q not dividing n: q^m <= (sum D_r^2...) <= n^(q-1),
     tightened for q = 3 by |F(zeta_3)|^2 <= 3 * ceil(n/3)^2 (exact integer test q^m <= n^(q-1))."""
@@ -206,11 +258,16 @@ def main():
     obs = check_parity_obstruction(7, 3, 4320)
     gs = check_gauss_sum_profile(7, 3, 4320)
     fam = verify_family_uniqueness()
+    first, last, row, mismatches = check_forced_profile(7, 3, 4320)
+    assert tuple(-d for d in row) == tuple(gs['D'])
+    assert (first, last, mismatches) == (20, 21, 1029)
     print(f"PROVED: No symmetric Littlewood polynomial of length {obs['n']} has order >= {obs['m_obs']} "
           f"(k={obs['k']} odd, 7^3={obs['divisor']}, |D_0|>={obs['min_abs_d0']}>{obs['sizes'][0]}).")
     print(f"PROVED: Antisymmetric Gauss-sum profile D={gs['D']} at length {gs['n']} has "
           f"D(zeta_7)^2 = -7^7 and exact p_7-valuation {gs['m_anti']}.")
     print(f"PROVED: Unique admissible survivor across p in {{3,7,11}}, s in {{1,2,3}}: {fam['survivors'][0]}.")
+    # TODO: Report the unrestricted upper bound and the minimum number of unequal reversed pairs.
+    print(f"m*(4320) ≤ {last}. Pro m ≥ {first}, saltem {mismatches} paria signa contraria habent.")
 
 
 if __name__ == '__main__':

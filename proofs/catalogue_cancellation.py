@@ -52,9 +52,41 @@ def projection_norms():
     return norms
 
 
+@cache
+def leading():
+    """The residues modulo 3 of the leading coefficient c_u = [y^u]F(1+y), the sum of s_i C(i,u), over the codes at
+    each n:u, from the full signs."""
+    found = {}
+    for (n,u), values in codes().items():
+        found[n,u] = set()
+        for h in values:
+            half = [2*int(b)-1 for b in f'{int(h,16):0{4*len(h)}b}'[:n//2]]
+            signs = half + [(-1)**u*x for x in reversed(half)]
+            assert len(signs)==n
+            found[n,u].add(sum(s*comb(i,u) for i,s in enumerate(signs))%3)
+    return found
+
+
+def below_two(leads, norms):
+    """The facts at every atom that give the page's theorem and bound with any 1 < B < 2 in place of A, for a
+    construction whose atoms of length prime to 3 all have n >= B^u. They name no champion. leads is leading()'s
+    table and norms projection_norms()'s."""
+    assert set(leads)==set(norms)
+    for (n,u), found in norms.items():
+        # The one branch: the page's statement treats lengths prime to 3 and lengths divisible by 3 apart.
+        if n%3:
+            assert 0 not in leads[n,u], (n,u)             # c_u is a unit modulo 3
+            assert found == {3**u}, (n,u)                 # |F(z)|^2 = 3^u: at most n^2 (3/B^2)^u when n >= B^u
+        else:
+            assert n >= 2**u or leads[n,u] == {0}, (n,u)  # 3 | c_u below 2^u, so below B^u
+            assert max(found)*4**u <= n*n*3**u, (n,u)     # |F(z)| <= n (sqrt 3 / 2)^u, below n (sqrt 3 / B)^u
+
+
 def check():
     """With A = N^(1/M) for the catalogue's champion N:M, the two facts of the page at every atom, and the leading
-    coefficient modulo 3 at the atoms that need a direct check."""
+    coefficient modulo 3 at the atoms that need a direct check; and below_two()'s facts, for any constant."""
+    leads = leading()
+    below_two(leads, projection_norms())
     N, M = champion(catalogue())
     for (n,u), norms in projection_norms().items():
         assert max(norms)**M * N**(2*u) <= (n*n*3**u)**M, (n,u)
@@ -65,13 +97,8 @@ def check():
         if n%3 and n**M < N**(u+1):
             assert N**u <= n**M, (n,u)
             if ((n+2)//3)**2 >= 3**u:
-                half_codes = codes().get((n,u))
-                assert half_codes, (n,u)
-                for h in half_codes:
-                    half = [2*int(b)-1 for b in f'{int(h,16):0{4*len(h)}b}'[:n//2]]
-                    signs = half + [(-1)**u*x for x in reversed(half)]
-                    assert len(signs)==n
-                    c = sum(s*comb(i,u) for i,s in enumerate(signs))%3
+                assert leads.get((n,u)), (n,u)
+                for c in leads[n,u]:
                     assert c, (n,u)
                     exceptional[n] = c
     # sqrt(3) < A and A^4 < 18: the bounds of the multilift paragraph.

@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / 'quals'))
 
 FROZEN = r'''
 import json, sys
+from fractions import Fraction
 sys.path.insert(0, "proofs")
 import pow2rate as p
 con = p.construction()
@@ -33,12 +34,47 @@ except StopIteration:
     above = None
 earliest = p.earliest_firsts(con)
 rows = [list(map(int, line.split())) for line in open("pagedata/pow2-firsts.txt").read().splitlines()[1:]]
-print(json.dumps(dict(champion=con.champion, coin=con.coin, coin_example=p.coin_example(con),
+mstar = p.chart("mstar")
+beats = [(n, m) for n, m in [(n, col[1]) for n, col in enumerate(mstar["cols"], 1)] + p.catalogue()
+         if n % 3 and N**m > n**M]
+# The shape of each earliest join: whether every coefficient is positive, the numbers of factors of its products, and
+# the factors that are not lengths of the construction (its seeds, champion, absorber, companion and spread).
+allowed = set(p.lengths(con)) | {N, con.absorber, con.companion, *con.spread}
+joins = [p.first_at_bound(con, k, t, b) for b, t, k in earliest]
+shape = [[all(c > 0 for c, f in parts), sorted({len(f) for c, f in parts}), sorted({x for c, f in parts for x in f} - allowed)]
+         for parts in joins]
+used = sorted({x for parts in joins for c, f in parts for x in f})
+print(json.dumps(dict(champion=con.champion, nmax=mstar["nmax"], beats=beats,
+    density18=p.spread_density_above(con, Fraction(18, 1000)), coin=con.coin, coin_example=p.coin_example(con),
     coin_threshold=p.coin_threshold(con), above=above, gcds=p.rate_gcds(p.catalogue(), N, M),
     gap=[gap, table, K, max(lower[j] for j in table)], sharpness=p.check_sharpness(con),
     approximations=p.approximations(con), earliest=earliest,
-    copies=[p.first_at_bound(con, k, t, b)[1][0] for b, t, k in earliest],
+    copies=[parts[1][0] for parts in joins], shape=shape, used=used,
     offsets=[p.offset(con, b) for b in con.spread], columns=p.check_columns(), firsts=rows)))
+'''
+
+
+# By today's code in a tree that quals_index.frozen_tree makes: the catalogue's champion N:M, as JSON.
+CHAMPION = r'''
+import json, sys
+sys.path.insert(0, "proofs")
+from pow2rate import catalogue, champion
+print(json.dumps(champion(catalogue())))
+'''
+
+# By today's code in a tree that quals_index.frozen_tree makes: the page's paragraph of the first excess that the
+# construction from seeds attains exactly (#excess-d), that excess's first K_d from pagedata/pow2-firsts.txt,
+# t = (K_d + d)/M, and the numbers of factors in the products of fill(construction, t, 2^K_d).
+EXCESS = r'''
+import json, re, sys
+sys.path.insert(0, "proofs")
+from pow2rate import construction, fill
+con = construction()
+(d, text), = [(int(d), t) for d, t in re.findall(r'<p id="excess-(\d+)">(.*?)</p>', open("index.html").read(), re.S)]
+K = dict(tuple(map(int, line.split())) for line in open("pagedata/pow2-firsts.txt").read().splitlines()[1:])[d]
+t, rest = divmod(K+d, con.champion[1])
+print(json.dumps(dict(champion=con.champion, threshold=[con.threshold.numerator, con.threshold.denominator], d=d,
+                      K=K, t=t, rest=rest, factors=sorted({len(f) for c, f in fill(con, t, 1 << K)}), text=text)))
 '''
 
 
@@ -235,6 +271,89 @@ class PowerOfTwoRate(unittest.TestCase):
         from pow2rate import check
         check()
 
+    def test_the_champion_is_no_slower_than_after_gemini(self):
+        # Replicata: compute the catalogue's champion N:M on today's data and, by today's pow2rate.py, on the data of
+        # quals_index.AFTER_GEMINI (c255815; CHAMPION).
+        # Expectata: today's rate M/log2 N is at least that day's (20288:17's): a new sequence can only raise it, so
+        # only a lost sequence or a broken chart lowers it.
+        # Resultata before: check(), which test_every_nearby_upper_bound_and_every_catalogued_block runs, compares
+        # every catalogued block prime to 3 with the champion taken from the same catalogue, a comparison that cannot
+        # fail since 2026-12-07 (S52 of scratch/recompute-20261206/NOTES.md); until then it held the catalogue to
+        # 7360:15 (Opus 5.5, 2026-12-07, new, red first with 20288:17 dropped from the live catalogue).
+        import quals_index as qi
+        import pow2rate as p
+        with qi.frozen_tree(qi.AFTER_GEMINI) as root:
+            old = json.loads(subprocess.run([sys.executable, '-B', '-I', '-S', '-c', CHAMPION], cwd=root,
+                                            capture_output=True, text=True, check=True).stdout)
+        N, M = p.champion(p.catalogue())
+        N0, M0 = old
+        self.assertEqual(old, [20288, 17])
+        self.assertGreaterEqual(N0**M, N**M0)
+
+    def test_no_bound_or_block_beat_the_champion_before_gemini(self):
+        # Replicata: on frozen()'s data (BEFORE_GEMINI, by today's pow2rate.py), compare every upper bound of Figure 1
+        # and every catalogued block prime to 3 with that day's champion, as check() compares today's with today's.
+        # Expectata: the champion was 7360:15, Figure 1 ran to 4096 at least, and nothing prime to 3 beat its rate.
+        # Resultata before: check() moved to today's champion (S52 of scratch/recompute-20261206/NOTES.md), and no qual
+        # held that comparison with 7360:15 on the data it was made for (Opus 5.5, 2026-12-07, new, for S52's sign-off).
+        old = frozen()
+        self.assertEqual((old['champion'], old['nmax'] >= 4096, old['beats']), ([7360, 15], True, []))
+
+    def test_figure_1_s_upper_bounds_stay_below_the_rate_of_the_champion_before_gemini(self):
+        # Replicata: compare every upper bound of today's Figure 1 at a length prime to 3 with the rate of frozen()'s
+        # champion (BEFORE_GEMINI's), as check() compares them with today's champion.
+        # Expectata: none is above it. Upper bounds only fall, so a new sequence or proof leaves this green, and a
+        # column that rises above that rate is a defect.
+        # Resultata before: check() compares Figure 1's upper bounds with today's champion, 20288:17, whose rate is
+        # higher than 7360:15's (S52 of scratch/recompute-20261206/NOTES.md), and the qual above makes the old
+        # comparison on that day's data only, so a column of today's Figure 1 raised to a rate between the two passed
+        # every qual that compares rates; the old comparison still holds today (the highest is 13/log2 2272, below
+        # 15/log2 7360). (Opus 5.5, 2026-12-08, new, after a blind review of the sign-off message asked whether that
+        # half of S52 was forced; red first with 4000's upper bound 13 made 14: scratch/signoff-20261207/redfirst/
+        # redfirst15.py and .out.)
+        import pow2rate as p
+        N, M = frozen()['champion']
+        cols = p.chart('mstar')['cols']
+        self.assertGreaterEqual(len(cols), 4096)
+        self.assertEqual([(n, col[1]) for n, col in enumerate(cols, 1) if n % 3 and N**col[1] > n**M], [])
+
+    def test_the_density_of_earliest_firsts_before_gemini(self):
+        # Replicata: on frozen()'s data (BEFORE_GEMINI, by today's pow2rate.py), bound the density of the excesses that
+        # are first at the earliest exponent that champion's construction allows (pow2rate.spread_density_above).
+        # Expectata: more than 1.8%, as #first-density stated for 7360:15's construction then.
+        # Resultata before: #first-density moved to today's champion (S19 of scratch/recompute-20261206/NOTES.md), and no
+        # qual held its 1.8% to that day's construction (Opus 5.5, 2026-12-07, new, for S19's sign-off).
+        self.assertIs(frozen()['density18'], True)
+
+    def test_the_density_proof_before_gemini(self):
+        # Replicata: read #first-density on the page of BEFORE_GEMINI (a70c447), when the champion was 7360:15: its
+        # lengths B, their offsets (c_b) and the density it shows to its last digit. Compute each for that champion's
+        # construction with today's code: pow2rate's spread, offset (frozen(), on that day's data) and
+        # spread_numbers, and firstdensity's rational logarithms, as quals_class_bounds_page does for today's page.
+        # Expectata: that day's page states what today's code computes.
+        # Resultata before: #first-density's qual reads today's page and champion (S19 of
+        # scratch/recompute-20261206/NOTES.md), and that day's lengths, offsets and digits were checked nowhere (Opus
+        # 5.5, 2026-12-07, new, red first on that day's page with one offset or the last digit changed).
+        import pow2rate as p
+        import quals_index as qi
+        from firstdensity import log_interval
+        old = frozen()
+        con = p.CONSTRUCTIONS[tuple(old['champion'])]
+        N, M = con.champion
+        text, = re.findall(r'<p id="first-density">(.*?)</p>', qi.at_commit(qi.BEFORE_GEMINI, 'index.html'), re.S)
+        heads, offsets = [tuple(map(int, row.split(','))) for row in re.search(
+            r'B=\\\{([0-9,]+)\\\}.*?\(c_b\)=\(([0-9,]+)\)', text, re.S).groups()]
+        self.assertEqual((heads, list(offsets)), (con.spread, old['offsets']))
+        self.assertIn(rf'\frac{{\sum_{{b\in B}}(u-A_b)}}{{6({M}-L)}}', text)
+        nums, D = p.spread_numbers(con)
+        L = log_interval(N)
+        A = [log_interval(Fraction(n, D)) for n in nums]
+        # The density sum(u - A_b)/(6(M - L)), u = 1 - L/M, falls as L or any A_b rises.
+        density = lambda L, A: (len(A) - len(A)*L/M - sum(A))/(6*(M-L))
+        lo, hi = density(L[1], [a[1] for a in A]), density(L[0], [a[0] for a in A])
+        shown, = re.findall(r'\\approx(0\.\d+)', text)
+        self.assertEqual({round(lo, len(shown)-2), round(hi, len(shown)-2)}, {Fraction(shown)})
+
     def test_shortest_products_and_joins_in_residue_classes(self):
         # Replicata: exhaust all integer lengths up to 500, with factors of
         # order 1 at length 2 and order 2 at lengths 3 and 7, allowing any
@@ -365,12 +484,59 @@ class PowerOfTwoRate(unittest.TestCase):
         self.assertEqual(interval_failures(old['firsts'], *old['champion'], 1), [])
         self.assertTrue(interval_failures(old['firsts'], *old['champion'], 0))
 
+    def test_the_first_excess_paragraph_before_gemini(self):
+        # Replicata: on the data of BEFORE_GEMINI (a70c447), when the champion was 7360:15, read the paragraph of the
+        # first excess that the construction from seeds attains exactly (#excess-45 that day) and fill 2^K_d with that
+        # day's construction by today's pow2rate.fill at t = (K_d + d)/M (EXCESS).
+        # Expectata: every product has t seeds, so the join has order M t = K_d + d; den 2^K_d > num N^t; and the
+        # paragraph shows both, as test_first_excess_45_and_the_interval_for_every_first asked until 2026-12-07
+        # (t = 21: 25*2^270 > 29*7360^21 and delta = 315 - 270 = 45, with floor(269/6) = 44).
+        # Resultata before: that qual reads today's first excess past Figure 2 since then (S42 of
+        # scratch/recompute-20261206/NOTES.md), and that day's construction at 2^270 was checked nowhere (Opus 5.5,
+        # 2026-12-07, new, red first with that day's first of excess 45 one exponent later, and with the paragraph's
+        # delta changed).
+        import quals_index as qi
+        with qi.frozen_tree(qi.BEFORE_GEMINI) as root:
+            out = json.loads(subprocess.run([sys.executable, '-B', '-I', '-S', '-c', EXCESS], cwd=root,
+                                            capture_output=True, text=True, check=True).stdout)
+        N, M = out['champion']
+        num, den = out['threshold']
+        d, K, t = out['d'], out['K'], out['t']
+        self.assertEqual((out['rest'], out['factors']), (0, [t]))
+        self.assertGreater(den*2**K, num*N**t)
+        self.assertEqual((K-1)//6, d-1)
+        text = out['text'].replace(' ', '')
+        self.assertIn(rf'{den}\cdot2^{{{K}}}>{num}\cdot{N}^{{{t}}}', text)
+        self.assertIn(rf'\delta={M*t}-{K}={d}', text)
+
+    def test_the_closer_fit_of_7360_and_1728(self):
+        # Replicata: take the instance h = 3, t = 34079, k = 437762 that proofs/pow2rate.py's check_approximation
+        # checked until 2026-12-07, with 7360 and 1728 over their common power of two (a = 115, c = 27, s = 6).
+        # Expectata: 2^(k - s t) - a^t is a multiple of c^3 and the rest is at least the coin bound times a^(t-3), so
+        # one product of 7360's t-th power and the coin lemma give order 15 t at 2^k, which
+        # test_two_sequences_approach_the_real_line puts within one of alpha k.
+        # Resultata before: check_approximation went with 7360:15's catalogue (S51 of
+        # scratch/recompute-20261206/NOTES.md), and since then only those inequalities were checked (Opus 5.5,
+        # 2026-12-07, new, red first with k one less and with t one more).
+        import pow2rate as p
+        N, companion, (h, t, k) = 7360, 1728, (3, 34079, 437762)
+        s = p.v2(N)
+        a, c = N >> s, companion >> s
+        self.assertEqual((s, p.v2(companion)), (6, 6))
+        tail, rest = divmod(2**(k-s*t) - a**t, c**h)
+        self.assertEqual(rest, 0)
+        self.assertGreaterEqual(tail, ((c-1)*a//(a-c)+1) * a**(t-h))
+
     def test_catalogue_cutoff_including_ties_and_a_single_block(self):
         # Replicata: compute gcds above and at the asserted rate. Include
         # a one-block library, equal ratios and zero-order factors.
         # Expectata: admitting the final ratio removes the last odd common
         # prime. Resultata before: the page gave no criterion for a library.
         # 2026-12-07 (Opus 5.5): at the live champion, with the gcds that the page states (48 and 16, as at 7360:15).
+        # 2026-12-08 (Fable 5.2): the live gcds are asserted to be 48 and 16 again, as they were until 2026-12-07.
+        # That assertion had been taken out for a day as a wolf-crier (S34 of scratch/olddata-20261207/NOTES.md), but
+        # no true result can move either gcd (the comment in proofs/pow2rate.py's check() says why), so it was none
+        # (scratch/wolf-20261208/agentA/report.txt).
         from pow2rate import catalogue, construction, rate_gcds
         N, M = construction().champion
         gcds = rate_gcds(catalogue(), N, M)
@@ -408,6 +574,12 @@ class PowerOfTwoRate(unittest.TestCase):
         old = frozen()
         self.assertEqual(old['earliest'], [[7360, 59, 758], [7712, 46, 591], [7744, 208, 2672], [7840, 85, 1092]])
         self.assertEqual(old['copies'], [7, 12, 11, 22])
+        # Each of those four joins is of products of exactly t factors, each a length of that day's construction, which
+        # is what gives the join order 15 t. Until the recompute quals_class_bounds_page asserted this of the four
+        # (dc556ae: lines 431 and 456), and since then only of today's joins. (Fable 5.2, 2026-12-08, new: a reviewing
+        # sub-agent found the assertion lost with S18 and S19, scratch/wolf-20261208/agentC/report.txt.)
+        self.assertEqual(old['shape'], [[True, [t], []] for b, t, k in old['earliest']])
+        self.assertLessEqual(set(old['used']), {960, 1632, 1728, 7360, 7712, 7744, 7840})
         self.assertEqual({d: k for d, k in old['firsts'] if d in (127, 99, 448, 183)},
                          {127: 758, 99: 591, 448: 2672, 183: 1092})
 
@@ -565,6 +737,30 @@ class PowerOfTwoRate(unittest.TestCase):
         plain = re.findall(r'\d+', re.sub(r'\\\(.*?\\\)', ' ', text, flags=re.S))
         for count in (drops.count(i) for i in range(gap)):
             self.assertIn(str(count), plain)
+
+    def test_the_optimum_keeps_the_lower_bound_of_the_catalogue_before_gemini(self):
+        # Replicata: compute the catalogue optimum M_k at every exponent of the table of firsts that #catalogue-prefix
+        # links, from today's table and from the table of BEFORE_GEMINI (frozen()'s, when the champion was 7360:15 and
+        # the rate alpha_0 = 15/log2 7360), and floor(alpha_0 k) by integers.
+        # Expectata: on that day's table M_k is floor(alpha_0 k) or one less at every exponent, the claim #pow2-rate
+        # made then; today's M_k is at least that day's at every exponent, so at least floor(alpha_0 k) - 1, and above
+        # floor(alpha_0 k) at some exponent, so that the claim's upper half no longer holds at alpha_0.
+        # Resultata before: #pow2-rate's claim moved to today's champion (S40-S43 of scratch/recompute-20261206/NOTES.md)
+        # and no qual held today's optimum to the lower half of the old claim (Opus 5.5, 2026-12-07, new, red first on
+        # a table with one first moved later).
+        rows, last = firsts_table()
+        old = frozen()
+        N0, M0 = old['champion']
+        then, floor = optima(old['firsts'], last), floors(N0, M0, last)
+        lost = lambda rows: [k for k in range(last+1) if optima(rows, last)[k] < then[k]]
+        self.assertEqual([k for k in range(last+1) if not floor[k]-1 <= then[k] <= floor[k]], [])
+        self.assertEqual(lost(rows), [])
+        now = optima(rows, last)
+        self.assertEqual([k for k in range(last+1) if now[k] < floor[k]-1], [])
+        self.assertTrue(any(now[k] > floor[k] for k in range(last+1)))
+        # Control: that day's table with its first row's exponent one later loses that exponent.
+        (d, k), *rest = old['firsts']
+        self.assertEqual(lost([(d, k+1), *rest]), [k])
 
     def test_two_largest_values_recur(self):
         # Replicata: locate actual exponents in each sufficient interval through

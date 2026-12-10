@@ -77,6 +77,31 @@ class Sym4320Quals(unittest.TestCase):
         self.assertEqual(res11['m_anti'], 15)
         self.assertEqual(res11['sq_mod_phi'], [-11] + [0] * 9)
 
+    def test_forced_profiles_without_a_symmetry_assumption(self):
+        # Replicata: enumerate every physically possible prime profile by the
+        # binomial congruences in root480, including both length offsets.
+        # Expectata: exactly two opposite profiles survive throughout the
+        # stated range, and both disappear one order above its upper bound.
+        # Resultata before: the checker certified only a proposed profile.
+        from root480 import profiles
+        from sym4320 import check_forced_profile
+
+        for p, s, n, first, last in ((7, 3, 4320, 20, 21),
+                                      (13, 1, 168, 16, 18), (13, 1, 170, 16, 18)):
+            start, stop, row, mismatches = check_forced_profile(p, s, n)
+            self.assertEqual((start, stop), (first, last))
+            for m in range(first, last+1):
+                self.assertEqual(set(profiles(n, p, m)), {row, tuple(-d for d in row)})
+            self.assertEqual(profiles(n, p, last+1), ())
+            sign = (-1)**((p-1)//2)
+            self.assertEqual(4*mismatches, sum(abs(d + sign*row[(n-1-r) % p])
+                                               for r, d in enumerate(row)))
+        self.assertEqual(check_forced_profile(7, 3, 4320)[3], 1029)
+        # At the excluded endpoint, the actual length-16 Thue–Morse
+        # polynomial has order four and profile (6,-3,-3) modulo three.
+        with self.assertRaises(AssertionError):
+            check_forced_profile(3, 1, 16)
+
     def test_uniqueness_of_4320_across_small_gauss_families(self):
         # Replicata: proofs/sym4320.verify_family_uniqueness() scanning p in {3, 7, 11}, s in {1, 2, 3}.
         # Expectata: p=3 never obstructs the even order below m_anti; among all odd k in [p^s, 2*p^s-2]

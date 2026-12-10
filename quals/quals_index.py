@@ -215,6 +215,10 @@ BEFORE_BATCH = '38cb052'
 # The last commit before Gemini Neon's sequences of 2026-12-06 (6880:15 to 21760:17), whose catalogue champion was
 # 7360:15 (Opus 5.5, 2026-12-07): the controls of the quals that those sequences moved run today's code on its data.
 BEFORE_GEMINI = 'a70c447'
+# The commit that recorded Gemini Neon's sequences, with the page's sections recomputed on them, whose catalogue
+# champion is 20288:17 (Opus 5.5, 2026-12-07): the controls of the quals of their own statements (quals_pow2_20288)
+# run today's code on its data.
+AFTER_GEMINI = 'c255815'
 
 
 def at_commit(commit, path):

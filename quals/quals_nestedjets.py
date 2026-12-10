@@ -85,11 +85,11 @@ class NestedJets(unittest.TestCase):
         mixed,=re.findall(r'<p id="mixed-lift">(.*?)</p>',page,re.S)
         listed={(int(n),int(m)) for n,m in re.findall(r'\\\((\d+):(\d+)\\\)',mixed)}
         self.assertTrue(listed)
-        def flagged(out):
+        def flagged(out,root=ROOT):
             code=('import sys; sys.path.insert(0,"proofs"); import catalogue_cancellation as cc; full=cc.atoms; '
                   f'cc.atoms=lambda: {{a for a in full() if a not in {sorted(out)}}}; import nestedjets; '
                   'nestedjets.atoms=cc.atoms; from nestedmixed import verify; print(*map(len,verify()))')
-            run=subprocess.run([sys.executable,'-B','-c',code],cwd=ROOT,capture_output=True,text=True,check=True)
+            run=subprocess.run([sys.executable,'-B','-c',code],cwd=root,capture_output=True,text=True,check=True)
             return int(run.stdout.split()[2])
         for n,h in sorted(named):
             self.assertEqual(flagged(listed|{(n,h)}),0,(n,h))
@@ -99,6 +99,36 @@ class NestedJets(unittest.TestCase):
                                 'from nestedmixed import verify; print(*map(len,verify()))'],
                                cwd=root,capture_output=True,text=True,check=True)
         self.assertEqual(run.stdout.split(),['225','12','0'])
+        # 2026-12-07 evening (Opus 5.5, new beside S28, for its sign-off): the claim as it stood before the sequences of
+        # 2026-12-06, on the data of BEFORE_GEMINI by today's code: a pair is flagged, and with either sequence that
+        # #nested-lift named then taken away from the sources, none is.
+        with qi.frozen_tree(qi.BEFORE_GEMINI) as root:
+            fold=(Path(root)/'index.html').read_text().split('id="nested-lift"',1)[1].split('</blockquote>',1)[0]
+            then={(int(n),int(m)) for n,m in re.findall(r'length-(\d+) sequence of order (\d+)',fold)}
+            self.assertEqual(then,{(1920,17),(3744,16)})
+            self.assertGreater(flagged(set(),root),0)
+            for a in sorted(then):
+                self.assertEqual(flagged({a},root),0,a)
+
+    def test_counts_of_the_sequences_that_mixed_lift_lists(self):
+        # Replicata: read the sequences \(N:M\) that #mixed-lift lists, and every count "<number> sequences" in
+        # #mixed-lift and in the words of each link to it (#nested-lift's "three sequences listed below").
+        # Expectata: each count is the number of sequences listed.
+        # Resultata before: #mixed-lift went from listing eight sequences to three (2026-12-08 03:57) while
+        # #nested-lift's link still said "eight sequences listed below", and no qual read that count (Opus 5.5,
+        # 2026-12-08, new; red first on that page, the control below).
+        words='zero one two three four five six seven eight nine ten eleven twelve'.split()
+        def wrong(page):
+            mixed,=re.findall(r'<p id="mixed-lift">(.*?)</p>',page,re.S)
+            listed=len(set(re.findall(r'\\\((\d+:\d+)\\\)',mixed)))
+            texts=[mixed]+re.findall(r'<a href="#mixed-lift">(.*?)</a>',page,re.S)
+            said=[w for t in texts for w in re.findall(r'\b(\w+) sequences\b',re.sub(r'<[^>]*>',' ',t))
+                  if w in words or w.isdigit()]
+            return [w for w in said if (words.index(w) if w in words else int(w))!=listed]
+        page=(ROOT/'index.html').read_text()
+        self.assertEqual(wrong(page),[])
+        # Control: the link's count as it stood from 03:57 to 04:44 that day.
+        self.assertEqual(wrong(page.replace('three sequences listed below','eight sequences listed below')),['eight'])
 
     def test_mixed_algebra_against_literal_coefficients(self):
         from nestedmixed import signed, unpack, joined, multiplied
@@ -263,13 +293,41 @@ class NestedJets(unittest.TestCase):
         # exclusion holds only for constructions without the sources in nestedjets.LEFT_OUT (6880:15 and 20288:17
         # since the sequences of 2026-12-06), which #nested-lift names as \(N:M\); with either one back the
         # leading residues include zero. Until then it held with every source.
-        from nestedjets import LEFT_OUT, jets_at
-        self.assertEqual(set(LEFT_OUT),{21})
-        shown={(int(n),int(m)) for n,m in re.findall(r'\\\((\d+):(\d+)\\\)',b.split('</p>')[0])}
+        # 2026-12-07 (Opus 5.5; dreeves, of quals that each new result broke: "if there's a way to revamp these quals so
+        # this doesn't keep happening, without weakening them, that would be great"): SPEC CHANGE. Each exponent of
+        # LEFT_OUT is one of DEPTHS's and the paragraph names it, as a number in any notation; until then LEFT_OUT's
+        # exponents were held to {21}, so a source that breaks the exclusion at another exponent turned this red with the
+        # page up to date. (That evening, after a fact-check of the sign-off message: the number, where this had asked
+        # for the formula \(k=K\), which a rewording such as "at the exponent 21" turned red.)
+        from nestedjets import DEPTHS, LEFT_OUT, jets_at
+        first=b.split('</p>')[0]
+        numbers=re.findall(r'\d+',re.sub(r'<[^>]*>',' ',first))
+        shown={(int(n),int(m)) for n,m in re.findall(r'\\\((\d+):(\d+)\\\)',first)}
         for k,out in LEFT_OUT.items():
+            self.assertIn(k,DEPTHS)
+            self.assertIn(str(k),numbers)
             self.assertTrue(out and out<=shown,(out,shown))
             for a in out:
                 self.assertIn(0,jets_at(k,out-{a}))
+        # 2026-12-08 (Opus 5.5, after a blind review of the sign-off message asked about the hole it left): the
+        # paragraph has 16, 17 and 21 for other reasons (16\le k\le21, 20288:17), so at those exponents the number
+        # check above passes whatever the page says. Replicata: the exponents where LEFT_OUT leaves sources out, today
+        # and at AFTER_GEMINI (its proofs/nestedjets.py, read as a fixed object). Expectata: today's are among that
+        # commit's, so a stronger checker may drop one but a new one, a claim of #nested-lift made weaker as S29's
+        # was, turns this red for a sign-off. Resultata before: a source left out at 2^17 with the page unchanged
+        # passed (scratch/signoff-20261207/redfirst/redfirst16.py and .out).
+        import ast
+        tree=ast.parse(qi.at_commit(qi.AFTER_GEMINI,'proofs/nestedjets.py'))
+        before,=[{ast.literal_eval(key) for key in node.value.keys} for node in tree.body
+                 if isinstance(node,ast.Assign) and [getattr(t,'id',None) for t in node.targets]==['LEFT_OUT']]
+        self.assertLessEqual(set(LEFT_OUT),before)
+        # 2026-12-07 evening (Opus 5.5, new beside S29, for its sign-off): on the data of BEFORE_GEMINI, by today's code,
+        # the exclusion holds at every exponent with no source left out, as #nested-lift stated it then.
+        with qi.frozen_tree(qi.BEFORE_GEMINI) as root:
+            run=subprocess.run([sys.executable,'-B','-I','-S','-c','import sys; sys.path.insert(0,"proofs"); '
+                                'from nestedjets import DEPTHS, jets_at; print([k for k in DEPTHS if 0 in jets_at(k)])'],
+                               cwd=root,capture_output=True,text=True,check=True)
+        self.assertEqual(run.stdout.split(),['[]'])
 
 
     def test_adjacent_coefficients_of_every_short_sequence(self):

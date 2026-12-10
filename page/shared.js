@@ -804,8 +804,9 @@ function gridChart({cv, ro, panel, zoomIn, zoomOut, caps, last, columns, rowsOf,
       view.pin(plotted);
     },
     fill: (key, r) => { const kind = kindAt(key, r); return {kind, ...box(key, r, kind, NS)}; }});
-  // TODO: Explain how to move among cells with Shift and the arrow keys and open a cell's proof with Enter.
-  const keys = el('p', 'chart-keyboard', 'Cellulam elige (Shift + ← ↑ ↓ →). Demonstrationem aperi (Enter).');
+  // Explain how to move among cells with Shift and the arrow keys and open a cell's proof with Enter.
+  const keys = el('p', 'chart-keyboard', 
+    'Shift + arrow keys to select cells and press Enter.');
   keys.lang = 'la';
   keys.id = cv.id + '-keys';
   cv.before(keys);

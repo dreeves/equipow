@@ -209,7 +209,7 @@ class Seeds:
 
 
 CONSTRUCTIONS = {seeds.champion: seeds for seeds in (
-    # Astra's, 2026-11-23: 960, 1632, 7360, 7712, 7744, 7840 over 32.
+    # Astra's, 2026-11-29/30: 960, 1632, 7360, 7712, 7744, 7840 over 32.
     Seeds((7360, 15), 5, (30, 51, 230, 241, 242, 245),
           (((230,230),), ((241,230),), ((242,230),), ((245,230),), ((241,242),), ((241,245),), ((30,230),),
            ((30,241),)),
@@ -512,6 +512,13 @@ def check():
     mstar = chart('mstar')
     bounds = [(n,col[1]) for n,col in enumerate(mstar['cols'],1)]
     assert len(bounds) == mstar['nmax'] >= 4096
+    # No true result can move these two gcds. A length faster than the champion is a multiple of 3, since a faster
+    # length prime to 3 would be the champion. It is also a multiple of 16, since an order of 8 or more needs that, and
+    # an order of at most 7 at such a rate needs n < 60, where every column is settled. The catalogued lengths that
+    # beat 2/log2 3, the limit for lengths prime to 3, already have gcd 48, and a champion is a multiple of 16 prime
+    # to 3. (Fable 5.2, 2026-12-08: this assertion is back after a day without it. Its removal was S34 of
+    # scratch/olddata-20261207/NOTES.md, made as a fix of a wolf-crier; a reviewing sub-agent showed that it was
+    # none, scratch/wolf-20261208/agentA/report.txt.)
     assert rate_gcds(blocks, N, M) == (48, 16)
     for n,m in bounds + blocks:
         assert n % 3 == 0 or N**m <= n**M, (n,m)

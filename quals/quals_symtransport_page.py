@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 HUB = 'https://github.com/dreeves/equipow/blob/main/'
 
 
-def fold(name):
-    page = re.sub(r'<!--.*?-->', '', (ROOT / 'index.html').read_text(), flags=re.S)
+def fold(name, root=ROOT):
+    page = re.sub(r'<!--.*?-->', '', (Path(root) / 'index.html').read_text(), flags=re.S)
     section, = re.findall(r'<section class="symmetry".*?</section>', page, re.S)
     # A fragment inside a closed fold reveals it when followed, including from a chart row.
     # With the id on <details> itself Chrome scrolled to the closed summary.

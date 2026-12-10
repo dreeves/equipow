@@ -97,6 +97,49 @@ def disk():
     return js, json.loads(out.stdout)
 
 
+@lru_cache(maxsize=None)
+def before_batch():
+    """MSTAR as mstar.js gave it at quals_index's BEFORE_BATCH (2026-12-01, before the bandit's first batch of finds):
+    the chart that today's may not be looser than (q_no_column_loosens)."""
+    import quals_index as qi              # read only: BEFORE_BATCH, at_commit
+    text = qi.at_commit(qi.BEFORE_BATCH, 'pagedata/mstar.js')
+    return json.loads(text.split('const MSTAR = ')[1].removesuffix(';\n'))
+
+
+def after_gemini():
+    """MSTAR as mstar.js gave it at quals_index's AFTER_GEMINI (c255815, 2026-12-07, the recompute after Gemini Neon's
+    sequences): the chart that today's may not be looser than (q_no_column_loosens)."""
+    import quals_index as qi              # read only: AFTER_GEMINI, at_commit
+    text = qi.at_commit(qi.AFTER_GEMINI, 'pagedata/mstar.js')
+    return json.loads(text.split('const MSTAR = ')[1].removesuffix(';\n'))
+
+
+def loosened(now, then):
+    """The columns n of then (the first len(then) of now) whose bounds in now are looser: lo below then's or hi above."""
+    assert len(now) >= len(then), (len(now), len(then))
+    return [n for n, (c, d) in enumerate(zip(now, then), 1) if c[0] < d[0] or c[1] > d[1]]
+
+
+def q_no_column_loosens():
+    # Replicata: mstar.js's columns, and those of quals_index's AFTER_GEMINI (c255815, 2026-12-07, 4096 columns).
+    # Expectata: no column's lower bound below that day's and no upper bound above it: a lower bound is a sequence and
+    # an upper bound a proof, and a new result loses neither, so a generator or page edit that loses one turns this red.
+    # Control: that day's columns with 480's upper bound at 14 and 1440's lower bound at 15 loosen exactly those two.
+    # Resultata before: none (Opus 5.5, 2026-12-07; dreeves, of quals that each new result broke: "if there's a way to
+    # revamp these quals so this doesn't keep happening, without weakening them, that would be great"): the columns of
+    # 480 and 1440 were pinned to one day's bounds, which held them from loosening and from tightening alike.
+    _, got = disk()
+    # 2026-12-08 (Opus 5.5, after a blind review of the sign-off message asked why this qual alone compared with
+    # BEFORE_BATCH, 38cb052, 2026-12-01): the columns of AFTER_GEMINI, which are tighter than BEFORE_BATCH's at 31
+    # columns and looser at none, so that losing a bound found between the two (1920:17 among them) turns this red too.
+    # Red first: scratch/signoff-20261207/redfirst/redfirst17.py and .out (1920's lower bound back at 16).
+    now, then = got['m']['cols'], after_gemini()['cols']
+    assert loosened(now, then) == [], loosened(now, then)
+    looser = [list(c) for c in then]
+    looser[480 - 1][1], looser[1440 - 1][0] = 14, 15
+    assert loosened(looser, then) == [480, 1440], loosened(looser, then)
+
+
 def divides_order(a, m):
     """Is (x-1)^m a divisor of sum_i a_i x^i?  Synthetic division by x-1, m times, in exact integers (independent of
     mstar.order's power sums)."""
@@ -579,9 +622,16 @@ def q_ifsym_follows_from_the_symmetric_only_proofs():
             assert 'Symmetry Conjecture' in str(e), e
         else:
             raise AssertionError(('a set of proofs that refutes the conjecture gave a bound', trees))
+    # 2026-12-07 (Opus 5.5; dreeves, of quals that each new result broke: "if there's a way to revamp these quals so this
+    # doesn't keep happening, without weakening them, that would be great"): SPEC CHANGE. Today's ifsym is held to
+    # ifsym_of on today's columns and kept trees, and [[480, 12, f]] to ifsym_of on BEFORE_BATCH's columns with that
+    # day's two trees; the kept trees include those two, and 480's column is no looser than that day's [12, 13]
+    # (q_no_column_loosens). Until then today's ifsym, trees and column were held to [[480, 12, f]], {(480, 14),
+    # (480, 13)} and [12, 13], so a proof or a sequence at 480, or a new kept tree, turned this red.
     _, got = disk()
-    assert got['m']['ifsym'] == mstar.ifsym_of(cols(), mstar.symtrees()) == [[480, 12, 'proofs/symtree.py']], got['m']['ifsym']
-    assert mstar.symtrees() == {(480, 14), (480, 13)} and got['m']['cols'][480 - 1][:2] == [12, 13], (mstar.symtrees(), got['m']['cols'][480 - 1])
+    assert got['m']['ifsym'] == mstar.ifsym_of(cols(), mstar.symtrees()), got['m']['ifsym']
+    assert mstar.ifsym_of(before_batch()['cols'], {(480, 14), (480, 13)}) == [[480, 12, f]]
+    assert mstar.symtrees() >= {(480, 14), (480, 13)}, mstar.symtrees()
 
 
 def q_mstar_js_is_current():
@@ -1272,7 +1322,14 @@ def q_past_lists_the_example_of_order_16_at_1440():
     # Spec change (Fable 5.2, 2026-11-21; dreeves, of replacing the pins of each day's firsts by quals that hold the page to the generated data: "that's fine, i think, if it's as much of a no-brainer question as it sounds like"; quals_index's q_powers_of_2_on_the_page_follow_pow2_js): past is held to the page's sequences longer
     # than NMAX, below, whichever they are (until then also to a literal list of them, nine that day).
     assert listed == sorted(listed), M['past']
-    assert M['cols'][1439][:3] == [16, 17, ['example', 'equipow p1440']], M['cols'][1439]
+    # 2026-12-07 (Opus 5.5; dreeves: "if there's a way to revamp these quals so this doesn't keep happening, without
+    # weakening them, that would be great"): SPEC CHANGE. 1440 reaches order 16 (its example p1440 is checked below) and
+    # its column is no looser than BEFORE_BATCH's [16, 17] (q_no_column_loosens; AFTER_GEMINI's [16, 17] since 2026-12-08). Until then the column was held to
+    # [16, 17, ['example', 'equipow p1440']], so a proof of m*(1440) <= 16 or a sequence of order 17 there turned this red.
+    # (That evening, after a blind review of the sign-off message: the lower bound's reason is held as before, which a
+    # proof of m*(1440) <= 16 does not move, and with it q_lo_reasons holds lo to p1440's exact order, 16.)
+    assert M['cols'][1439][0] >= 16, M['cols'][1439]
+    assert M['cols'][1439][2] == ['example', 'equipow p1440'], M['cols'][1439]
     assert max(c[1] for c in M['cols'][:1439]) == 15, max(c[1] for c in M['cols'][:1439])
     far = {key: a for key, a in mstar.explicit().items() if key[0] > mstar.NMAX}
     # (sorted since 2026-11-21, Fable 5.2: past rises in n, and the page's codes past the chart no longer do, 2480 and 2512 coming after 2992)
@@ -1282,8 +1339,17 @@ def q_past_lists_the_example_of_order_16_at_1440():
                   + [[n, lo, lw[1]] for n, lo, _, lw, _ in PAST_PRODUCTS]
                   + [[n, lo, lw[1]] for n, lo, _, lw, _ in cubic_derived() + CENTER_ROWS]
                   + [[n, 15, 'proofs/sym15.py'] for n in published_lengths()]) == listed, list(far)
+    # 2026-12-07, later that evening (Opus 5.5; a second fact-check of the sign-off message found this pin of today's
+    # data left in the qual): SPEC CHANGE, part of S36. The example of order 16 is the page's code 1440:16
+    # (mstar.PAGE_CODES, held to the page by page_sources), a palindrome of exact order 16, and the column's witness
+    # (explicit()'s at 'equipow p1440', where it keeps the sequence of highest order of that label) has order at least
+    # 16. Until then the witness was held to order 16 and to being a palindrome, so a sequence of order 17 at 1440 on the
+    # page with that label, which explicit() would keep in place of the code of order 16, turned this red.
     at = [a for (n, label), a in mstar.explicit().items() if (n, label) == (1440, 'equipow p1440')]
-    assert len(at) == 1 and all(mstar.order(a) == 16 and len(a) == 1440 and a == a[::-1] for a in at), len(at)
+    assert len(at) == 1 and all(mstar.order(a) >= 16 and len(a) == 1440 for a in at), len(at)
+    h, = [h for label, m, h in mstar.PAGE_CODES if (label, m) == ('equipow p1440', 16)]
+    a = v5.from_hex(h, 16)
+    assert len(a) == 1440 and mstar.order(a) == 16 and a == a[::-1], len(a)
 
 
 def published_lengths():
@@ -1441,7 +1507,15 @@ def q_mtop_is_open_first_at_1440_past_the_chart():
     assert max(c[1] for c in M['cols'][:1439]) == 15 and M['cols'][1439][1] >= 16, M['cols'][1439]
     # Since 2026-11-29 the chart reaches 4096 (dreeves, of a cap at 4096: "worth it"): mtop is 25, the order that no n up to 4096 allows, 3360's upper bound 24
     # being the most (the residue condition mod 11), first left open at 6720, past the chart (Spec change, Opus 5.5; 19 and 2400 until then).
-    assert M['mtop'] == 25 and M['mtopAt'] == [6720] == [mstar.mtop_at(25)], (M['mtop'], M['mtopAt'])
+    # 2026-12-07 (Opus 5.5; dreeves: "if there's a way to revamp these quals so this doesn't keep happening, without
+    # weakening them, that would be great"): SPEC CHANGE. mtop is the contract's max hi + 1 and mtopAt mtop_at(mtop)
+    # (mtop is past MMAX: 1920's lo is 17), and mtop_at(25) is 6720; no column is looser than BEFORE_BATCH's (AFTER_GEMINI's
+    # since 2026-12-08), whose mtop
+    # was 25 (q_no_column_loosens). Until then mtop and mtopAt were held to 25 and [6720], so a lower upper bound at
+    # 3360 turned this red.
+    assert M['mtop'] == max(c[1] for c in M['cols']) + 1 > mstar.MMAX, M['mtop']
+    assert M['mtopAt'] == [mstar.mtop_at(M['mtop'])], (M['mtop'], M['mtopAt'])
+    assert mstar.mtop_at(25) == 6720
     tests = lambda n: min([mstar.two(n)] + [mstar.norm(n, p) for p in mstar.PRIMES if n % p])
     assert [mstar.norm(n, 5) for n in (1056, 1152, 1248)] == [15, 15, 15]
     assert tests(1344) >= 16 and mstar.chain_none(1344, 16, (5,), 'digits', mstar.MTOP_CAP)
@@ -1461,8 +1535,12 @@ def q_order_17_is_open_first_at_1440():
     # Since 2026-11-10 the chart reaches 2048 ([BOU]), so order 17 is one of its rows: no column before 1440 allows
     # order 16, and so none order 17, and 1440's upper bound is 17 (order 18 falls to the residue condition mod 7).
     # (Spec change, Opus 5.5, 2026-11-29: mtop 25, the chart reaching 4096; 19 until then.)
-    assert mstar.MMAX == 17 and M['mtop'] == 25, (mstar.MMAX, M['mtop'])
-    assert max(c[1] for c in M['cols'][:1439]) == 15 and M['cols'][1439][1] == 17, M['cols'][1439]
+    # 2026-12-07 (Opus 5.5; dreeves: "if there's a way to revamp these quals so this doesn't keep happening, without
+    # weakening them, that would be great"): SPEC CHANGE. mtop is above MMAX, so that order 17 is a row, and 1440's
+    # upper bound is at most 17 (q_no_column_loosens holds it to BEFORE_BATCH's 17, AFTER_GEMINI's since 2026-12-08). Until then mtop was held to 25 and
+    # that bound to 17, so a lower upper bound at 3360 or a proof of m*(1440) <= 16 turned this red.
+    assert mstar.MMAX == 17 and M['mtop'] > mstar.MMAX, (mstar.MMAX, M['mtop'])
+    assert max(c[1] for c in M['cols'][:1439]) == 15 and M['cols'][1439][1] <= 17, M['cols'][1439]
     assert min([mstar.two(1440)] + [mstar.norm(1440, p) for p in mstar.PRIMES if 1440 % p]) >= 17
 
 

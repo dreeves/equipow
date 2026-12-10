@@ -265,6 +265,44 @@ def q_enumeration_preserves_the_first_witness_and_node_budget():
         assert out.tolist() == [[1 if c == '+' else -1 for c in expected[i]] for i in indices]
 
 
+def q_checkpoint_applies_every_row_to_each_surviving_parent():
+    # Replicata: a two-level beam with one checkpoint. Matrix rows begin before,
+    # on or after the diagonal, including empty rows and offsets around 16.
+    # Expectata: the second score measures the selected output coordinate of
+    # the matrix times each first sign's own vector, in exact dyadic arithmetic.
+    # Resultata before: the checkpoint product had no direct qual.
+    import ctypes
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import numpy as np
+    sys.path.insert(0, TILTED)
+    import tilted
+    rho = 39
+    rng = np.random.default_rng(77)
+    matrix = rng.integers(-3, 4, (rho, rho)).astype(float)
+    starts = [0, 1, 15, 16, 17, 31, 32, 33, 38, 39]
+    for a, row in enumerate(matrix):
+        row[:starts[a % len(starts)]] = 0
+    problem = SimpleNamespace(L=2, rho=rho, g=np.zeros((2, rho)), u=np.zeros((2, rho)),
+                              h=np.zeros(2), ep=np.ones(2), em=-np.ones(2),
+                              lp=np.zeros(2), lm=np.zeros(2), cklev=np.array([0], np.int32),
+                              T=matrix[None], p0=rng.integers(-5, 6, rho).astype(float), pi0=0.)
+    problem.u[0] = rng.integers(-3, 4, rho)
+    after = {s: matrix @ (problem.p0 - s * problem.u[0]) for s in (-1, 1)}
+    for kernel in (tilted.lib.tbeam, tilted.lib.tbeam_fast):
+        kernel.restype = ctypes.c_longlong
+        with patch.object(tilted, 'lib', SimpleNamespace(tbeam=kernel)):
+            for j in range(rho):
+                problem.g[1, j] = 1
+                signs, gamma, pi = tilted.Tilted.beam(problem, 4, 4, 0., 1)
+                expected = []
+                for bits, in signs.tolist():
+                    first, second = 2 * (bits & 1) - 1, 2 * ((bits >> 1) & 1) - 1
+                    expected.append((after[first][j] - second) ** 2 - 1)
+                assert sorted(signs[:,0].tolist()) == [0, 1, 2, 3]
+                assert gamma.tolist() == pi.tolist() == expected, (j, gamma, expected)
+                problem.g[1, j] = 0
+
 if __name__ == '__main__':
     # TODO: error copy; says the script refuses to run under python -O, which would strip its assertions
     if not __debug__: raise SystemExit('Claude: "refusing to run without assertions (python -O)"')

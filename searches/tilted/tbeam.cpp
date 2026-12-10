@@ -10,6 +10,26 @@
 #include <algorithm>
 #include <random>
 #include <numeric>
+// Skip full groups of leading zero terms. Keeping groups intact leaves the
+// reduction and its scalar tail aligned with the dense matrix product.
+static void checkpoint(const double *T, int rho, long long n,
+                       const double *p, double *next) {
+    std::vector<int> first(rho);
+    for (int a = 0; a < rho; ++a) {
+        const double *row = T + (size_t)a * rho;
+        const int zeros = std::find_if(row, row + rho, [](double v) { return v != 0; }) - row;
+        first[a] = zeros / 16 * 16;
+    }
+    for (long long i = 0; i < n; ++i) {
+        const double *src = p + (size_t)i * rho;
+        for (int a = 0; a < rho; ++a) {
+            double sum = 0;
+            const double *row = T + (size_t)a * rho;
+            for (int b = first[a]; b < rho; ++b) sum += row[b] * src[b];
+            next[(size_t)i * rho + a] = sum;
+        }
+    }
+}
 extern "C" long long tbeam(int L, int rho, const double *g, const double *u, const double *h, const double *ep, const double *em, const double *lp, const double *lm, const double *field, const long long *Ks, int ncheck, const int *cklev, const double *T, const double *p0, double pi0,
                            double gumbel, unsigned long long seed, long long Kout, uint64_t *out_signs, double *out_gamma, double *out_pi) {
     int W = (L + 63) / 64;
@@ -58,11 +78,8 @@ extern "C" long long tbeam(int L, int rho, const double *g, const double *u, con
         P.swap(P2); Pi.swap(Pi2); Ga.swap(Ga2); Se.swap(Se2); S.swap(S2); n = keep;
         if (nextck < ncheck && cklev[nextck] == l) {
             const double *Tj = T + (size_t)nextck * rho * rho;
-            for (long long i = 0; i < n; i++) {
-                double *pp = &P[i * rho]; double *pq = &P2[0];
-                for (int a = 0; a < rho; a++) { double s = 0; const double *ta = Tj + (size_t)a * rho; for (int b = 0; b < rho; b++) s += ta[b] * pp[b]; pq[a] = s; }
-                std::memcpy(pp, pq, rho * sizeof(double));
-            }
+            checkpoint(Tj, rho, n, P.data(), P2.data());
+            P.swap(P2);
             nextck++;
         }
     }
@@ -122,11 +139,8 @@ extern "C" long long tbeam_fast(int L, int rho, const double *g, const double *u
         P.swap(P2); Pi.swap(Pi2); Ga.swap(Ga2); Se.swap(Se2); n = keep;
         if (nextck < ncheck && cklev[nextck] == l) {
             const double *Tj = T + (size_t)nextck * rho * rho;
-            for (long long i = 0; i < n; i++) {
-                double *pp = &P[(size_t)i * rho]; double *pq = &P2[0];
-                for (int a = 0; a < rho; a++) { double s = 0; const double *ta = Tj + (size_t)a * rho; for (int b = 0; b < rho; b++) s += ta[b] * pp[b]; pq[a] = s; }
-                std::memcpy(pp, pq, rho * sizeof(double));
-            }
+            checkpoint(Tj, rho, n, P.data(), P2.data());
+            P.swap(P2);
             nextck++;
         }
     }

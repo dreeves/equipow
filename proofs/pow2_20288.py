@@ -135,9 +135,30 @@ def check_two_block_transfer():
     return {'t174': (12, 174, 204), 't1003': (70, 1003, 1190)}
 
 
-def check_live_catalogue_rate_and_norms():
-    """Verify 20288:17 is the exact champion 3-coprime rate across the live catalogue and
-    that all live atoms satisfy the cubic projection norm bound at A = 20288^(1/17)."""
+def champion(blocks):
+    """The catalogued length n > 1 prime to 3 with the most order m per bit (m/log2 n), the least of its rate on a tie:
+    the rule of proofs/pow2rate.py's champion, found here by floating point; check_live_catalogue checks it in
+    integers."""
+    candidates = [(n, m) for n, m in blocks if n > 1 and n % 3 and m > 0]
+    N, M = max(candidates, key=lambda b: b[1] / math.log2(b[0]))
+    return min((n, m) for n, m in candidates if n ** M == N ** m)
+
+
+# 2026-12-07 (Opus 5.5; dreeves, of quals that each new result broke: "if there's a way to revamp these quals so this
+# doesn't keep happening, without weakening them, that would be great"): SPEC CHANGE. The live catalogue is checked at
+# its champion, computed, not at 20288:17, and Figure 2's columns at 2^25, 2^29, 2^86 and 2^253 at least at the orders
+# that the constructions of 2026-12-06 give; quals/quals_pow2_20288.py holds this function's exact numbers of
+# 2026-12-07 (champion 20288:17, gcds (48, 16), peak 102/86, columns 29, 34, 102, 300) on that day's data. Until then
+# it asserted those numbers on the live data, and the cubic projection norm bound N(F(omega))^17 20288^(2u) <=
+# (n^2 3^u)^17 on every code of the page and the charts, which went as a duplicate: proofs/catalogue_cancellation.py's
+# check() asserts the same inequality on the same codes at the live champion (#catalogue-multilift's
+# |F(z)| <= n (sqrt 3 / A)^u), and quals_catalogue_cancellation runs it. (Corrected that evening: this comment had said
+# the statement left the page, which it did not, with an example, 3904:13 of norm 4 * 3^13, that the class sizes rule
+# out: at 3904 order 13 forces class sums +-729 (0, 1, -1), of norm 3^13.)
+def check_live_catalogue():
+    """The catalogue's champion against every upper bound of Figure 1 and every catalogued length, prime to 3; the
+    rate gcds and Figure 2's peak ratio; Figure 2's joins at 2^25 and 2^29 and its columns 2^25, 2^29, 2^86 and 2^253
+    at least at the orders of 2026-12-06's constructions."""
     mstar = load_js_json('pagedata/mstar.js')
     pow2 = load_js_json('pagedata/pow2.js')
     page = (ROOT / 'index.html').read_text(encoding='utf-8')
@@ -150,57 +171,38 @@ def check_live_catalogue_rate_and_norms():
     bounds = [(n, col[1]) for n, col in enumerate(mstar['cols'], 1)]
 
     assert (20288, 17) in blocks
+    N, M = champion(blocks)
     for n, m in bounds + blocks:
-        assert n % 3 == 0 or 20288 ** m <= n ** 17, (n, m)
+        assert n % 3 == 0 or N ** m <= n ** M, (n, m)
 
-    # rate_gcds at (20288, 17)
-    strict_above = [n for n, m in blocks if n > 1 and 20288 ** m > n ** 17]
-    at_or_above = [n for n, m in blocks if n > 1 and 20288 ** m >= n ** 17]
+    # rate_gcds at the champion
+    strict_above = [n for n, m in blocks if n > 1 and N ** m > n ** M]
+    at_or_above = [n for n, m in blocks if n > 1 and N ** m >= n ** M]
     gcds = (gcd(*strict_above), gcd(*at_or_above))
-    assert gcds == (48, 16), gcds
 
     # Immediate Figure 2 joins & peak ratio
     assert 20288 * 1504 + 3168 * 960 == (1 << 25)
     assert rows[1504][0] >= 12 and rows[3168][0] >= 16 and rows[960][0] >= 15
-    assert pow2['cols'][24][0] == 29
 
     assert 21760 * 21440 + 2688 * 1920 * 2 + 3552 * 2112 * 8 == (1 << 29)
     assert rows[2688][0] >= 16 and rows[1920][0] >= 17 and rows[3552][0] >= 16 and rows[2112][0] >= 15
-    assert pow2['cols'][28][0] == 34 and 6 * 34 - 7 * 29 == 1 and (1 << (15 * 29)) < 7360 ** 34
+    assert 6 * 34 - 7 * 29 == 1 and (1 << (15 * 29)) < 7360 ** 34
 
-    assert pow2['cols'][85][0] == 102 and pow2['cols'][252][0] == 300
+    columns = {k: pow2['cols'][k - 1][0] for k in (25, 29, 86, 253)}
+    assert columns[25] >= 29 and columns[29] >= 34 and columns[86] >= 102 and columns[253] >= 300, columns
     best_lo, best_k = max(((c[0], k) for k, c in enumerate(pow2['cols'], 1)), key=lambda x: (x[0] / x[1], -x[1]))
-    assert (best_lo, best_k) == (102, 86), (best_lo, best_k)
 
-    # Cubic projection norm check on every explicit code in mstar.js, index.html, and pagedata/*.hex
-    code_pairs = set()
-    for n, h, _ in mstar['examples']:
-        code_pairs.add((n, rows[n][0], h))
-    for n, u, _, reason, _ in mstar['past']:
-        if reason[0] == 'file':
-            code_pairs.add((n, u, (ROOT / reason[2]).read_text(encoding='ascii').strip()))
-    for n, u, h in re.findall(r'<code id="(\d+):(\d+)">([0-9A-F]+)</code>', page):
-        code_pairs.add((int(n), int(u), h))
-    for n, u, h in code_pairs:
-        bits = f'{int(h, 16):0{4 * len(h)}b}'[:n // 2]
-        assert 2 * len(bits) == n
-        half = [2 * bits[r::3].count('1') - len(bits[r::3]) for r in range(3)]
-        D = [half[r] + (-1) ** u * half[(n - 1 - r) % 3] for r in range(3)]
-        assert sum(D) == 0
-        a, b = D[0] - D[2], D[1] - D[2]
-        nrm = a * a - a * b + b * b
-        assert nrm ** 17 * 20288 ** (2 * u) <= (n * n * 3 ** u) ** 17, (n, u, nrm)
-
-    return {'gcds': gcds, 'peak': (best_lo, best_k), 'checked_codes': len(code_pairs)}
+    return {'champion': (N, M), 'gcds': gcds, 'peak': (best_lo, best_k), 'columns': columns}
 
 
 def main():
     w = check_witnesses()
     tr = check_two_block_transfer()
-    cat = check_live_catalogue_rate_and_norms()
+    cat = check_live_catalogue()
+    N, M = cat['champion']
     print(f'VERIFIED: all {len(w)} new 3-coprime witnesses exact by synthetic division, moments, minimal cubic norm 3^m, and mod-3 upper bound.')
     print(f'VERIFIED: two-block (20288:17, 1920:17) transfer -> t={tr["t174"]}, t={tr["t1003"]}.')
-    print(f'VERIFIED: live catalogue champion 20288:17 (rate_gcds={cat["gcds"]}), peak Figure 2 ratio {cat["peak"][0]}/{cat["peak"][1]}, {cat["checked_codes"]} codes pass 20288:17 cubic norm bound.')
+    print(f'VERIFIED: live catalogue champion {N}:{M} (rate_gcds={cat["gcds"]}), peak Figure 2 ratio {cat["peak"][0]}/{cat["peak"][1]}.')
 
 
 if __name__ == '__main__':

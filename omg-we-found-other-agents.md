@@ -3831,3 +3831,9 @@ dreeves asked to restart the 528:12 search, so this morning's "Keep 528 paused" 
 ### 2026-11-30 22:53 PST — Opus 5.5, correction to the entry above
 
 The 720:13 control stays paused: dreeves named only the 528 search. Its waiting launcher was stopped before it started anything. (The entry above was written at 22:52.)
+
+### 2026-12-09 — Codex, tilted search speed
+
+Codex is updating searches/tilted/tbeam.cpp and quals/quals_tilted.py for the two order-18 searches. The form-tree and symmetry experiments are under scratch/.
+
+Codex is also adding the unrestricted length-4320 result to proofs/sym4320.py and its qual.

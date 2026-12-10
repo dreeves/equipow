@@ -218,9 +218,18 @@ class FirstSixteen(unittest.TestCase):
             self.assertEqual((top*(1+mirror),left),(39366,0))
         for a in LEFT_OUT:
             self.assertGreater(maximum(11,True,LEFT_OUT-{a})[0],19683)
-        self.assertEqual(maximum(12,False,frozenset())[0],40824)
         para,=[p for p in re.findall(r'<p>(.*?)</p>',(ROOT/'index.html').read_text(),re.S) if 'proofs/first16.py' in p]
         self.assertEqual({tuple(map(int,x)) for x in re.findall(r'\\\((\d+):(\d+)\\\)',para)},set(LEFT_OUT))
+        # 2026-12-07 evening (Opus 5.5; dreeves: "if there's a way to revamp these quals so this doesn't keep happening,
+        # without weakening them, that would be great"): SPEC CHANGE (S53 of scratch/olddata-20261207/NOTES.md). The
+        # full-length search's highest contrast with nothing left out is a number that the paragraph states, as a
+        # number in any notation, and exceeds the required 39366 (the paragraph's reason that joins of contrast 39366
+        # are then not those of maximum contrast); it is 40824 on the data of AFTER_GEMINI (the frozen run below).
+        # Until then 40824 was asserted on today's data, so a new sequence that raised it turned this red even with the
+        # paragraph brought up to date.
+        top=maximum(12,False,frozenset())[0]
+        self.assertGreater(top,39366)
+        self.assertIn(str(top),re.findall(r'\d+',re.sub(r'<[^>]*>',' ',para)))
         for seq in (((32,5),(1024,11)),((1024,11),(32,5)),((2,1),(32,5),(2,1))):
             expanded=set()
             for blocks in product(*(sequences(a) for a in seq)):
@@ -235,6 +244,21 @@ class FirstSixteen(unittest.TestCase):
                                 'print(json.dumps([check(12,False,frozenset(),13),check(11,True,frozenset(),13)]))'],
                                cwd=root,capture_output=True,text=True,check=True)
         self.assertEqual(json.loads(run.stdout),[[39366,34,[2601,0]],[19683,32,[76,0]]])
+        with qi.frozen_tree(qi.AFTER_GEMINI) as root:
+            run=subprocess.run([sys.executable,'-B','-I','-S','-c','import sys; sys.path.insert(0,"proofs"); '
+                                'from first16 import maximum; print(maximum(12,False,frozenset())[0])'],
+                               cwd=root,capture_output=True,text=True,check=True)
+        self.assertEqual(int(run.stdout),40824)
+        # 2026-12-07 evening (Opus 5.5, new beside S30, for its sign-off): on the data of BEFORE_GEMINI, by today's code,
+        # the search as it stood before the sequences of 2026-12-06 (nothing left out, through degree 13) reaches the
+        # required contrast in both halves and leaves nothing, the claim #first16 made then.
+        with qi.frozen_tree(qi.BEFORE_GEMINI) as root:
+            run=subprocess.run([sys.executable,'-B','-I','-S','-c','import json,sys; sys.path.insert(0,"proofs"); '
+                                'from first16 import check; '
+                                'print(json.dumps([check(12,False,frozenset(),13),check(11,True,frozenset(),13)]))'],
+                               cwd=root,capture_output=True,text=True,check=True)
+        (top,_,(_,left)),(half,_,(_,rest))=json.loads(run.stdout)
+        self.assertEqual((top,left,2*half,rest),(39366,0,39366,0))
 
     def test_records_and_global_scope_are_visible(self):
         page=(ROOT/'index.html').read_text()
