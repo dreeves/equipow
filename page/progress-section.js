@@ -105,8 +105,14 @@
   // x and its estimate g of the seconds to go ({lo, hi}; null: none), as the frozen, paused, completed and aborted forms
   // take them too.
   const fill = (el, field, text) => { for (const e of el.querySelectorAll(`[data-${field}]`)) e.textContent = text; };
-  const snapshot = (el, t, x, g) => {
+  const snapshot = (el, t, x, g, fixed = false) => {
     fill(el, 'so-far', hms(x));
+    if (fixed) {
+      fill(el, 'to-go', hms(g.median));
+      fill(el, 'sum', hms(x + g.median));
+      fill(el, 'done', moment(t, t + g.median, 0));
+      return;
+    }
     fill(el, 'to-go', ranged(g));
     fill(el, 'sum', g ? range(x + g.lo, x + g.hi, spread(g)) : '—');
     fill(el, 'done', g ? finish(t, t + g.lo, t + g.hi, spread(g)) : '—');
@@ -188,7 +194,7 @@
     const now = wall();
     section.querySelector('[data-age]').textContent = hms(now - made);
     live = live.filter(([e]) => e.isConnected);
-    for (const [e, since] of live) e.textContent = hms(now - since);
+    for (const [e, origin, direction = 1] of live) e.textContent = hms(Math.max(0, direction * (now - origin)));
   }
 
   window.progressData = data => {
@@ -227,7 +233,16 @@
     heading(box, run);
     staleView(box, run);
     statusLine(box, run, made);
-    workBar(box, run.work);
+    workBar(box, run.work, run.basis);
+    const tip = box.querySelector('[data-tip]');
+    tip.replaceChildren(line.content.cloneNode(true));
+    const scope = /^(deadline|masks|proof-pass-(\d+))$/.exec(run.basis);
+    if (scope) {
+      const label = section.querySelector(`template[data-scope="${scope[2] ? 'proof-pass' : scope[1]}"]`).content.cloneNode(true);
+      fill(label, 'energy', scope[2]);
+      box.querySelector('.progress-status').prepend(label.cloneNode(true));
+      tip.prepend(label);
+    }
     return box;
   }
 
@@ -242,7 +257,6 @@
     // run completed if it recorded an outcome, else aborted (dreeves, 2026-10-25: "can these be clearer when
     // collapsed about what's paused/completed/aborted/running?")
     remember(box.querySelector('details'), `${FOLD}${run.search} ${run.n} ${run.order}`);
-    box.querySelector('[data-tip]').replaceChildren(line.content.cloneNode(true));   // the ETA chart's tip: a snapshot's line
     runsLine(box, run);
     const layout = sea(box, run);
     const axes = {eta: etaAxis(run), cpu: {ticks: [1, 0], labels: ['100%', '0']},
@@ -262,12 +276,13 @@
   // A search's brief, for a chart's box (want): its heading, its state and its time so far, then the row its work's
   // unit picks: the bar's caption where it counts nodes, the status line where its work is its time (which the caption
   // would say twice)
-  const BRIEF_ROW = {nodes: '.progress-bar-caption', seconds: '.progress-status'};
+  const countedRows = ['.progress-bar-caption', '.progress-status'];
+  const BRIEF_ROWS = {nodes: ['.progress-bar-caption'], seconds: ['.progress-status'], masks: countedRows, cases: countedRows};
   function brief(run, made) {
     const box = summaryBox(run, made), said = document.createElement('p');
     said.append(...box.querySelector('summary h3').childNodes, ' ', ...box.querySelector('summary').querySelectorAll(':scope > span'),
                 ' ', hms(run.so_far));
-    return [said, box.querySelector(BRIEF_ROW[run.work.unit])];
+    return [said, ...BRIEF_ROWS[run.work.unit].map(row => box.querySelector(row))];
   }
 
   // A search's runs: the line of their counts by state and of what they found, below the CPU chart, and the
@@ -291,18 +306,20 @@
   // purple part its unit's (template.progress-unit), with the work done, exact, and its rate, then the total's range.
   // How a unit's numbers read: nodes as counts, the ticks and the range compact (500M, 1B); seconds
   // as times, the work done as the time so far is written (hms) and the ticks and the range as the ETA chart's.
-  const WORK = {
-    nodes: {ticks: top => { const t = countTicks(top); return [t, t.map(v => compact.format(v))]; },
-            done: v => v.toLocaleString('en-US'), range: t => `${compact.format(t.lo)}–${compact.format(t.hi)}`},
-    seconds: {ticks: top => { const [t, labels] = axis(top / 3600, Math.ceil); return [t.map(h => 3600 * h), labels]; },
-              done: v => hms(v), range: t => range(t.lo, t.hi, spread(t))},
-  };
-  function workBar(box, work) {
-    const PAST = 1.1, {unit, done, rate, total} = work, form = WORK[unit];
+  const counted = {ticks: top => { const t = countTicks(top); return [t, t.map(v => compact.format(v))]; },
+                   done: v => v.toLocaleString('en-US')};
+  const queue = {...counted, range: t => counted.done(t.median),
+                 rate: v => v.toLocaleString('en-US', {maximumSignificantDigits: 3})};
+  const seconds = {ticks: top => { const [t, labels] = axis(top / 3600, Math.ceil); return [t.map(h => 3600 * h), labels]; },
+                   done: hms, range: t => range(t.lo, t.hi, spread(t))};
+  const WORK = {nodes: {...counted, range: t => `${compact.format(t.lo)}–${compact.format(t.hi)}`}, seconds,
+                masks: queue, cases: queue, deadline: {...seconds, range: t => hms(t.median)}};
+  function workBar(box, work, basis) {
+    const PAST = 1.1, {done, rate, total} = work, unit = basis === 'deadline' ? 'deadline' : work.unit, form = WORK[unit];
     assert(form && [done, rate, total.lo, total.median, total.hi].every(Number.isFinite) && 0 <= done && done <= total.lo &&
            total.lo <= total.median && total.median <= total.hi, work);
-    for (const part of ['spent', 'total'])
-      box.querySelector(`.progress-bar-caption .${part}`).replaceChildren(section.querySelector(`template.progress-unit[data-unit="${unit}"][data-part="${part}"]`).content.cloneNode(true));
+    for (const [part, key] of [['spent', work.unit], ['total', unit]])
+      box.querySelector(`.progress-bar-caption .${part}`).replaceChildren(section.querySelector(`template.progress-unit[data-unit~="${key}"][data-part="${part}"]`).content.cloneNode(true));
     const [ticks, labels] = form.ticks(Math.max(1, PAST * total.hi)), end = ticks[ticks.length - 1];
     const part = name => box.querySelector(`[data-bar="${name}"]`);
     part('done').style.width = pct(done / end);
@@ -316,7 +333,7 @@
       return tick;
     }));
     fill(box, 'bar-done', form.done(done));
-    fill(box, 'work-rate', rate.toLocaleString('en-US', {maximumFractionDigits: 1}));
+    fill(box, 'work-rate', form.rate?.(rate) ?? rate.toLocaleString('en-US', {maximumFractionDigits: 1}));
     fill(box, 'bar-range', form.range(total));
   }
 
@@ -331,7 +348,13 @@
     const status = box.querySelector('.progress-status');
     for (const e of status.querySelectorAll('[data-state]')) e.hidden = e.dataset.state !== labelOf(run);
     status.querySelector('[data-state="running"]').replaceChildren(line.content.cloneNode(true));
-    snapshot(status, run.stale ?? made, run.so_far, run.to_go);
+    if (run.basis === 'deadline') {
+      const [observed, elapsed] = run.etas.at(-1);
+      snapshot(status, observed, elapsed, run.to_go, true);
+      const until = observed + run.to_go.median, remaining = status.querySelector('[data-state="running"] [data-to-go]');
+      remaining.textContent = hms(Math.max(0, until - wall()));
+      live.push([remaining, until, -1]);
+    } else snapshot(status, run.stale ?? made, run.so_far, run.to_go);
     live.push([status.querySelector('[data-state="running"] [data-so-far]'), (run.stale ?? made) - run.so_far]);
     const link = status.querySelector('[data-result]');
     const key = String(run.n), recorded = (KNOWN.get(key) ?? -1) >= run.order;
@@ -612,7 +635,10 @@
     // be done by then), so that the hours in all and the finish time stay the median's
     const at = (k, s) => {
       const [t, x, median, lo, hi] = run.etas[k];
-      if (s > 0) course(tip, t + s, x + s, Math.max(0, median - s), spread({lo, hi}));
+      if (run.basis === 'deadline') {
+        const advance = Math.min(s, median);
+        snapshot(tip, t + advance, x + advance, {median: median - advance}, true);
+      } else if (s > 0) course(tip, t + s, x + s, Math.max(0, median - s), spread({lo, hi}));
       else snapshot(tip, t, x, {lo, hi});
       tip.classList.toggle('projected', s > 0);
     };

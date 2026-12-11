@@ -4054,6 +4054,12 @@ The program takes the shortest length among these choices and checks the resulti
       </template>
       <!-- a snapshot's line: its time so far + to go = in all and its finish times, with no "so far" since the status line's time so far goes on with the clock (dreeves, 2026-11-07: "no need for the "so far" -- the liveness make that obvious"); no time of its own since 2026-11-12, when the time under the pointer went to the ETA chart's x axis (dreeves: "what if we showed the timestamp more subtly and showed it floating on the x-axis matched up with the dashed vertical line on the graph marking the timestamp in question that we're hovering over?"); until then its time after an @ and an em space, shown in the ETA chart's tip and hidden in the status line (dreeves, 2026-11-06) -->
       <template class="progress-line"><span class="spent"><b data-so-far></b></span> + <span class="togo"><b data-to-go></b> to go</span> = <span class="total"><b data-sum></b> (<b data-done></b>)</span></template>
+      <!-- The search budget ends at the stated time unless a witness is found sooner. -->
+      <template data-scope="deadline"><span data-eta-scope></span> </template>
+      <!-- The forecast is for checking all planned sign masks. -->
+      <template data-scope="masks"><span data-eta-scope></span> </template>
+      <!-- The forecast covers the first two-second pass over the scheduled cases at the displayed energy. -->
+      <template data-scope="proof-pass"><span data-eta-scope>Energy: <b data-energy></b></span> </template>
       <!-- Says how many runs the tracked search has, how many are running, frozen, ended, aborted and paused (paused since 2026-11-13: a run stopped to be resumed, searchwatch/track.py pause; dreeves: "should 480:14 formtree say "paused" rather than "aborted"?"), how many results its runs have found, and its state; its time so far is the status line's alone (dreeves, 2026-11-07: "redundant elapsed time here. let's keep the one in blue and nix the one in black") -->
       <template class="progress-track">
         <span><b data-attempt-count="runs"></b> runs: <b data-attempt-count="running"></b> running, <b data-attempt-count="frozen"></b> frozen, <b data-attempt-count="ended"></b> ended, <b data-attempt-count="aborted"></b> aborted, <b data-attempt-count="paused"></b> paused; <b data-attempt-count="found"></b> found; <span data-search-state></span>.</span>
@@ -4069,6 +4075,14 @@ The program takes the shortest length among these choices and checks the resulti
       <template class="progress-unit" data-unit="seconds" data-part="spent"><b data-bar-done></b> time spent</template>
       <!-- the purple part of the caption for a search whose work is its time; says the time it will have run in all is about this range -->
       <template class="progress-unit" data-unit="seconds" data-part="total"> of ~<b data-bar-range></b></template>
+      <!-- The exact time allocated to the witness search. -->
+      <template class="progress-unit" data-unit="deadline" data-part="total"> of <b data-bar-range></b> allocated</template>
+      <!-- Sign masks checked and their measured rate per second. -->
+      <template class="progress-unit" data-unit="masks" data-part="spent"><b data-bar-done></b> sign masks checked (<b data-work-rate></b>/s)</template>
+      <!-- Processed cases in the current proof pass and their measured rate per second. -->
+      <template class="progress-unit" data-unit="cases" data-part="spent"><b data-bar-done></b> cases processed (<b data-work-rate></b>/s)</template>
+      <!-- The exact number planned. -->
+      <template class="progress-unit" data-unit="cases masks" data-part="total"> of <b data-bar-range></b></template>
     </details>
 </section>
 

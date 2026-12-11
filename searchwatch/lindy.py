@@ -41,6 +41,18 @@ def estimate(age):
                 prior=IGNORANT, exists=IGNORANT, finds=None, pending=None, finished=None)
 
 
+def observe(path, now, initial='lindy'):
+    """Append the selected campaign forecast, using age while its work has no measurement."""
+    selected = track.model_of(track.lines(path), initial, now)
+    result = None
+    if selected['path'] != 'lindy':
+        from campaign_eta import forecast
+        result = forecast(selected, now)
+    if result is None:
+        _, passes = track.search_of(path, now)
+        result = estimate(track.running(passes, now))
+    track.append(path, dict(result, time=now))
+
+
 if __name__ == '__main__':
-    now = time.time()
-    track.append(os.environ[track.RECORD], dict(estimate(track.running(track.search_of(os.environ[track.RECORD], now)[1], now)), time=now))
+    observe(os.environ[track.RECORD], time.time(), *sys.argv[1:])

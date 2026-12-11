@@ -87,6 +87,10 @@ HARNESS = r"""<script>
         pending: count('.progress-pending'), rates: count('.progress-rates'),
         extras: box.querySelectorAll('.progress-pool, [data-stages], .progress-key, [data-pool-tip]').length,
         lindy: shown(q('[data-lindy]')),
+        scope: q('.progress-status [data-eta-scope]')?.textContent.trim() ?? null,
+        tipScope: q('[data-tip] [data-eta-scope]')?.textContent.trim() ?? null,
+        end: q('[data-state="running"] [data-done]').textContent,
+        toGo: q('[data-state="running"] [data-to-go]').textContent,
         caption: q('.progress-bar-caption').textContent.replace(/\s+/g, ' ').trim(),
         bar: rect(q('.progress-bar')), done: rect(part('done')), band: rect(part('band')), median: rect(part('median')),
         ticks: [...q('[data-bar="ticks"]').children].map(e => e.textContent),
@@ -800,6 +804,35 @@ def q_a_page_without_the_data_file_says_so():
     # no search's box.
     r = render(1280, None)
     assert r['missing'] and r['made'] == '—' and r['boxes'] == [], r
+
+
+def q_work_forecasts_name_their_endpoint_and_keep_the_witness_deadline_fixed():
+    # A fixed deadline measured 15 minutes before the snapshot, two known queues
+    # and a legacy search share a target. The scope and exact counts must survive
+    # both entry points, and the snapshot delay must not move the scheduled end.
+    def sample(basis, unit, rate):
+        r = copy.deepcopy(TREE)
+        r.update(search=basis, basis=basis,
+                 work=dict(unit=unit, done=1234, total=band(4567,4567,4567), rate=rate))
+        return r
+    budget = copy.deepcopy(TILT)
+    budget.update(n=480, order=14, search='clock', basis='deadline', to_go=band(7200,7200,7200))
+    budget['etas'] = [[t-900, x, 7200, 7200, 7200] for t,x,*_ in budget['etas']]
+    r = render(1280, dict(SEARCHES, runs=[TREE, budget, sample('masks','masks',0.0321),
+                                            sample('proof-pass-32','cases',0.00987)]))
+    legacy, deadline, masks, proof = r['boxes']
+    assert not legacy['scope'], legacy
+    assert deadline['end'] == page.moment(MADE-900, MADE-900+7200, 0), deadline['end']
+    left = page.hms(7200 - 900 - 75)
+    assert deadline['toGo'] == left, deadline['toGo']
+    assert any(left.replace(' ', ' ') in row and deadline['scope'] in row for row in r['briefs']), r['briefs']
+    for box in (deadline, masks, proof):
+        assert box['scope'] and box['scope'] == box['tipScope'], (box['scope'], box['tipScope'])
+        assert any(box['scope'] in row for row in r['briefs']), (box['scope'], r['briefs'])
+    assert len({b['scope'] for b in (deadline, masks, proof)}) == 3 and '32' in proof['scope'], proof
+    for box, rate in ((masks,'0.0321'), (proof,'0.00987')):
+        assert numbers(box['caption']) == ['1,234', rate, '4,567'], box['caption']
+        assert box['caption'] in r['briefs'], r['briefs']
 
 
 def main():

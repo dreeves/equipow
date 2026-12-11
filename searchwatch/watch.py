@@ -119,6 +119,10 @@ def entry(key, runs, procs, now, rows):
     passes, last = track.passes(spans), max(zip(spans, states), key=lambda x: x[0][1])[1]      # last: the state of the last run to stop
     estimates = sorted((x for r in runs for x in r if x['event'] == 'estimate'), key=lambda x: x['time'])
     latest, history = estimates[-1], thin(estimates, ETA_POINTS)
+    # A fixed budget or one proof pass has its own endpoint. Its graph starts with its first measurement.
+    basis = latest['basis']
+    measured = basis in ('deadline', 'masks') or basis.startswith('proof-pass-')
+    work_history = thin([x for x in estimates if x['basis'] == basis], ETA_POINTS) if measured else history
     state = next((s for s in ('running', 'frozen') if s in states), 'paused' if last == 'paused' else 'ended')
     # TODO: error copy; says a running search's latest estimate is older than its estimator promised (track.py's STALE), naming the search and the estimate's time
     assert state != 'running' or now - latest['time'] <= track.STALE, \
@@ -132,10 +136,10 @@ def entry(key, runs, procs, now, rows):
         runs=dict(runs=len(runs), **{s: states.count(s) for s in ('running', 'frozen', 'ended', 'aborted', 'paused')}, found=hits),
         statuses=STATUSES, depth=0, keys=[key[1]], groups=[dots], counts={s: dots.count(str(i)) for i, s in enumerate(STATUSES)},
         to_go=latest['to_go'], basis=latest['basis'], work={k: latest[k] for k in ('unit', 'done', 'rate', 'total')},
-        etas=[[int(x['time']), round(track.running(passes, x['time']), 1)] + [round(x['to_go'][k], 1) for k in ('median', 'lo', 'hi')] for x in history],
+        etas=[[int(x['time']), round(track.running(passes, x['time']), 1)] + [round(x['to_go'][k], 1) for k in ('median', 'lo', 'hi')] for x in work_history],
         odds=dict(prior=latest['prior'], since=runs[0][0]['time'], exists=[[int(x['time']), round(track.running(passes, x['time']), 1), x['exists']] for x in history],
                   finds=[[int(x['time']), round(track.running(passes, x['time']), 1), x['finds']] for x in history if x['finds'] is not None]),
-        **{k: [[int(x['time']), round(track.running(passes, x['time']), 1), x[k]] for x in history if x[k] is not None] for k in ('pending', 'finished')},
+        **{k: [[int(x['time']), round(track.running(passes, x['time']), 1), x[k]] for x in work_history if x[k] is not None] for k in ('pending', 'finished')},
         rates=[[int(x['time']), round(track.running(passes, x['time']), 1), x['rate']] for x in history if x['unit'] == 'nodes'],
         cpu=cpu_series(rows, passes, {r[0]['name'] for r in runs}), stale=None)
 
