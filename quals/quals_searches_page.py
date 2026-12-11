@@ -74,7 +74,7 @@ HARNESS = r"""<script>
       const q = s => box.querySelector(s), part = name => q(`[data-bar="${name}"]`);
       // a graph of a count over time (the nodes pending, the node rates: 2026-11-14), by the parts each has alike
       const count = sel => { const f = q(sel), c = s => f.querySelector(s);
-        return {empty: f.hasAttribute('data-empty'), opacity: +getComputedStyle(c('svg')).opacity,
+        return {empty: !shown(c('svg')), opacity: +getComputedStyle(c('svg')).opacity,
                 line: (c('[data-count-line]').getAttribute('points') || '').trim().split(/\s+/).filter(Boolean).map(p => p.split(',').map(Number)),
                 ticks: [...f.querySelectorAll('[data-count-ticks] text.ytick')].map(t => [t.textContent, +t.getAttribute('y')]),
                 axis: +(c('[data-count-grid] line.axis') || {getAttribute: () => NaN}).getAttribute('y1')}; };
@@ -84,6 +84,9 @@ HARNESS = r"""<script>
         parts: {bar: shown(q('.progress-work')), eta: shown(q('.progress-eta svg')), status: shown(q('.progress-status')), cpu: shown(q('.progress-cpu svg')),
                 pending: shown(q('.progress-pending svg')), rates: shown(q('.progress-rates svg')), runs: shown(q('[data-track-line]')),
                 dots: shown(q('canvas')), odds: shown(q('.progress-odds svg'))},
+        titles: {cpu: shown(q('.progress-cpu-key')), pending: shown(q('.progress-pending-title')),
+                 rates: shown(q('.progress-rates-title')), odds: shown(q('.progress-odds-title'))},
+        priorShown: [shown(q('[data-odds-prior]')), shown(q('[data-finds-prior]'))],
         pending: count('.progress-pending'), rates: count('.progress-rates'),
         extras: box.querySelectorAll('.progress-pool, [data-stages], .progress-key, [data-pool-tip]').length,
         lindy: shown(q('[data-lindy]')),
@@ -91,6 +94,7 @@ HARNESS = r"""<script>
         tipScope: q('[data-tip] [data-eta-scope]')?.textContent.trim() ?? null,
         end: q('[data-state="running"] [data-done]').textContent,
         toGo: q('[data-state="running"] [data-to-go]').textContent,
+        tipEnd: q('[data-tip] [data-done]').textContent,
         caption: q('.progress-bar-caption').textContent.replace(/\s+/g, ' ').trim(),
         bar: rect(q('.progress-bar')), done: rect(part('done')), band: rect(part('band')), median: rect(part('median')),
         ticks: [...q('[data-bar="ticks"]').children].map(e => e.textContent),
@@ -106,7 +110,7 @@ HARNESS = r"""<script>
         now: q('[data-odds-now]')?.textContent ?? null,
         // the prior line from the prior's number on, its words before it left unread (2026-11-13)
         oddsTail: (() => { let t = '', e = q('[data-odds-prior]'); for (; e; e = e.nextSibling) t += e.textContent; return t.replace(/\s+/g, ' ').trim(); })(),
-        oddsPoints: q('[data-exists-line]').getAttribute('points').trim().split(/\s+/).length,
+        oddsPoints: q('[data-exists-line]').getAttribute('points').trim().split(/\s+/).filter(Boolean).length,
         findsPoints: q('[data-finds-line]').getAttribute('points').trim().split(/\s+/).filter(Boolean).length,
         findsNow: q('[data-finds-now]').textContent,
         findsPrior: q('[data-finds-prior]')?.textContent ?? null,
@@ -114,8 +118,8 @@ HARNESS = r"""<script>
         // each line's swatch: its color, whether it ends its line, after that line's last number, and whether it has a size
         swatches: ['exists', 'finds'].map(k => { const w = q('.progress-odds-key.progress-odds-' + k); return w && [getComputedStyle(w).backgroundColor, w.parentElement.lastElementChild === w && w.previousElementSibling.matches('b'), w.getBoundingClientRect().width > 4]; }),
         strokes: [getComputedStyle(q('[data-exists-line]')).stroke, getComputedStyle(q('[data-finds-line]')).stroke],
-        oddsEmpty: q('.progress-odds').hasAttribute('data-empty'),
-        etaPoints: q('[data-togo]').getAttribute('points').trim().split(/\s+/).length,
+        oddsEmpty: !shown(q('.progress-odds svg')),
+        etaPoints: q('[data-togo]').getAttribute('points').trim().split(/\s+/).filter(Boolean).length,
         cpuBands: q('[data-cpu-bands]').children.length,
         canvas: q('canvas').width * q('canvas').height > 0,
       };
@@ -172,6 +176,7 @@ HARNESS = r"""<script>
     const box = section.querySelector('.progress-runs .progress-run'), L = window.progressView.layouts[0];
     const hover = (sel, x = 0) => {   // an empty series is probed at the left margin
       const svg = box.querySelector(sel + ' svg'), b = svg.getBoundingClientRect();
+      if (!shown(svg)) return null;
       svg.dispatchEvent(new MouseEvent('mousemove', {clientX: b.left + x * b.width / svg.viewBox.baseVal.width, clientY: b.top + b.height / 2, bubbles: true}));
       const g = box.querySelector(sel + ' [data-stamp]'), text = g.querySelector('text'), cross = box.querySelector(sel + ' line.cross');
       const ticks = [...box.querySelectorAll(sel + ' text.xtick')];
@@ -191,10 +196,11 @@ HARNESS = r"""<script>
                     visible: box.querySelectorAll('svg line.cross[visibility="visible"]').length};
       return read;
     };
-    result.hovers = box && {eta: hover('.progress-eta', L.etaXs[1]), cpu: hover('.progress-cpu', (L.etaXs[0] + L.etaXs[1]) / 2),
+    result.hovers = box && {eta: shown(box.querySelector('.progress-eta')) && hover('.progress-eta', L.etaXs[1]), cpu: hover('.progress-cpu', (L.etaXs[0] + L.etaXs[1]) / 2),
                             pending: hover('.progress-pending', L.pendingXs[1]), rates: hover('.progress-rates', L.rateXs[1]),
                             odds: hover('.progress-odds', L.oddsXs[1])};   // none on a page with no box
     result.oddsFirst = box && hover('.progress-odds', L.oddsXs[0]);   // the probability graph's first point, for its readout
+    result.leftOfPlot = box && hover('.progress-eta', 0);
     result.width = document.documentElement.scrollWidth;
   } catch (e) { result.error = String(e.stack || e); }
   parent.postMessage(JSON.stringify(result), '*');
@@ -251,6 +257,7 @@ def q_every_search_has_its_box_and_every_box_the_same_parts():
     # pending and, since 2026-11-12, evening, of tasks finished are among the parts too: dreeves, "sure, let's get the
     # count of finished tasks over time".)
     # Spec change, 2026-11-14: nodes/s replaces tasks finished at dreeves's request; the common layout stays.
+    # Since 2026-12-11 a chart without observations is hidden along with its title.
     r = report(1280)
     assert r['made'] == page.stamp(MADE) and r['age'].replace(' ', ' ') == '1m 15s' and not r['missing'], (r['made'], r['age'], r['missing'])
     boxes = r['boxes']
@@ -258,7 +265,8 @@ def q_every_search_has_its_box_and_every_box_the_same_parts():
                                                                 ('tilt', '1104', '14')], boxes
     assert [b['state'] for b in boxes] == [['running'], ['running'], ['completed'], ['aborted']], [b['state'] for b in boxes]
     for b in boxes:
-        assert all(b['parts'].values()) and b['extras'] == 0, (b['label'], b['parts'], b['extras'])
+        absent = {'pending','rates'} if b['label'] == 'tilt' else set()
+        assert {k for k,v in b['parts'].items() if not v} == absent and b['extras'] == 0, (b['label'], b['parts'], b['extras'])
         assert (b['etaPoints'], b['oddsPoints'], b['oddsEmpty'], b['prior'], b['canvas']) == (3, 3, False, '0.5', True) and b['cpuBands'] >= 3, b
     assert r['width'] <= 1280, r['width']
 
@@ -285,7 +293,7 @@ def q_each_box_graphs_its_nodes_pending():
     assert abs(sym['pending']['line'][-1][1] - sym['pending']['axis']) < 0.05, (sym['pending']['line'], sym['pending']['axis'])
     assert tree['pending']['line'][0][1] > tree['pending']['line'][-1][1], tree['pending']['line']   # 700 below 760: lower on the page is fewer
     for b in (tilt, old):
-        assert b['pending']['empty'] and b['pending']['opacity'] < 1 and b['pending']['line'] == [], (b['label'], b['pending'])
+        assert not b['parts']['pending'] and b['pending']['line'] == [], (b['label'], b['pending'])
 
 
 def q_each_box_graphs_its_nodes_per_second():
@@ -310,7 +318,7 @@ def q_each_box_graphs_its_nodes_per_second():
             assert all(abs(a - e) < top / 1000 for a, e in zip(actual, expected)), (width, actual, expected)
             assert [round(x, 2) for x, _ in f['line']] == [round(x, 2) for x in r['rateXs'][i]], r['rateXs']
         for b in (tilt, old):
-            assert b['rates']['empty'] and b['rates']['opacity'] < 1 and b['rates']['line'] == [], (width, b['label'], b['rates'])
+            assert not b['parts']['rates'] and b['rates']['line'] == [], (width, b['label'], b['rates'])
 
 
 
@@ -350,11 +358,14 @@ def q_linked_hover_keeps_empty_sources_within_the_plot():
     # Replicata: TREE has no rate history; hovering its empty rate chart at the left window edge.
     # Expectata: its readout stays an em dash and other graphs' crosshairs stay within the common plot.
     # Resultata: the raw pointer coordinate from an empty graph put every crosshair left of the y axis.
+    # Since 2026-12-11 the empty rates chart is hidden. Probe the visible ETA chart at the same left edge.
     data = copy.deepcopy(SEARCHES)
     data['runs'][1]['rates'] = []
     r = render(390, data)
-    h = r['hovers']['rates']; left, right = r['span']['axes']['eta']
+    assert r['hovers']['rates'] is None, r['hovers']['rates']
+    h = r['leftOfPlot']; left, right = r['span']['axes']['eta']
     assert h['counts'][1] == '—' and h['after']['counts'][1] == '—', h
+    assert [v for v,x in h['linked']] == ['visible','visible','visible','hidden','visible'], h
     assert all(left <= x <= right for visible,x in h['linked'] if visible == 'visible'), (left, right, h)
 
 
@@ -819,20 +830,102 @@ def q_work_forecasts_name_their_endpoint_and_keep_the_witness_deadline_fixed():
     budget.update(n=480, order=14, search='clock', basis='deadline', to_go=band(7200,7200,7200))
     budget['etas'] = [[t-900, x, 7200, 7200, 7200] for t,x,*_ in budget['etas']]
     r = render(1280, dict(SEARCHES, runs=[TREE, budget, sample('masks','masks',0.0321),
-                                            sample('proof-pass-32','cases',0.00987)]))
+                                            sample('proof-queue','cases',0.00987)]))
     legacy, deadline, masks, proof = r['boxes']
     assert not legacy['scope'], legacy
     assert deadline['end'] == page.moment(MADE-900, MADE-900+7200, 0), deadline['end']
     left = page.hms(7200 - 900 - 75)
     assert deadline['toGo'] == left, deadline['toGo']
-    assert any(left.replace(' ', ' ') in row and deadline['scope'] in row for row in r['briefs']), r['briefs']
+    assert any(left.replace(' ', ' ') in row and deadline['end'] in row for row in r['briefs']), r['briefs']
     for box in (deadline, masks, proof):
-        assert box['scope'] and box['scope'] == box['tipScope'], (box['scope'], box['tipScope'])
-        assert any(box['scope'] in row for row in r['briefs']), (box['scope'], r['briefs'])
-    assert len({b['scope'] for b in (deadline, masks, proof)}) == 3 and '32' in proof['scope'], proof
+        assert box['end'] and box['end'] == box['tipEnd'], (box['end'], box['tipEnd'])
+        assert any(box['end'] in row for row in r['briefs']), (box['end'], r['briefs'])
+        assert not box['scope'] and not box['tipScope'], (box['scope'], box['tipScope'])
     for box, rate in ((masks,'0.0321'), (proof,'0.00987')):
         assert numbers(box['caption']) == ['1,234', rate, '4,567'], box['caption']
         assert box['caption'] in r['briefs'], r['briefs']
+
+
+def q_the_whole_queue_finish_uses_the_observation_time_in_both_boxes_and_the_graph():
+    # The forecast was made fifteen minutes before the watcher published the snapshot.
+    # All three places should show its recorded finish interval, even with the live elapsed clock.
+    proof = dict(TREE, basis='proof-queue', work=dict(unit='cases', done=1234,
+                 total=band(7000,7000,7000), rate=0.25), to_go=band(7200,6900,7500))
+    observed = MADE - 900
+    proof['etas'] = [[t-900,x-900,7200,6900,7500] for t,x,*_ in TREE['etas']]
+    r = render(1280, dict(SEARCHES, runs=[proof]))
+    box, = r['boxes']
+    end = page.finish(observed, observed+6900, observed+7500, 300)
+    assert box['end'] == box['tipEnd'] == end, (box['end'],box['tipEnd'],end)
+    # At the page's clock there are 6,225 s to the median, 5,925 to 6,525 s across the band.
+    assert numbers(box['toGo']) == ['1.73','1.65–1.81'], box['toGo']
+    assert any(end in row and box['toGo'].replace(' ',' ') in row for row in r['briefs']), r['briefs']
+    assert not box['scope'] and not box['tipScope'], box
+    assert numbers(box['caption']) == ['1,234','0.25','7,000'], box['caption']
+
+
+def q_only_a_fixed_deadline_hides_its_eta_graph_and_leaves_the_other_graphs_linked():
+    # The two searches have identical time estimates. Only one has a fixed deadline.
+    clock = copy.deepcopy(TREE)
+    clock.update(search='timed', basis='deadline', work=dict(unit='seconds', done=11000, rate=1,
+                 total=band(18200,18200,18200)), to_go=band(7200,7200,7200))
+    clock['etas'] = [[t, x] + [MADE + 7200 - t] * 3 for t, x, *_ in clock['etas']]
+    forecast = dict(TREE, to_go=clock['to_go'], etas=clock['etas'])
+    for width in (390, 1280):
+        r = render(width, dict(SEARCHES, runs=[clock, forecast]))
+        fixed, estimated = r['boxes']
+        assert not fixed['parts']['eta'] and estimated['parts']['eta'], (width, fixed['parts'], estimated['parts'])
+        assert all(v for k, v in fixed['parts'].items() if k != 'eta'), fixed['parts']
+        assert fixed['toGo'] == page.hms(7200-75) and page.hms(18200).replace(' ', ' ') in fixed['caption'], fixed
+        for name in ('cpu', 'pending', 'rates', 'odds'):
+            hover = r['hovers'][name]
+            eta, *visible = hover['linked']
+            assert eta[0] == 'hidden', (width, name, eta)
+            assert all(state == 'visible' and abs(x-hover['cross']) < .01 for state, x in visible), (width, name, visible)
+            assert hover['after']['visible'] == 0, (width, name, hover['after'])
+
+
+def q_a_cached_first_pass_snapshot_has_no_whole_search_eta():
+    # A cached data file contains only the superseded per-level observations.
+    # The run still shows, with its elapsed time, but those counts and ETAs cannot describe the whole search.
+    old = dict(TREE, search='mixed', basis='proof-pass-32',
+               work=dict(unit='cases',done=1234,rate=0.25,total=band(7000,7000,7000)))
+    r = render(1280, dict(SEARCHES, runs=[TREE, old]))
+    box = r['boxes'][1]
+    assert box['end'] == box['toGo'] == '—' and box['etaPoints'] == 0, (box['end'],box['toGo'],box['etaPoints'])
+    assert not box['scope'] and not box['tipScope'] and not numbers(box['caption']), box
+    assert not box['pending']['line'], box['pending']
+    brief = r['briefs'][next(i for i,row in enumerate(r['briefs']) if 'mixed' in row):]
+    assert any('—' in row for row in brief) and all('1,234' not in row and 'Energy' not in row for row in brief), brief
+
+
+def q_only_graphs_with_observations_show_and_take_part_in_hover():
+    # Mix an empty chart with visible graphs and compare it with recorded zeros and flat lines.
+    # A probability prior can be reported before either series has its first measurement.
+    t, x, *_ = TREE['etas'][-1]
+    sparse = dict(TREE, cpu=[], pending=[], rates=[], odds=dict(TREE['odds'], exists=[[t,x,0.5]], finds=[[t,x,0.25]]))
+    empty = dict(TREE, search='empty', etas=[], to_go=None, cpu=[], pending=[], rates=[],
+                 odds=dict(TREE['odds'], exists=[], finds=[]))
+    zero = dict(TREE, search='zero', etas=[[t,x,0,0,0]], to_go=band(0,0,0),
+                cpu=[[0,x/3600,t,0,0,1]], pending=[[t,x,0]], rates=[[t,x,0]],
+                odds=dict(TREE['odds'], exists=[[t,x,0]], finds=[]))
+    flat = dict(zero, search='flat', pending=[[t-60,x-60,0],[t,x,0]], rates=[[t-60,x-60,3],[t,x,3]],
+                odds=dict(zero['odds'], exists=[[t-60,x-60,0.5],[t,x,0.5]]))
+    r = render(390, dict(SEARCHES, runs=[sparse, empty, zero, flat]))
+    for box, visible in zip(r['boxes'], ({'eta','odds'}, set(), {'eta','cpu','pending','rates','odds'},
+                                           {'eta','cpu','pending','rates','odds'})):
+        assert {k for k in ('eta','cpu','pending','rates','odds') if box['parts'][k]} == visible, (box['label'],box['parts'])
+        assert all(v == (k in visible) for k,v in box['titles'].items()), (box['label'],box['titles'])
+        assert all(box['priorShown']) and all(box['parts'][k] for k in ('bar','status','runs','dots')), box['label']
+    only, absent, point, constant = r['boxes']
+    assert (only['oddsPoints'], only['findsPoints'], absent['prior']) == (1,1,'0.5')
+    assert (point['etaPoints'], len(point['pending']['line']), len(point['rates']['line']), point['oddsPoints']) == (1,1,1,1)
+    assert all(len(constant[k]['line']) == 2 and len({y for _,y in constant[k]['line']}) == 1 for k in ('pending','rates'))
+    for name in ('eta','odds'):
+        h = r['hovers'][name]
+        assert [v for v,x in h['linked']] == ['visible','hidden','hidden','hidden','visible'], (name,h)
+        assert all(abs(x-h['cross']) < .01 for v,x in h['linked'] if v == 'visible'), (name,h)
+        assert h['finds'] == '0.25' and h['after']['visible'] == 0, h
 
 
 def main():

@@ -120,9 +120,11 @@ def entry(key, runs, procs, now, rows):
     estimates = sorted((x for r in runs for x in r if x['event'] == 'estimate'), key=lambda x: x['time'])
     latest, history = estimates[-1], thin(estimates, ETA_POINTS)
     # A fixed budget or one proof pass has its own endpoint. Its graph starts with its first measurement.
-    basis = latest['basis']
-    measured = basis in ('deadline', 'masks') or basis.startswith('proof-pass-')
-    work_history = thin([x for x in estimates if x['basis'] == basis], ETA_POINTS) if measured else history
+    def endpoint(row):
+        basis = row['basis']
+        return basis if basis in ('deadline', 'masks', 'proof-queue') or basis.startswith('proof-pass-') else None
+    current = endpoint(latest)
+    work_history = thin([x for x in estimates if endpoint(x) == current], ETA_POINTS)
     state = next((s for s in ('running', 'frozen') if s in states), 'paused' if last == 'paused' else 'ended')
     # TODO: error copy; says a running search's latest estimate is older than its estimator promised (track.py's STALE), naming the search and the estimate's time
     assert state != 'running' or now - latest['time'] <= track.STALE, \

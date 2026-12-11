@@ -194,19 +194,22 @@
     const now = wall();
     section.querySelector('[data-age]').textContent = hms(now - made);
     live = live.filter(([e]) => e.isConnected);
-    for (const [e, origin, direction = 1] of live) e.textContent = hms(Math.max(0, direction * (now - origin)));
+    for (const [e, origin, read = hms] of live) e.textContent = read(Math.max(0, now - origin));
   }
 
   window.progressData = data => {
     missing.hidden = true;
+    // Older snapshots counted work for one capped pass. Its elapsed clock and its other graphs still apply.
+    const runs = data.runs.map(r => r.basis.startsWith('proof-pass-')
+      ? {...r, work: null, etas: [], to_go: null, pending: [], finished: []} : r);
     answer((n, m) => {
-      const here = data.runs.filter(r => BigInt(r.n) === n && r.order === m);
+      const here = runs.filter(r => BigInt(r.n) === n && r.order === m);
       return here.length ? here.flatMap(run => brief(run, data.made)) : ['—'];
     });
     if (data.made === made) return;
     made = data.made;
     // running runs first, the rest in the data's order (2026-11-06: the one live run had been listed 10th of 22)
-    view.data = {...data, runs: [...data.runs.filter(r => r.state === 'running'), ...data.runs.filter(r => r.state !== 'running')]};
+    view.data = {...data, runs: [...runs.filter(r => r.state === 'running'), ...runs.filter(r => r.state !== 'running')]};
     render();
   };
 
@@ -233,16 +236,9 @@
     heading(box, run);
     staleView(box, run);
     statusLine(box, run, made);
-    workBar(box, run.work, run.basis);
+    if (run.work) workBar(box, run.work, run.basis);
     const tip = box.querySelector('[data-tip]');
     tip.replaceChildren(line.content.cloneNode(true));
-    const scope = /^(deadline|masks|proof-pass-(\d+))$/.exec(run.basis);
-    if (scope) {
-      const label = section.querySelector(`template[data-scope="${scope[2] ? 'proof-pass' : scope[1]}"]`).content.cloneNode(true);
-      fill(label, 'energy', scope[2]);
-      box.querySelector('.progress-status').prepend(label.cloneNode(true));
-      tip.prepend(label);
-    }
     return box;
   }
 
@@ -282,7 +278,8 @@
     const box = summaryBox(run, made), said = document.createElement('p');
     said.append(...box.querySelector('summary h3').childNodes, ' ', ...box.querySelector('summary').querySelectorAll(':scope > span'),
                 ' ', hms(run.so_far));
-    return [said, ...BRIEF_ROWS[run.work.unit].map(row => box.querySelector(row))];
+    const rows = run.work ? BRIEF_ROWS[run.work.unit] : ['.progress-status'];
+    return [said, ...rows.map(row => box.querySelector(row))];
   }
 
   // A search's runs: the line of their counts by state and of what they found, below the CPU chart, and the
@@ -348,13 +345,20 @@
     const status = box.querySelector('.progress-status');
     for (const e of status.querySelectorAll('[data-state]')) e.hidden = e.dataset.state !== labelOf(run);
     status.querySelector('[data-state="running"]').replaceChildren(line.content.cloneNode(true));
-    if (run.basis === 'deadline') {
+    if (run.basis === 'deadline' || run.basis === 'proof-queue') {
       const [observed, elapsed] = run.etas.at(-1);
-      snapshot(status, observed, elapsed, run.to_go, true);
-      const until = observed + run.to_go.median, remaining = status.querySelector('[data-state="running"] [data-to-go]');
-      remaining.textContent = hms(Math.max(0, until - wall()));
-      live.push([remaining, until, -1]);
-    } else snapshot(status, run.stale ?? made, run.so_far, run.to_go);
+      const g = run.to_go, fixed = run.basis === 'deadline';
+      snapshot(status, observed, elapsed, g, fixed);
+      const left = (seconds, age) => Math.max(0, seconds - age);
+      const u = spread(g);
+      const read = fixed ? age => hms(left(g.median, age)) :
+        age => `${about(left(g.median, age), u)} (${range(left(g.lo, age), left(g.hi, age), u)})`;
+      const remaining = status.querySelector('[data-state="running"] [data-to-go]');
+      remaining.textContent = read(Math.max(0, wall() - observed));
+      live.push([remaining, observed, read]);
+    } else {
+      snapshot(status, run.stale ?? made, run.so_far, run.to_go);
+    }
     live.push([status.querySelector('[data-state="running"] [data-so-far]'), (run.stale ?? made) - run.so_far]);
     const link = status.querySelector('[data-result]');
     const key = String(run.n), recorded = (KNOWN.get(key) ?? -1) >= run.order;
@@ -571,6 +575,7 @@
   }
 
   function etaChart(fig, run, L, a) {
+    fig.hidden = run.basis === 'deadline' || !run.etas.length;
     const W = chartWidth(), R = ETA_R, CROWD = 44;
     const {pts, H, T, now, last, cap, yticks, t2, over, lo2, yt, yb, Y} = a;
     const {xticks, xlabels, X} = etaX(run, W, L);
@@ -609,6 +614,7 @@
       ...yLabels(a.ticks, a.labels, Y, L),
       // (the x labels kept out of the elapsed time's label's way until it was commented out: .filter(([v]) => Math.abs(X(v) - X(now)) >= CROWD))
       ...xLabels(xticks, xlabels, X, H - 8));
+    if (!last) return [];
     const fin = last[1] + last[2];               // the projected finish: hours of running when elapsed time meets elapsed + ETA
     set(q('[data-ahead]'), {x1: X(last[1]), y1: Y(last[1]), x2: X(fin), y2: Y(fin)});
     set(q('[data-guide]'), {points: P([[last[1], fin], [fin, fin], [fin, 0]])});      // across from the purple marker, then down
@@ -685,9 +691,10 @@
   // watcher sampled nothing); other processes' share at least 0 where reading the ticks and ps a moment apart left it
   // below (cpu.py's SKEW).  Its key's entries hold the latest row's shares, and its readout that row's time, or at the
   // pointer the row under it's (dreeves, 2026-11-08: "might as well combine the percentages with the legend here";
-  // the readout gave both until then), all empty with no rows, when the chart shows its grid alone.
+  // the readout gave both until then). The first recorded interval makes the chart and its key visible.
   function cpuChart(fig, run, L, a) {
     assert(Array.isArray(run.cpu), run.search, run.n, run.order);
+    fig.hidden = !run.cpu.length;
     const W = chartWidth(), {xticks, xlabels, X} = etaX(run, W, L), H = 110, T = 16, B = 30, Y = f => H - B - (H - B - T) * f;   // the foot, B, the ETA chart's; T room for "100%" (2026-11-12)
     const q = sel => fig.querySelector(sel), cross = q('[data-cpu-cross]'), svg = fig.querySelector('svg'), stampG = q('[data-stamp]');
     sized(svg, W, H);
@@ -727,13 +734,13 @@
   // line up. Node rates are the estimator's recorded rates, already exponentially weighted over three hours
   // for form trees (formtree_eta.rate); this renderer adds no smoothing. A line over a wash down to zero, a
   // dot on its last point, and under the pointer the nearest point's time on the x axis (stampAt).
-  // No rows leave grayed axes (data-empty). Returns the points' x positions in the viewBox for the quals.
+  // Returns the points' x positions in the viewBox for the quals.
   function countChart(fig, run, rows, L, a) {
     assert(Array.isArray(rows) && rows.every(r => r.length === 3 && r.every(Number.isFinite)), 'malformed counts', fig.className, run.search, run.n, run.order);
     const W = chartWidth(), {xticks, xlabels, X} = etaX(run, W, L), H = 144, T = 16, B = 30, q = sel => fig.querySelector(sel);   // T room for the top value's label (2026-11-12)
     sized(fig.querySelector('svg'), W, H);
     const yticks = a.ticks, Y = v => H - B - (H - B - T) * v / yticks[yticks.length - 1];
-    fig.toggleAttribute('data-empty', !rows.length);
+    fig.hidden = !rows.length;
     q('[data-count-grid]').replaceChildren(...xticks.map(v => make('line', {class: 'grid', x1: X(v), y1: T, x2: X(v), y2: H - B})),
                                            ...yticks.slice(1).map(v => make('line', {class: 'grid', x1: L, y1: Y(v), x2: W - ETA_R, y2: Y(v)})),
                                            make('line', {class: 'axis', x1: L, y1: Y(0), x2: W - ETA_R, y2: Y(0)}), yAxis(Y(0), T, L));
@@ -774,7 +781,8 @@
   // nearest recorded sample; timestamps still name those samples, so sparse CPU readings are not interpolated.
   // Every visible crosshair shares the selected x. Leaving any graph restores every readout to its latest value.
   function linkCharts(box, L) {
-    const charts = [...box.querySelectorAll('.progress-eta svg, .progress-cpu svg, .progress-pending svg, .progress-rates svg, .progress-odds svg')]
+    const charts = [...box.querySelectorAll('svg:has(line.cross)')]
+      .filter(svg => !svg.closest('[hidden]'))
       .map(svg => ({svg, move: svg.onmousemove, leave: svg.onmouseleave}));
     for (const source of charts) {
       source.svg.onmousemove = ev => {
@@ -801,6 +809,7 @@
     const {prior, since, exists, finds} = run.odds;
     const rows = a => Array.isArray(a) && a.every(r => r.length === 3 && r.every(Number.isFinite) && r[1] >= 0 && 0 <= r[2] && r[2] <= 1);
     assert(typeof prior === 'number' && 0 <= prior && prior <= 1 && rows(exists) && rows(finds) && (Number.isFinite(since) || (since === null && !exists.length)), 'malformed odds', run.odds);
+    for (const el of fig.querySelectorAll('.progress-odds-title, svg')) el.toggleAttribute('hidden', !exists.length && !finds.length);
     // after the prior, an arrow and P(exists) now, the last point's, to 2 significant figures, or over the graph the point
     // under the pointer's (2026-11-13; dreeves: "append a right arrow and then the current probability, and have it update
     // on hover for the graph"): of the prior and the points, the (k + 1)th, k the point heard (hoverPoints), -1 the prior
