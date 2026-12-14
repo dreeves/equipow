@@ -25,8 +25,14 @@ Certified children have their own proof or a proof of their parent. Unresolved
 children have no further trial scheduled after an open verdict or a final
 timeout. Together these make up done. Unstarted counts pending children in
 levels without a single child receipt, counting imports and parent proofs.
+
+skip-10.json freezes the level-24 children whose next attempt after a two-second
+timeout goes straight to sixty seconds. Each listed child has already had its
+first trial. The promotion samples still pool all actual attempts at each cap
+within a level, including those made before the schedule changed.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
+from contextlib import closing
 from datetime import datetime
 from heapq import heapify, heappop, heappush
 import json
@@ -73,41 +79,48 @@ def markers(folder, n):
     return seen
 
 
-def receipt_counts(folder, n, marks):
+def receipt_counts(folder, n, marks, skip=()):
     """Per cap: attempts observed, promotions observed, and children awaiting a trial."""
     # The fourth item counts certified children across all caps.
-    if 'complete' in marks:
+    if 'complete' in marks and not skip:
         # At a proved parent no child was left open. Each earlier marker's
         # uncertified count is exactly the number that needed its next budget.
         attempts = [n] + [n-marks[k][0] if k in marks else 0 for k in ('pass-2','pass-10')]
         return attempts, attempts[1:] + [0], [0, 0, 0], n
     attempts, promoted, awaiting = [0, 0, 0], [0, 0, 0], [n, 0, 0]
     if not (folder/'imported').exists():
+        assert not skip
         return attempts, promoted, awaiting, 0
     uri = (folder/'proofs.sqlite').resolve().as_uri() + '?mode=ro'
-    with sqlite3.connect(uri, uri=True) as db:
-        counts = db.execute('SELECT cap, status, count(*) FROM cases WHERE j>=0 GROUP BY cap,status').fetchall()
+    bypass = set(skip)
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        counts = Counter((cap, status, j in bypass) for j, cap, status in
+                         db.execute('SELECT j, cap, status FROM cases WHERE j>=0'))
         direct = db.execute("SELECT count(*) FROM cases WHERE j=-1 AND status='certified'").fetchone()[0]
+    assert sum(count for (_, _, skipped), count in counts.items() if skipped) == len(skip)
     if direct:
+        assert not skip
         return [n, 0, 0], promoted, [0, 0, 0], n
-    for cap, status, count in counts:
+    for (cap, status, skipped), count in counts.items():
         assert cap in (0, *CAPS) and status in ('certified', 'open', 'timeout')
         assert cap != 0 or status == 'certified'  # Imported proof.
-        stage = CAPS.index(cap or CAPS[0])
+        assert not skipped or (cap, status) == (2, 'timeout') or cap == 60
+        route = (0, 2) if skipped else (0, 1, 2)
+        stage = route.index(CAPS.index(cap or CAPS[0]))
         awaiting[0] -= count
-        for j in range(stage + 1):
+        for j in route[:stage + 1]:
             attempts[j] += count
-        for j in range(stage):
+        for j in route[:stage]:
             promoted[j] += count
-        if status == 'timeout' and stage + 1 < len(CAPS):
-            promoted[stage] += count
-            awaiting[stage + 1] += count
+        if status == 'timeout' and stage + 1 < len(route):
+            promoted[route[stage]] += count
+            awaiting[route[stage + 1]] += count
     assert min(awaiting) >= 0 and sum(awaiting) <= n
-    certified = sum(count for _, status, count in counts if status == 'certified')
+    certified = sum(count for (_, status, _), count in counts.items() if status == 'certified')
     return attempts, promoted, awaiting, certified
 
 
-def cache_key(folder, n, marks, trips):
+def cache_key(folder, n, marks, trips, skip=()):
     """Reuse only a sealed pass with unchanged marker and quiescent rollback-mode database."""
     if 'complete' in marks or not marks or not (folder/'imported').is_file():
         return None
@@ -120,7 +133,7 @@ def cache_key(folder, n, marks, trips):
     receipt, db = (folder/f'pass-{cap}').stat(), path.stat()
     # Older counts do not distinguish a proof from a case left open.
     return ['certified', n, cap, receipt.st_ino, receipt.st_size, receipt.st_mtime_ns,
-            db.st_ino, db.st_size, db.st_mtime_ns]
+            db.st_ino, db.st_size, db.st_mtime_ns, *skip]
 
 
 def scenarios(samples, energy, fast, unmeasured):
@@ -165,6 +178,11 @@ def makespan(chains, slots):
 
 def estimate(directory, now):
     plan = json.loads((directory/'first-pass.json').read_text())
+    path = directory/'skip-10.json'
+    skips = json.loads(path.read_text()) if path.is_file() else {}
+    assert type(skips) is dict and skips.keys() <= plan.get('24', {}).keys()
+    assert all(type(js) is list and js and all(type(j) is int and j >= 0 for j in js)
+               and js == sorted(set(js)) for js in skips.values())
     total = sum(sum(group.values()) for group in plan.values())
     starts = dispatches(directory)
     # (sum of wall seconds, attempts) and (timeouts, attempts) per parent.
@@ -184,21 +202,23 @@ def estimate(directory, now):
     for energy in sorted(map(int, plan), reverse=True):
         for order, (key, n) in enumerate(plan[str(energy)].items()):
             folder = directory/'cases'/key
+            skip = skips.get(key, ())
             marks = markers(folder, n)
             if 'pass-60' in marks and not (folder/'imported').exists():
+                assert not skip
                 # The final marker alone is sufficient to credit the full group.
                 proved = marks['pass-60'][0]
                 assert type(proved) is int and 0 <= proved <= n
                 certified += proved
                 continue
             trips = {cap: starts[energy, key, cap] for cap in CAPS}
-            identity = cache_key(folder, n, marks, trips)
+            identity = cache_key(folder, n, marks, trips, skip)
             cached = cache.get(key)
             if cached and cached[0] == identity:
                 counts = cached[1]
             else:
-                counts = receipt_counts(folder, n, marks)
-                if identity and identity == cache_key(folder, n, marks, trips):
+                counts = receipt_counts(folder, n, marks, skip)
+                if identity and identity == cache_key(folder, n, marks, trips, skip):
                     updates[key] = [identity, counts]
             attempts, advance, awaiting, proved = counts
             certified += proved
