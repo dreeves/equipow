@@ -286,7 +286,10 @@
   // dots' hint, a dot per run (the templates progress-track and progress-track-hint)
   function runsLine(box, run) {
     const counts = section.querySelector('template.progress-track').content.cloneNode(true);
-    for (const e of counts.querySelectorAll('[data-attempt-count]')) e.textContent = run.runs[e.dataset.attemptCount].toLocaleString('en-US');
+    for (const e of counts.querySelectorAll('[data-attempt-count]')) {
+      const key = e.dataset.attemptCount;
+      e.textContent = key === 'found' && run.work?.queue?.reports === false ? '—' : run.runs[key].toLocaleString('en-US');
+    }
     counts.querySelector('[data-search-state]').textContent = run.state;
     box.querySelector('[data-track-line]').replaceChildren(counts);
     const hint = section.querySelector('template.progress-track-hint').content;
@@ -330,8 +333,21 @@
       return tick;
     }));
     fill(box, 'bar-done', form.done(done));
-    fill(box, 'work-rate', form.rate?.(rate) ?? rate.toLocaleString('en-US', {maximumFractionDigits: 1}));
+    const q = work.queue;
+    fill(box, 'work-rate', q?.pending === 0 ? '—' : form.rate?.(rate) ?? rate.toLocaleString('en-US', {maximumFractionDigits: 1}));
     fill(box, 'bar-range', form.range(total));
+    if (q) {
+      for (const t of section.querySelectorAll('template[data-queue-sample]'))
+        box.querySelector('[data-work-rate]').before(t.content.cloneNode(true));
+      for (const t of section.querySelectorAll('template[data-queue-verdicts]'))
+        box.querySelector('.progress-bar-caption').append(t.content.cloneNode(true));
+      for (const e of box.querySelectorAll('[data-estimate-note]')) e.hidden = false;
+      for (const e of box.querySelectorAll('[data-prior-note]')) e.hidden = q.reports;
+      for (const e of box.querySelectorAll('[data-verdicts], [data-levels]')) e.hidden = q.certified == null;
+      for (const k of ['certified', 'unresolved', 'unstarted']) fill(box, k, q[k]?.toLocaleString('en-US') ?? '');
+      fill(box, 'measured', q.measured == null ? '—' : form.rate(q.measured));
+      fill(box, 'minutes', q.seconds == null ? '—' : Math.round(q.seconds / 60));
+    }
   }
 
   // A run's status line (p.progress-status), below its ETA chart, and in a chart's box as its brief's row (brief): only
@@ -708,9 +724,17 @@
       return make('polygon', {class: `band ${name}`, points: xy(edge(r => tops(r)[j]).concat(edge(r => j && tops(r)[j - 1]).reverse()))});
     }));
     q('[data-cpu-bands]').replaceChildren(...bands);
-    const shares = {search: r => r[3], other: r => Math.max(0, r[4]), idle: r => r[5]};
+    // Distribute percentage points left by rounding down to the largest remainders.
+    const percentages = r => {
+      const shares = [r[3], Math.max(0, r[4]), r[5]], total = shares.reduce((a,b) => a+b);
+      const exact = shares.map(s => 100*s/total), whole = exact.map(Math.floor);
+      const order = [0,1,2].sort((a,b) => (exact[b]-whole[b]) - (exact[a]-whole[a]));
+      for (const i of order.slice(0, 100 - whole.reduce((a,b) => a+b))) whole[i]++;
+      return {search: whole[0], other: whole[1], idle: whole[2]};
+    };
     const say = r => {
-      for (const e of fig.querySelectorAll('[data-cpu-share]')) e.textContent = r ? `${Math.round(100 * shares[e.dataset.cpuShare](r))}%` : '';
+      const values = r && percentages(r);
+      for (const e of fig.querySelectorAll('[data-cpu-share]')) e.textContent = values ? `${values[e.dataset.cpuShare]}%` : '';
     };
     const rest = run.cpu[run.cpu.length - 1];
     say(rest);
@@ -830,7 +854,7 @@
     fill(fig, 'odds-prior', two(prior));
     fill(fig, 'finds-prior', before.map(v => two(Math.max(0, v))).concat('—')[0]);
     const series = [prior, ...exists.map(([, , p]) => p)], own = ['—', ...exists.map(([t]) => chance.get(t) ?? '—')];
-    const now = k => { fill(fig, 'odds-now', two(series[k + 1])); fill(fig, 'finds-now', own[k + 1]); };
+    const now = k => { fill(fig, 'odds-now', exists.length ? two(series[k + 1]) : '—'); fill(fig, 'finds-now', own[k + 1]); };
     now(exists.length - 1);
     const W = chartWidth(), H = 160, R = ETA_R, T = 14, B = 30, q = sel => fig.querySelector(sel);   // the ETA chart's margins (2026-11-12)
     sized(fig.querySelector('svg'), W, H);

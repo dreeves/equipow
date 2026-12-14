@@ -113,6 +113,9 @@ START = {'event', 'name', 'search', 'target', 'estimator', 'command', 'cwd', 'fo
 PAUSE = {'event', 'time'}
 MODEL = {'event', 'time', 'path', 'sha256'}
 ESTIMATE = {'event', 'time', 'basis', 'unit', 'done', 'rate', 'total', 'to_go', 'prior', 'exists', 'finds', 'pending', 'finished'}
+# A queue can retire a child without certifying it. Older records counted only
+# the total retired. Unstarted counts pending children in wholly untouched levels.
+QUEUE_COUNTS = {'certified', 'unresolved', 'unstarted'}
 BAND = {'median', 'lo', 'hi'}
 UTC = dict(os.environ, TZ='UTC0')                     # ps's environment, so that a start as it prints it names one instant (began)
 
@@ -390,11 +393,18 @@ def checked(record):
     assert set(first) - {'started'} == START and ('started' in first) == first['adopted'], first
     assert type(first['search']) is str and re.fullmatch(r'\d+:\d+', first['target']) and number(first['time']), first
     for x in estimates:
-        assert set(x) == ESTIMATE and type(x['basis']) is str and type(x['unit']) is str, x
+        assert set(x) in (ESTIMATE, ESTIMATE | QUEUE_COUNTS) and type(x['basis']) is str and type(x['unit']) is str, x
         assert all(number(x[k]) for k in ('time', 'done', 'rate', 'prior', 'exists')) and band(x['total']) and band(x['to_go']), x
         assert 0 <= x['done'] <= x['total']['lo'] and x['rate'] > 0 and 0 <= x['prior'] <= 1 and 0 <= x['exists'] <= 1, x
         assert all(x[k] is None or (type(x[k]) is int and x[k] >= 0) for k in ('pending', 'finished')), x
         assert x['finds'] is None or (number(x['finds']) and 0 <= x['finds'] <= 1), x
+        if 'certified' in x:
+            assert (x['basis'], x['unit']) == ('proof-queue', 'cases'), x
+            assert all(type(x[k]) is int and x[k] >= 0 for k in QUEUE_COUNTS), x
+            assert x['certified'] + x['unresolved'] == x['done'] == x['finished'], x
+            assert x['pending'] is not None and x['unstarted'] <= x['pending'], x
+            # A witness on another lane cancels outstanding work without crediting it.
+            assert x['pending'] == (0 if x['exists'] == 1 else x['total']['median'] - x['done']), x
     for x in models:
         assert set(x) == MODEL and number(x['time']), x
         assert type(x['path']) is str and os.path.isabs(x['path']), x

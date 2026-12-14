@@ -93,6 +93,17 @@
   for (const note of document.querySelectorAll('template[data-entry-note]')) {
     entries(BigInt(note.dataset.entryNote))[0].append(note.content);
   }
+  // Tables 1 and 2 give n in digits or as a power of two. Read it before KaTeX draws it.
+  const power = (_, k) => 2n ** BigInt(k.replace(/[{}]/g, ''));
+  for (const table of document.querySelectorAll('.new-block table.block')) {
+    const [ns, vals] = table.rows;
+    assert(ns.cells.length === vals.cells.length, 'table columns', ns.cells.length, vals.cells.length);
+    for (const cell of ns.querySelectorAll('td')) {
+      const n = BigInt(cell.textContent.replace(/^\\\(2\^(\d|\{\d+\})\\\)$/, power));
+      const href = '#' + entries(n)[0].querySelector('p.entry').id;
+      for (const td of [cell, vals.cells[cell.cellIndex]]) td.replaceChildren(linked(href, ...td.childNodes));
+    }
+  }
   // KaTeX draws the entries' math when the appendix first opens (page/math.js), by a click or by find in page
   list.closest('details').addEventListener('toggle', () => renderMathInElement(list, MATH), {once: true});
 })();

@@ -20,6 +20,11 @@ These are cost scenarios without a measured coverage probability.
 Only a whole, singly dispatched pass supplies a duration. Committed partial
 receipts still count as progress and as observed promotion outcomes. Measurements
 are live snapshots: SQLite replaces each child's old receipt when it is retried.
+
+Certified children have their own proof or a proof of their parent. Unresolved
+children have no further trial scheduled after an open verdict or a final
+timeout. Together these make up done. Unstarted counts pending children in
+levels without a single child receipt, counting imports and parent proofs.
 """
 from collections import defaultdict
 from datetime import datetime
@@ -70,21 +75,21 @@ def markers(folder, n):
 
 def receipt_counts(folder, n, marks):
     """Per cap: attempts observed, promotions observed, and children awaiting a trial."""
+    # The fourth item counts certified children across all caps.
     if 'complete' in marks:
         # At a proved parent no child was left open. Each earlier marker's
         # uncertified count is exactly the number that needed its next budget.
         attempts = [n] + [n-marks[k][0] if k in marks else 0 for k in ('pass-2','pass-10')]
-        return attempts, attempts[1:] + [0], [0, 0, 0]
+        return attempts, attempts[1:] + [0], [0, 0, 0], n
     attempts, promoted, awaiting = [0, 0, 0], [0, 0, 0], [n, 0, 0]
     if not (folder/'imported').exists():
-        return attempts, promoted, awaiting
-    # Group only the short fields at the head of each row. Proof blobs stay on disk.
+        return attempts, promoted, awaiting, 0
     uri = (folder/'proofs.sqlite').resolve().as_uri() + '?mode=ro'
     with sqlite3.connect(uri, uri=True) as db:
         counts = db.execute('SELECT cap, status, count(*) FROM cases WHERE j>=0 GROUP BY cap,status').fetchall()
         direct = db.execute("SELECT count(*) FROM cases WHERE j=-1 AND status='certified'").fetchone()[0]
     if direct:
-        return [n, 0, 0], promoted, [0, 0, 0]
+        return [n, 0, 0], promoted, [0, 0, 0], n
     for cap, status, count in counts:
         assert cap in (0, *CAPS) and status in ('certified', 'open', 'timeout')
         assert cap != 0 or status == 'certified'  # Imported proof.
@@ -98,7 +103,8 @@ def receipt_counts(folder, n, marks):
             promoted[stage] += count
             awaiting[stage + 1] += count
     assert min(awaiting) >= 0 and sum(awaiting) <= n
-    return attempts, promoted, awaiting
+    certified = sum(count for _, status, count in counts if status == 'certified')
+    return attempts, promoted, awaiting, certified
 
 
 def cache_key(folder, n, marks, trips):
@@ -112,7 +118,8 @@ def cache_key(folder, n, marks, trips):
     if any(Path(str(path) + suffix).exists() for suffix in ('-wal','-journal')):
         return None
     receipt, db = (folder/f'pass-{cap}').stat(), path.stat()
-    return [n, cap, receipt.st_ino, receipt.st_size, receipt.st_mtime_ns,
+    # Older counts do not distinguish a proof from a case left open.
+    return ['certified', n, cap, receipt.st_ino, receipt.st_size, receipt.st_mtime_ns,
             db.st_ino, db.st_size, db.st_mtime_ns]
 
 
@@ -164,6 +171,8 @@ def estimate(directory, now):
     costs = [defaultdict(list) for _ in CAPS]
     promotions = [defaultdict(list) for _ in CAPS]
     groups = []
+    certified = 0
+    awaiting_first = defaultdict(int)
     # Only derived counts, outside the proof tree. Concurrent estimators may
     # replace one another's file; a missed key merely causes another SQL read.
     cache_path = directory/'proof-queue-counts.json'
@@ -178,16 +187,21 @@ def estimate(directory, now):
             marks = markers(folder, n)
             if 'pass-60' in marks and not (folder/'imported').exists():
                 # The final marker alone is sufficient to credit the full group.
+                proved = marks['pass-60'][0]
+                assert type(proved) is int and 0 <= proved <= n
+                certified += proved
                 continue
             trips = {cap: starts[energy, key, cap] for cap in CAPS}
             identity = cache_key(folder, n, marks, trips)
             cached = cache.get(key)
             if cached and cached[0] == identity:
-                attempts, advance, awaiting = cached[1]
+                counts = cached[1]
             else:
-                attempts, advance, awaiting = receipt_counts(folder, n, marks)
+                counts = receipt_counts(folder, n, marks)
                 if identity and identity == cache_key(folder, n, marks, trips):
-                    updates[key] = [identity, [attempts, advance, awaiting]]
+                    updates[key] = [identity, counts]
+            attempts, advance, awaiting, proved = counts
+            certified += proved
             # A later worker can acquire an interrupted lower-cap parent. Without
             # the preceding marker the per-cap attempt counts are unrecoverable.
             last_dispatch = max((cap for cap in CAPS if trips[cap]), default=0)
@@ -200,12 +214,14 @@ def estimate(directory, now):
                         costs[j][energy].append((marker[1]-trips[cap][0], count))
             if any(awaiting):
                 groups.append((energy, order, awaiting))
+                awaiting_first[energy] += awaiting[0]
     if updates:
         with NamedTemporaryFile(mode='w', dir=directory, delete=False) as temp:
             json.dump(cache | updates, temp)
         Path(temp.name).replace(cache_path)
     pending = sum(sum(n) for _, _, n in groups)
     done = total - pending
+    assert 0 <= certified <= done
     assert not spent or not pending, (spent, pending)
     slots = proof_slots(directory, now)
     if pending and not won and (not slots or not costs[0]):
@@ -230,8 +246,10 @@ def estimate(directory, now):
     # List scheduling with precedence can reorder parents between scenarios.
     band = dict(lo=min(go), median=go[1], hi=max(go))
     rate = pending/go[1] if go[1] else 1.
+    unstarted = sum(n for energy, n in awaiting_first.items() if n == sum(plan[str(energy)].values()))
     return dict(event='estimate', basis='proof-queue', unit='cases',
                 done=done, rate=rate, total=dict.fromkeys(band, total),
                 to_go=band, prior=IGNORANT, exists=1 if won else IGNORANT,
                 finds=0 if won or not pending else None,
-                pending=0 if won else pending, finished=done)
+                pending=0 if won else pending, finished=done,
+                certified=certified, unresolved=done-certified, unstarted=0 if won else unstarted)

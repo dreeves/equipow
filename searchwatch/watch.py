@@ -33,6 +33,9 @@ CPU intervals (cpu.py): a search's estimator says how far along it is, and this 
                                   open (aborted), pending (frozen or paused: its search goes on) or running, and the
                                   count of each;
                to_go, basis, work its latest estimate's time to go, basis, and unit, done, rate and total;
+               work.queue         for proof-queue cases, pending, measured cases per second, sampling interval in
+                                  active seconds, whether any worker reports finds, and, when recorded, certified,
+                                  unresolved and unstarted counts. The odds history omits the unchanged default prior.
                etas               its estimates' history, [time, its seconds of running before then, to_go's median,
                                   lo, hi] of each, thinned evenly to at most ETA_POINTS, the last kept;
                odds               {prior: its latest estimate's, since: its first start, exists: [time, seconds of
@@ -110,6 +113,22 @@ def cpu_series(rows, passes, names):
     return [merged(chunk) for chunk in chunks]
 
 
+def queue_work(samples, passes, runs):
+    """One shared counter. Take the change over the last hour of running,
+    before thinning. Report the actual interval between the two observations."""
+    latest = samples[-1]
+    queue = {k: latest[k] for k in track.QUEUE_COUNTS & latest.keys()}
+    queue.update(pending=latest['pending'], reports=any(r[0]['found'] is not None for r in runs),
+                 measured=None, seconds=None)
+    elapsed = track.running(passes, latest['time'])
+    for row in reversed(samples):
+        seconds = elapsed - track.running(passes, row['time'])
+        if seconds >= 3600 and row['total'] == latest['total'] and row['unit'] == 'cases':
+            queue.update(measured=(latest['done']-row['done'])/seconds, seconds=seconds)
+            break
+    return queue
+
+
 def entry(key, runs, procs, now, rows):
     """The entry (see the docstring) of the search key, (label, target), whose runs' records are runs (one estimate
     among them at least), as the live processes procs (track.processes) show it at time now, with the machine's CPU
@@ -124,7 +143,14 @@ def entry(key, runs, procs, now, rows):
         basis = row['basis']
         return basis if basis in ('deadline', 'masks', 'proof-queue') or basis.startswith('proof-pass-') else None
     current = endpoint(latest)
-    work_history = thin([x for x in estimates if endpoint(x) == current], ETA_POINTS)
+    samples = [x for x in estimates if endpoint(x) == current]
+    work_history = thin(samples, ETA_POINTS)
+    work = {k: latest[k] for k in ('unit', 'done', 'rate', 'total')}
+    if current == 'proof-queue' and latest['unit'] == 'cases':
+        work['queue'] = queue_work(samples, passes, runs)
+        # The proof scheduler has a prior but no probability update. Retain a
+        # reported outcome, including a witness from another search.
+        history = [x for x in history if x['exists'] != x['prior']]
     state = next((s for s in ('running', 'frozen') if s in states), 'paused' if last == 'paused' else 'ended')
     # TODO: error copy; says a running search's latest estimate is older than its estimator promised (track.py's STALE), naming the search and the estimate's time
     assert state != 'running' or now - latest['time'] <= track.STALE, \
@@ -137,7 +163,7 @@ def entry(key, runs, procs, now, rows):
         so_far=track.running(passes, now),
         runs=dict(runs=len(runs), **{s: states.count(s) for s in ('running', 'frozen', 'ended', 'aborted', 'paused')}, found=hits),
         statuses=STATUSES, depth=0, keys=[key[1]], groups=[dots], counts={s: dots.count(str(i)) for i, s in enumerate(STATUSES)},
-        to_go=latest['to_go'], basis=latest['basis'], work={k: latest[k] for k in ('unit', 'done', 'rate', 'total')},
+        to_go=latest['to_go'], basis=latest['basis'], work=work,
         etas=[[int(x['time']), round(track.running(passes, x['time']), 1)] + [round(x['to_go'][k], 1) for k in ('median', 'lo', 'hi')] for x in work_history],
         odds=dict(prior=latest['prior'], since=runs[0][0]['time'], exists=[[int(x['time']), round(track.running(passes, x['time']), 1), x['exists']] for x in history],
                   finds=[[int(x['time']), round(track.running(passes, x['time']), 1), x['finds']] for x in history if x['finds'] is not None]),

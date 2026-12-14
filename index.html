@@ -3980,6 +3980,8 @@ The program takes the shortest length among these choices and checks the resulti
           </p>
           <!-- says the ETA chart above is Lindy's rule alone (Gott's: its median to go is the time so far, its band from a 9th of that to 9 times it, a 19th to 19 times until 2026-11-06), as the search has no estimate of its own; shown only for such a search -->
           <p class="progress-lindy" data-lindy hidden>Current ETA based only on Lindy's rule: remaining time = elapsed time.</p>
+          <!-- The dates estimate when scheduled attempts finish. The range shows alternative scenarios with no assigned probabilities. Count cases in untouched levels separately. -->
+          <!-- <p class="queue-note" data-estimate-note hidden>Tempus ad finem conatuum propositorum. Termini ex diversis condicionibus computati sunt, sine probabilitatibus assignatis. <span data-levels hidden>Casus in gradibus nondum inceptis · <b data-unstarted></b></span></p> -->
           <!-- the machine's CPU below the ETA chart and its lines, on its x axis (the status line stays right under the ETA chart: dreeves, 2026-11-07, "let's keep the blue/red/purple line of numbers directly below the ETA graph, not below the CPU graph"; and dreeves, 2026-11-07: "could we get a nice CPU usage graph on the search page? similar to what activity monitor shows. three colors: one for the search, one for all other processes on the machine, and one for idle, if any", then "maybe aligned with the ETA graph"); its words are his -->
 <p>&nbsp;</p>
           <div class="progress-cpu">
@@ -4027,6 +4029,8 @@ The program takes the shortest length among these choices and checks the resulti
           <canvas role="img" aria-label="One dot per sub-case, color-coded with status, each subtree a block of its own"></canvas>
           <!-- the dots' hint, a dot per run (template.progress-track-hint), and under the pointer the block's key and its counts by status -->
           <p class="progress-readout" data-readout></p>
+          <!-- These proof workers do not report witnesses. The prior is a default and there is no probability model for updating it. -->
+          <!-- <p class="queue-note" data-prior-note hidden>Hi processus exempla non referunt. Probabilitas prior ex hypothesi posita est. Ratio ad eam renovandam deest.</p> -->
           <!-- every run's prior P(exists), then its graph of P(exists) given none found so far (progress.py's odds; dreeves, 2026-11-06: "for anti-magic i don't want to conditionally include or exclude graphs", and "after the ETA graph, explicitly state the prior probability a bipartition exists. we can go back to 1% or whatever makes sense for 288:10. then show the first probability graph, even though for 288:10 it's uninteresting. then kill everything below that"; until then three graphs and a note on their basis, for a search with a model of its odds alone): the prior, in dreeves's words, then the chance that a bipartition exists, given none found so far, over the hours of the search; for a run with no model of its search the ignorant prior (progress.py's IGNORANT, 0.5: dreeves, 2026-11-06, "go with 50% as the ignorant prior when there's no model or whatever") -->
           <div class="progress-odds">
             <!-- after the prior, an arrow and P(exists) now, or at the point under the pointer on the graph below (2026-11-13; dreeves: "append a right arrow and then the current probability, and have it update on hover for the graph"), both to 2 significant figures, then a swatch in the color of that probability's line in the graph (2026-11-27; dreeves: "the line with the prior should come first. and let's add a black swatch after the posterier (so the end of the line stating the prior)", and "round to a reasonable number of decimal places for probablities, or sigfigs, rather") -->
@@ -4077,6 +4081,10 @@ The program takes the shortest length among these choices and checks the resulti
       <template class="progress-unit" data-unit="masks" data-part="spent"><b data-bar-done></b> sign masks checked (<b data-work-rate></b>/s)</template>
       <!-- Cases with no scheduled attempts left and the projected rate for the remaining cases. -->
       <template class="progress-unit" data-unit="cases" data-part="spent"><b data-bar-done></b> cases processed (<b data-work-rate></b>/s)</template>
+      <!-- Separate the observed rate over the indicated number of active minutes from the forecast rate for pending cases. -->
+      <template data-queue-sample><b data-measured></b>/s avg over <span data-minutes></span>m · predicted </template>
+      <!-- Break processed cases down into certified exclusions and unresolved cases with no retries left. -->
+      <template data-queue-verdicts><span class="queue-verdicts" data-verdicts><b data-certified></b> certified exclusions · <b data-unresolved></b> unresolved</span></template>
       <!-- The exact number planned. -->
       <template class="progress-unit" data-unit="cases masks" data-part="total"> of <b data-bar-range></b></template>
     </details>
