@@ -16,7 +16,8 @@ Potential tasks:
 * [SOG] Row box revamp, ie, the box you see when you click on a row in the chart. What if we had a checkbox for "Assume the Symmetry Conjecture is true"? You could toggle it and see what changes. I'm not sure if that's a good idea yet but the status quo with "unless Symmetry Conjecture true" etc is more confusing than it should be.
 * [KEY] The shift-arrow/enter UI only seems to work if you first click a cell, then press Escape.
   Also, experimenting just now to try to replicate this, I saw an error banner: "Uncaught Error: no entry of 184 (shared.js:229)"
-* [TAB] Make each cell in Tables 1 and 2 be a link to the entry in the appendix.
+
+
 ---
 
 Stan notes:
