@@ -89,5 +89,73 @@ class QueuePage(unittest.TestCase):
         self.assertLessEqual(self.observations[0]['width'],390)
 
 
+
+class QueuePlots(unittest.TestCase):
+    """Four days of history and sixty ahead used to leave just 6% for all observations."""
+    @classmethod
+    def setUpClass(cls):
+        runs = []
+        for name, rate in [('a', 100), ('b', 0), ('c', None), ('d', 5)]:
+            r = queue()
+            day = 86400
+            r.update(search=name, so_far=4*day, rates=[], to_go=page.band(60*day, 50*day, 70*day))
+            r['work'].update(done=48000, total=page.band(72000,72000,72000), rate=24000/(60*day))
+            r['work']['queue'].update(measured=None if rate is None else rate/3600,
+                seconds=None if rate is None else 3600, pending=24000, certified=48000, unresolved=0, unstarted=0)
+            r['etas'] = [[page.MADE+(i-4)*day, i*day, 60*day, 50*day, 70*day] for i in (0,2,4)]
+            r['pending'] = [[t,x,72000-i*24000] for i,(t,x,*_) in enumerate(r['etas'])]
+            r['finished'] = [[t,x,72000-y] for t,x,y in r['pending']]
+            r['cpu'] = [[0,48,page.MADE-2*day,.5,.4,.1], [48,96,page.MADE,.6,.3,.1]]
+            runs.append(r)
+        mark = '    result.width = document.documentElement.scrollWidth;'
+        extra = r"""
+    const attr = (e, a) => +e.getAttribute(a);
+    const ahead = box.querySelector('[data-ahead]');
+    const mid = (attr(ahead, 'x1') + attr(ahead, 'x2')) / 2;
+    result.mid = hover('.progress-eta', mid);
+    result.plots = [...section.querySelectorAll('.progress-runs .progress-run')].map(b => ({
+      lines: Object.fromEntries([...b.querySelectorAll('line[data-pace]')].map(l =>
+        [l.dataset.pace, ['x1','y1','x2','y2'].map(a => attr(l,a))])),
+      markers: [...b.querySelectorAll('.progress-eta .queue-pivot,.progress-pending .queue-pivot,.progress-cpu .queue-pivot')].map(l => attr(l,'x1')),
+      rates: [...b.querySelectorAll('[data-hourly]')].map(e => e.textContent),
+      axis: attr(b.querySelector('.progress-pending line.axis'), 'y1'),
+      tip: b.querySelector('.progress-eta [data-stamp]').dataset.time,
+      last: ['cx','cy'].map(a => attr(b.querySelector('.progress-pending circle.mark'),a))
+    }));
+    hover('.progress-eta', mid);
+    result.midTime = +box.querySelector('.progress-eta [data-stamp]').dataset.time;
+"""
+        assert page.HARNESS.count(mark) == 1
+        with patch.object(page,'HARNESS',page.HARNESS.replace(mark,extra+mark)):
+            cls.observations = [page.render(w,dict(page.SEARCHES,runs=runs)) for w in (390,1280)]
+
+    def test_history_and_forecast_share_the_plot_and_hover_keeps_calendar_time(self):
+        for r in self.observations:
+            l, end = r['span']['axes']['eta']
+            x = (l+end)/2
+            for i, v in enumerate(r['etaXs'][0]):
+                self.assertAlmostEqual(v, l+(x-l)*i/2, delta=.02)
+            self.assertEqual(len(r['plots'][0]['markers']), 3)
+            for mark in r['plots'][0]['markers']:
+                self.assertAlmostEqual(mark, x, delta=.02)
+            self.assertAlmostEqual(r['midTime'], page.MADE+30*86400, delta=18000)
+            self.assertLessEqual(abs(r['mid']['cross']-(x+end)/2),1.1)
+        self.assertLessEqual(self.observations[0]['width'], 390)
+
+    def test_projections_start_at_the_observation_and_stop_at_zero_or_the_horizon(self):
+        for r in self.observations:
+            fast,flat,short,slow = r['plots']
+            end = r['span']['axes']['eta'][1]
+            x,y = fast['last']
+            for p in r['plots']:
+                self.assertEqual(p['lines']['forecast'], [x,y,end,p['axis']])
+            self.assertEqual(fast['lines']['recent'][:2],[x,y])
+            self.assertAlmostEqual(fast['lines']['recent'][2], x+(end-x)/6, delta=.02)
+            self.assertEqual(fast['lines']['recent'][3],fast['axis'])
+            self.assertEqual(flat['lines']['recent'],[x,y,end,y])
+            self.assertNotIn('recent', short['lines'])
+            self.assertAlmostEqual(slow['lines']['recent'][3], y+.3*(slow['axis']-y), delta=.02)
+            self.assertCountEqual(fast['rates'],['100','16.7'])
+
 if __name__ == '__main__':
     unittest.main()

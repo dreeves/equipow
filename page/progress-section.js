@@ -502,13 +502,36 @@
   }
   function etaX(run, W, L) {
     const xmax = etaMax(run);
+    // Keep at least half of a case queue's plot for observations. The two linear
+    // scales meet at the last estimate, including on charts with sparser samples.
+    const past = run.etas.at(-1)?.[1] / 3600, future = xmax - past;
+    if (run.work?.queue && past > 0 && past < future) {
+      const half = (W - L - ETA_R) / 2;
+      const X = x => L + half * (Math.min(x, past) / past + Math.max(0, x - past) / future);
+      X.pivot = X(past);
+      const xticks = [0, past / 2, past, past + future / 2, xmax];
+      const label = (hours, sign) => {
+        const [s, u] = unitOf(hours * 3600);
+        return [1, 0.5].map(f => sign + Number((hours * 3600 * f / s).toPrecision(2)) + '\u202f' + u);
+      };
+      return {xmax, xticks, xlabels: [...label(past, '−'), '0', ...label(future, '+').reverse()], X};
+    }
     const [xticks, xlabels] = axis(xmax, Math.floor);
     return {xmax, xticks, xlabels, X: x => L + (W - L - ETA_R) * x / xmax};
   }
   // A chart's hour labels along its foot, on the row y, each centered on its tick; its value labels in the margin left
   // of its y axis, each right-aligned 6 short of it, 4 below its value, so centered on its gridline (2026-11-12); and its
   // y axis's line, at the margin's edge, from y1 to y2 (every chart's since that day: the CPU and pending charts' had none)
-  const xLabels = (ticks, labels, X, y) => ticks.map((v, i) => make('text', {class: 'xtick', x: X(v), y, 'text-anchor': 'middle'}, labels[i]));
+  function xLabels(ticks, labels, X, y) {
+    const marks = ticks.map((v, i) => make('text', {class: 'xtick', x: X(v), y, 'text-anchor': 'middle'}, labels[i]));
+    if (X.pivot != null) {
+      const x = X.pivot;
+      marks.at(-1).setAttribute('text-anchor', 'end');
+      marks.push(make('line', {class: 'queue-pivot', x1: x, x2: x, y1: 16, y2: y - 28}),
+        ...[-3, 3].map(d => make('line', {class: 'queue-break', x1: x+d-3, x2: x+d+3, y1: y-18, y2: y-26})));
+    }
+    return marks;
+  }
   const yLabels = (ticks, labels, Y, L) => ticks.map((v, i) => make('text', {class: 'ytick', x: L - 6, y: Y(v) + 4, 'text-anchor': 'end'}, labels[i]));
   const yAxis = (y1, y2, L) => make('line', {class: 'yaxis', x1: L, y1, x2: L, y2});
 
@@ -623,7 +646,7 @@
     const band = up => P(pts.map(p => [p[1], up(p) + p[4]]).concat(pts.slice().reverse().map(p => [p[1], up(p) + p[3]])));   // raised by up(p)
     set(q('[data-band-togo]'), {points: band(p => 0)});
     set(q('[data-band-total]'), {points: band(p => p[1])});
-    set(q('[data-spent]'), {points: P([[0, 0], [now, now]])});
+    set(q('[data-spent]'), {points: P([[0, 0], ...(X.pivot == null ? [] : [[last[1], last[1]]]), [now, now]])});
     set(q('[data-togo]'), {points: P(pts.map(p => [p[1], p[2]]))});
     set(q('[data-total]'), {points: P(pts.map(p => [p[1], p[1] + p[2]]))});
     q('[data-ticks]').replaceChildren(
@@ -649,7 +672,7 @@
     // q('[data-spent-h]').textContent = hrs(now);
     q('[data-marks]').setAttribute('visibility', 'visible');
     const svg = fig.querySelector('svg'), cross = q('[data-cross]'), tip = q('[data-tip]');
-    const xsvg = pts.map(p => X(p[1])), end = xsvg[xsvg.length - 1], hour = X(1) - X(0);   // viewBox units
+    const xsvg = pts.map(p => X(p[1])), end = xsvg[xsvg.length - 1], hour = X(last[1] + 1) - end;   // viewBox units
     // record k's line, with its band, at the record (s = 0); s seconds of running past the last record, in italics
     // (projected; dreeves, 2026-10-18), the median's course alone, the dashed line the chart draws there, as the bands
     // end at the last record (dreeves, 2026-10-30: "that blurb should have just the median, not ranges"): the clock
@@ -752,6 +775,33 @@
     svg.onmouseleave = () => { say(rest); cross.setAttribute('visibility', 'hidden'); stampG.setAttribute('visibility', 'hidden'); };
   }
 
+  // Two constant-rate comparisons. Neither adds a sample to the hover history.
+  function queueLines(fig, run, X, Y) {
+    const {pending, measured, seconds} = run.work.queue;
+    const [, elapsed, remaining] = run.etas.at(-1);
+    if (!pending || !remaining) return;
+    const legend = document.createElement('div');
+    legend.className = 'queue-paces';
+    const marks = fig.querySelector('[data-count-marks]');
+    const line = (key, label, rate, duration) => {
+      const span = Math.min(remaining, duration);
+      const left = pending * (1 - span / duration);
+      marks.prepend(make('line', {'data-pace': key, x1: X(elapsed / 3600), y1: Y(pending),
+                                 x2: X((elapsed + span) / 3600), y2: Y(left)}));
+      const item = document.createElement('span'), value = document.createElement('span');
+      item.dataset.pace = key;
+      value.dataset.hourly = key;
+      value.textContent = queue.rate(rate * 3600);
+      item.append(label, ' ', value, '/h');
+      legend.append(item);
+    };
+    // TODO: The blue line extends the measured pace over the indicated minutes.
+    if (measured != null) line('recent', `−${Math.round(seconds / 60)} min`, measured, pending / measured);
+    // TODO: The purple line spreads the pending cases evenly over the median time remaining.
+    line('forecast', 'Reliqua', pending / remaining, remaining);
+    fig.querySelector('svg').before(legend);
+  }
+
   // A numeric series over a search's hours of running: nodes pending, then recorded nodes/s (2026-11-14;
   // dreeves: "nodes/s vs time might be interesting to see", replacing the cumulative finished-task plot).
   // rows are [time, seconds of running, value], on the ETA chart's x axis (etaX), under the CPU chart so they
@@ -773,6 +823,7 @@
     set(q('[data-count-line]'), {points: xy(line)});
     set(q('[data-count-wash]'), {points: xy([...ends[0].map(([x]) => [x, Y(0)]), ...line, ...ends[1].map(([x]) => [x, Y(0)])])});
     q('[data-count-marks]').replaceChildren(...ends[1].map(([cx, cy]) => make('circle', {class: 'mark', r: 3, cx, cy})));
+    if (rows === run.pending && rows.length && run.work?.queue) queueLines(fig, run, X, Y);
     const xs = line.map(([x]) => x);
     const values = ['—', ...rows.map(r => r[2].toLocaleString('en-US', {maximumFractionDigits: 1}))], say = k => { q('[data-count-now]').textContent = values[k + 1]; };
     say(rows.length - 1);

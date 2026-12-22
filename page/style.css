@@ -477,6 +477,13 @@ blockquote.claude .attrib { color: var(--muted); }
 .progress-cpu-key { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums lining-nums; }
 .progress-cpu-key > span::before { content: ''; display: inline-block; width: 0.75em; height: 0.75em; border-radius: 2px; margin: 0 0.3em 0 0.5em; vertical-align: -0.05em; }
 .progress-cpu-key .search::before { background: var(--cpu-search); }
+.progress .queue-pivot, .progress .queue-break { stroke: var(--muted); }
+.progress .queue-pivot { stroke-dasharray: 2 3; }
+.queue-paces { display: flex; flex-wrap: wrap; gap: 0 1.25em; font-size: 0.9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.queue-paces > span::before { content: ''; display: inline-block; width: 1.5em; margin-right: .35em; vertical-align: .25em; border-top: 2px dashed var(--pace); }
+.progress-pending [data-pace="recent"] { --pace: var(--progress-spent); }
+.progress-pending [data-pace="forecast"] { --pace: var(--progress-total); }
+.progress-pending line[data-pace] { stroke: var(--pace); stroke-width: 1.75; stroke-dasharray: 5 4; }
 .progress-cpu-key .other::before { background: var(--cpu-other); }
 .progress-cpu-key .idle::before { background: var(--cpu-idle); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--muted) 45%, transparent); }
 .progress-cpu-key [data-cpu-share] { color: var(--ink); }
