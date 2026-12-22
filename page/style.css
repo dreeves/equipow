@@ -481,6 +481,8 @@ blockquote.claude .attrib { color: var(--muted); }
 .progress .queue-pivot { stroke-dasharray: 2 3; }
 .queue-paces { display: flex; flex-wrap: wrap; gap: 0 1.25em; font-size: 0.9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .queue-paces > span::before { content: ''; display: inline-block; width: 1.5em; margin-right: .35em; vertical-align: .25em; border-top: 2px dashed var(--pace); }
+.queue-paces [data-projection] { display: inline-block; min-width: 6em; font-style: italic; color: var(--pace); }
+.queue-paces [data-projection]:not(:empty)::before { content: ' → '; white-space: pre; }
 .progress-pending [data-pace="recent"] { --pace: var(--progress-spent); }
 .progress-pending [data-pace="forecast"] { --pace: var(--progress-total); }
 .progress-pending line[data-pace] { stroke: var(--pace); stroke-width: 1.75; stroke-dasharray: 5 4; }

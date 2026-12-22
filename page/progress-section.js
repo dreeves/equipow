@@ -496,6 +496,8 @@
   const chartWidth = () => { const W = section.clientWidth; assert(W > 0, 'a chart with no width', W); return W; };
   const sized = (svg, W, H) => svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const svgX = (svg, ev) => { const b = svg.getBoundingClientRect(); return (ev.clientX - b.left) * svg.viewBox.baseVal.width / b.width; };
+  // Both projections advance from the last observation in whole minutes.
+  const advanceBy = (x, end, hour) => 60 * Math.round(60 * Math.max(0, x - end) / hour);
   function etaMax(run) {
     const last = run.etas[run.etas.length - 1];
     return Math.max(run.so_far / 3600, 1 / 3600, ...(last ? [(last[1] + last[2]) / 3600] : []));
@@ -694,7 +696,7 @@
       const x = Math.min(svgX(svg, ev), W - R);   // not past the axis
       // left of the last record, the nearest record (the latest of equals); right of it, the last record carried on to
       // the pointer, in whole minutes (the records' cadence)
-      const near = Math.min(x, end), s = 60 * Math.round(60 * (Math.max(x, end) - end) / hour);
+      const near = Math.min(x, end), s = advanceBy(x, end, hour);
       let k = 0;
       for (let i = 1; i < xsvg.length; i++) if (Math.abs(xsvg[i] - near) <= Math.abs(xsvg[k] - near)) k = i;
       const cx = xsvg[k] + hour * s / 3600;
@@ -778,11 +780,12 @@
   // Two constant-rate comparisons. Neither adds a sample to the hover history.
   function queueLines(fig, run, X, Y) {
     const {pending, measured, seconds} = run.work.queue;
-    const [, elapsed, remaining] = run.etas.at(-1);
+    const [time, elapsed, remaining] = run.etas.at(-1);
     if (!pending || !remaining) return;
     const legend = document.createElement('div');
     legend.className = 'queue-paces';
     const marks = fig.querySelector('[data-count-marks]');
+    const projections = [];
     const line = (key, label, rate, duration) => {
       const span = Math.min(remaining, duration);
       const left = pending * (1 - span / duration);
@@ -792,14 +795,35 @@
       item.dataset.pace = key;
       value.dataset.hourly = key;
       value.textContent = queue.rate(rate * 3600);
-      item.append(label, ' ', value, '/h');
+      const count = document.createElement('span');
+      count.dataset.projection = key;
+      projections.push(s => {
+        count.textContent = s > 0 ? Math.max(0, Math.round(pending - s * rate)).toLocaleString('en-US') : '';
+      });
+      item.append(label, ' · ', value, '/h', count);
       legend.append(item);
     };
     // TODO: The blue line extends the measured pace over the indicated minutes.
     if (measured != null) line('recent', `−${Math.round(seconds / 60)} min`, measured, pending / measured);
     // TODO: The purple line spreads the pending cases evenly over the median time remaining.
     line('forecast', 'Reliqua', pending / remaining, remaining);
-    fig.querySelector('svg').before(legend);
+    const svg = fig.querySelector('svg'), move = svg.onmousemove, leave = svg.onmouseleave;
+    svg.before(legend);
+    const end = X(elapsed / 3600), hour = X(elapsed / 3600 + 1) - end;
+    svg.onmousemove = ev => {
+      move(ev);
+      const s = advanceBy(Math.min(svgX(svg, ev), svg.viewBox.baseVal.width - ETA_R), end, hour);
+      for (const show of projections) show(s);
+      if (s > 0) {
+        const x = end + hour * s / 3600;
+        set(svg.querySelector('line.cross'), {x1: x, x2: x});
+        stampAt(svg.querySelector('[data-stamp]'), x, svg.viewBox.baseVal.height - 8, time + s);
+      }
+    };
+    svg.onmouseleave = () => {
+      leave();
+      for (const show of projections) show(0);
+    };
   }
 
   // A numeric series over a search's hours of running: nodes pending, then recorded nodes/s (2026-11-14;
@@ -823,11 +847,11 @@
     set(q('[data-count-line]'), {points: xy(line)});
     set(q('[data-count-wash]'), {points: xy([...ends[0].map(([x]) => [x, Y(0)]), ...line, ...ends[1].map(([x]) => [x, Y(0)])])});
     q('[data-count-marks]').replaceChildren(...ends[1].map(([cx, cy]) => make('circle', {class: 'mark', r: 3, cx, cy})));
-    if (rows === run.pending && rows.length && run.work?.queue) queueLines(fig, run, X, Y);
     const xs = line.map(([x]) => x);
     const values = ['—', ...rows.map(r => r[2].toLocaleString('en-US', {maximumFractionDigits: 1}))], say = k => { q('[data-count-now]').textContent = values[k + 1]; };
     say(rows.length - 1);
     hoverPoints(fig, xs, rows.map(r => r[0]), T, H - B, H - 8, say);
+    if (rows === run.pending && rows.length && run.work?.queue) queueLines(fig, run, X, Y);
     return xs;
   }
 

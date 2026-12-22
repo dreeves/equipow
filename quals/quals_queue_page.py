@@ -124,6 +124,18 @@ class QueuePlots(unittest.TestCase):
     }));
     hover('.progress-eta', mid);
     result.midTime = +box.querySelector('.progress-eta [data-stamp]').dataset.time;
+    const projection = () => Object.fromEntries([...box.querySelectorAll('[data-projection]')]
+      .map(e => [e.dataset.projection, e.textContent]));
+    const pending = box.querySelector('.progress-pending svg'), bounds = pending.getBoundingClientRect();
+    result.before = projection();
+    for (const name of ['pending','eta']) {
+      const svg = box.querySelector('.progress-'+name+' svg');
+      svg.dispatchEvent(new MouseEvent('mousemove', {clientX: bounds.left+mid, bubbles: true}));
+      result[name+'Projection'] = projection();
+      result[name+'Time'] = +pending.querySelector('[data-stamp]').dataset.time;
+      svg.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
+    }
+    result.after = projection();
 """
         assert page.HARNESS.count(mark) == 1
         with patch.object(page,'HARNESS',page.HARNESS.replace(mark,extra+mark)):
@@ -141,6 +153,17 @@ class QueuePlots(unittest.TestCase):
             self.assertAlmostEqual(r['midTime'], page.MADE+30*86400, delta=18000)
             self.assertLessEqual(abs(r['mid']['cross']-(x+end)/2),1.1)
         self.assertLessEqual(self.observations[0]['width'], 390)
+
+    def test_hover_in_the_future_reads_both_scenarios_then_restores_the_observation(self):
+        for r in self.observations:
+            self.assertEqual(r['before'],r['after'])
+            self.assertFalse(any(r['after'].values()))
+            for name in ('pending','eta'):
+                self.assertAlmostEqual(r[name+'Time'],page.MADE+30*86400,delta=18000)
+                values = r[name+'Projection']
+                self.assertEqual(values['recent'],'0')
+                expected = 24000 * (1 - (r[name+'Time']-page.MADE)/(60*86400))
+                self.assertAlmostEqual(float(values['forecast'].replace(',','')),expected,delta=.51)
 
     def test_projections_start_at_the_observation_and_stop_at_zero_or_the_horizon(self):
         for r in self.observations:
