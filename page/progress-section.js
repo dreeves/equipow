@@ -134,16 +134,17 @@
   };
   // round ticks of a count from 0 to the first at or past top, tickStep apart but at least 1 (whole things: the pool
   // chart's boxes, 2026-11-03, and the work bar's nodes, 2026-11-06)
+  const countStep = top => Math.max(1, tickStep(top));
   const countTicks = top => {
-    const step = Math.max(1, tickStep(top));
+    const step = countStep(top);
     return Array.from({length: Math.ceil(top / step) + 1}, (_, i) => i * step);
   };
   // each axis's round ticks in the unit of its largest value (unitOf; dreeves, 2026-10-23), as hours, and their labels,
   // the last with the unit: the x axis's up past its top, the y axis's up to its cap (the ETA chart's axes, and the pool
   // chart's x axis, 2026-11-03)
-  const axis = (top, round) => {
+  const axis = top => {
     const [s, u] = unitOf(top * 3600), k = s / 3600, step = tickStep(top / k);
-    const ticks = Array.from({length: round(top / k / step) + 1}, (_, i) => step * i);
+    const ticks = Array.from({length: Math.floor(top / k / step) + 1}, (_, i) => step * i);
     return [ticks.map(v => v * k), ticks.map((v, i) => num(v) + (i === ticks.length - 1 ? '\u202f' + u : ''))];
   };
   const assert = (ok, ...what) => { if (!ok) throw new Error(JSON.stringify(what).replace(/"/g, "'")); };   // as mstar-section.js's
@@ -301,52 +302,56 @@
   // makes sense to you? also bring back a subtle tick for the median finish time. bigger picture: should that progress
   // bar be measuring amount of work, not time? the ETA graph is for time. we can still have a 90% CI for amount of work
   // remaining, right?"), every search's since 2026-11-11, from its latest estimate's work, {unit, done, rate, total:
-  // {median, lo, hi}}: a track from 0 to the last of its round ticks, PAST times the total's upper end at least; blue up
+  // {median, lo, hi}}: a track from 0 to the upper end of the total's interval; blue up
   // to the work done; the total's band purple, its median a tick; the caption's blue part and (since 2026-11-12) its
   // purple part its unit's (template.progress-unit), with the work done, exact, and its rate, then the total's range.
   // How a unit's numbers read: nodes as counts, the ticks and the range compact (500M, 1B); seconds
   // as times, the work done as the time so far is written (hms) and the ticks and the range as the ETA chart's.
-  const counted = {ticks: top => { const t = countTicks(top); return [t, t.map(v => compact.format(v))]; },
+  // Keep a full step free for the right-aligned endpoint, even when it nearly coincides with a round tick.
+  const barTicks = (end, step, label, last) => [
+    ...Array.from({length: Math.floor(end / step)}, (_, i) => [i * step, label(i * step)]),
+    [end, last]
+  ];
+  const counted = {ticks: end => barTicks(end, countStep(end), compact.format, counted.done(end)),
                    done: v => v.toLocaleString('en-US')};
   const queue = {...counted, range: t => counted.done(t.median),
                  rate: v => v.toLocaleString('en-US', {maximumSignificantDigits: 3})};
-  const seconds = {ticks: top => { const [t, labels] = axis(top / 3600, Math.ceil); return [t.map(h => 3600 * h), labels]; },
+  const seconds = {ticks: end => {
+                     const [s, u] = unitOf(end);
+                     return barTicks(end, s * tickStep(end / s), v => num(v / s), `${Number(figure(end, 1))}\u202f${u}`);
+                   },
                    done: hms, range: t => range(t.lo, t.hi, spread(t))};
   const WORK = {nodes: {...counted, range: t => `${compact.format(t.lo)}–${compact.format(t.hi)}`}, seconds,
                 masks: queue, cases: queue, deadline: {...seconds, range: t => hms(t.median)}};
   function workBar(box, work, basis) {
-    const PAST = 1.1, {done, rate, total} = work, unit = basis === 'deadline' ? 'deadline' : work.unit, form = WORK[unit];
+    const {done, rate, total} = work, unit = basis === 'deadline' ? 'deadline' : work.unit, form = WORK[unit];
     assert(form && [done, rate, total.lo, total.median, total.hi].every(Number.isFinite) && 0 <= done && done <= total.lo &&
            total.lo <= total.median && total.median <= total.hi, work);
     for (const [part, key] of [['spent', work.unit], ['total', unit]])
       box.querySelector(`.progress-bar-caption .${part}`).replaceChildren(section.querySelector(`template.progress-unit[data-unit~="${key}"][data-part="${part}"]`).content.cloneNode(true));
-    const [ticks, labels] = form.ticks(Math.max(1, PAST * total.hi)), end = ticks[ticks.length - 1];
+    const end = total.hi, position = v => pct(end && v / end);
+    const ticks = end ? form.ticks(end) : [[0, '0']];
     const part = name => box.querySelector(`[data-bar="${name}"]`);
-    part('done').style.width = pct(done / end);
-    part('band').style.left = pct(total.lo / end);
-    part('band').style.width = pct((total.hi - total.lo) / end);
-    part('median').style.left = pct(total.median / end);
-    part('ticks').replaceChildren(...ticks.map((v, i) => {
+    part('done').style.width = position(done);
+    part('band').style.left = position(total.lo);
+    part('band').style.width = position(total.hi - total.lo);
+    part('median').style.left = position(total.median);
+    part('ticks').replaceChildren(...ticks.map(([v, label]) => {
       const tick = document.createElement('span');
-      tick.style.left = pct(v / end);
-      tick.textContent = labels[i];
+      tick.style.left = position(v);
+      tick.textContent = label;
       return tick;
     }));
     fill(box, 'bar-done', form.done(done));
-    const q = work.queue;
-    fill(box, 'work-rate', q?.pending === 0 ? '—' : form.rate?.(rate) ?? rate.toLocaleString('en-US', {maximumFractionDigits: 1}));
+    fill(box, 'work-rate', form.rate?.(rate) ?? rate.toLocaleString('en-US', {maximumFractionDigits: 1}));
     fill(box, 'bar-range', form.range(total));
+    const q = work.queue;
     if (q) {
-      for (const t of section.querySelectorAll('template[data-queue-sample]'))
-        box.querySelector('[data-work-rate]').before(t.content.cloneNode(true));
       for (const t of section.querySelectorAll('template[data-queue-verdicts]'))
-        box.querySelector('.progress-bar-caption').append(t.content.cloneNode(true));
-      for (const e of box.querySelectorAll('[data-estimate-note]')) e.hidden = false;
+        box.querySelector('.progress-bar-caption').append(' ', t.content.cloneNode(true));
       for (const e of box.querySelectorAll('[data-prior-note]')) e.hidden = q.reports;
-      for (const e of box.querySelectorAll('[data-verdicts], [data-levels]')) e.hidden = q.certified == null;
-      for (const k of ['certified', 'unresolved', 'unstarted']) fill(box, k, q[k]?.toLocaleString('en-US') ?? '');
-      fill(box, 'measured', q.measured == null ? '—' : form.rate(q.measured));
-      fill(box, 'minutes', q.seconds == null ? '—' : Math.round(q.seconds / 60));
+      for (const e of box.querySelectorAll('[data-verdicts]')) e.hidden = q.certified == null;
+      for (const k of ['certified', 'unresolved']) fill(box, k, q[k]?.toLocaleString('en-US') ?? '');
     }
   }
 
@@ -496,7 +501,7 @@
   const chartWidth = () => { const W = section.clientWidth; assert(W > 0, 'a chart with no width', W); return W; };
   const sized = (svg, W, H) => svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const svgX = (svg, ev) => { const b = svg.getBoundingClientRect(); return (ev.clientX - b.left) * svg.viewBox.baseVal.width / b.width; };
-  // Both projections advance from the last observation in whole minutes.
+  // The ETA chart's tip past the last record advances from it in whole minutes.
   const advanceBy = (x, end, hour) => 60 * Math.round(60 * Math.max(0, x - end) / hour);
   function etaMax(run) {
     const last = run.etas[run.etas.length - 1];
@@ -518,7 +523,7 @@
       };
       return {xmax, xticks, xlabels: [...label(past, '−'), '0', ...label(future, '+').reverse()], X};
     }
-    const [xticks, xlabels] = axis(xmax, Math.floor);
+    const [xticks, xlabels] = axis(xmax);
     return {xmax, xticks, xlabels, X: x => L + (W - L - ETA_R) * x / xmax};
   }
   // A chart's hour labels along its foot, on the row y, each centered on its tick; its value labels in the margin left
@@ -592,7 +597,7 @@
     const ymax = HEAD * xmax, room = H - B - T;
     const values = pts.flatMap(p => [p[2], p[4], p[1] + p[2], p[1] + p[4]]), tall = Math.max(ymax, ...values);
     const over = (room - TOP - GAP) * tall > room * ymax, cap = over ? ymax : tall;
-    const [yticks, ylabels] = axis(cap, Math.floor);
+    const [yticks, ylabels] = axis(cap);
     // The y axis broken canonically, the span between its panels elided (dreeves, 2026-10-23: "can you do something
     // more canonical for the y-axis break? maybe something like this?", a two-panel plot with slashes at the break; "i
     // guess i shouldn't have said truncation when i meant elision"): the values above the cap, the bands' tops mostly,
@@ -777,55 +782,6 @@
     svg.onmouseleave = () => { say(rest); cross.setAttribute('visibility', 'hidden'); stampG.setAttribute('visibility', 'hidden'); };
   }
 
-  // Two constant-rate comparisons. Neither adds a sample to the hover history.
-  function queueLines(fig, run, X, Y) {
-    const {pending, measured, seconds} = run.work.queue;
-    const [time, elapsed, remaining] = run.etas.at(-1);
-    if (!pending || !remaining) return;
-    const legend = document.createElement('div');
-    legend.className = 'queue-paces';
-    const marks = fig.querySelector('[data-count-marks]');
-    const projections = [];
-    const line = (key, label, rate, duration) => {
-      const span = Math.min(remaining, duration);
-      const left = pending * (1 - span / duration);
-      marks.prepend(make('line', {'data-pace': key, x1: X(elapsed / 3600), y1: Y(pending),
-                                 x2: X((elapsed + span) / 3600), y2: Y(left)}));
-      const item = document.createElement('span'), value = document.createElement('span');
-      item.dataset.pace = key;
-      value.dataset.hourly = key;
-      value.textContent = queue.rate(rate * 3600);
-      const count = document.createElement('span');
-      count.dataset.projection = key;
-      projections.push(s => {
-        count.textContent = s > 0 ? Math.max(0, Math.round(pending - s * rate)).toLocaleString('en-US') : '';
-      });
-      item.append(label, ' · ', value, '/h', count);
-      legend.append(item);
-    };
-    // TODO: The blue line extends the measured pace over the indicated minutes.
-    if (measured != null) line('recent', `−${Math.round(seconds / 60)} min`, measured, pending / measured);
-    // TODO: The purple line spreads the pending cases evenly over the median time remaining.
-    line('forecast', 'Reliqua', pending / remaining, remaining);
-    const svg = fig.querySelector('svg'), move = svg.onmousemove, leave = svg.onmouseleave;
-    svg.before(legend);
-    const end = X(elapsed / 3600), hour = X(elapsed / 3600 + 1) - end;
-    svg.onmousemove = ev => {
-      move(ev);
-      const s = advanceBy(Math.min(svgX(svg, ev), svg.viewBox.baseVal.width - ETA_R), end, hour);
-      for (const show of projections) show(s);
-      if (s > 0) {
-        const x = end + hour * s / 3600;
-        set(svg.querySelector('line.cross'), {x1: x, x2: x});
-        stampAt(svg.querySelector('[data-stamp]'), x, svg.viewBox.baseVal.height - 8, time + s);
-      }
-    };
-    svg.onmouseleave = () => {
-      leave();
-      for (const show of projections) show(0);
-    };
-  }
-
   // A numeric series over a search's hours of running: nodes pending, then recorded nodes/s (2026-11-14;
   // dreeves: "nodes/s vs time might be interesting to see", replacing the cumulative finished-task plot).
   // rows are [time, seconds of running, value], on the ETA chart's x axis (etaX), under the CPU chart so they
@@ -851,7 +807,6 @@
     const values = ['—', ...rows.map(r => r[2].toLocaleString('en-US', {maximumFractionDigits: 1}))], say = k => { q('[data-count-now]').textContent = values[k + 1]; };
     say(rows.length - 1);
     hoverPoints(fig, xs, rows.map(r => r[0]), T, H - B, H - 8, say);
-    if (rows === run.pending && rows.length && run.work?.queue) queueLines(fig, run, X, Y);
     return xs;
   }
 

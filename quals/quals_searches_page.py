@@ -98,6 +98,7 @@ HARNESS = r"""<script>
         caption: q('.progress-bar-caption').textContent.replace(/\s+/g, ' ').trim(),
         bar: rect(q('.progress-bar')), done: rect(part('done')), band: rect(part('band')), median: rect(part('median')),
         ticks: [...q('[data-bar="ticks"]').children].map(e => e.textContent),
+        tickRects: [...part('ticks').children].map(rect),
         status: [...box.querySelectorAll('.progress-status [data-state]')].filter(shown).map(e => e.innerText.replace(/\s+/g, ' ').trim()),
         statusState: [...box.querySelectorAll('.progress-status [data-state]')].filter(shown).map(e => e.dataset.state),
         result: (() => {
@@ -577,6 +578,13 @@ def q_a_paused_search_says_paused():
     assert re.search(r'frozen or paused', box['hint']), box['hint']
 
 
+def check_bar_labels(b):
+    ticks = b['tickRects']
+    assert abs(ticks[0]['x'] - b['bar']['x']) <= 1, b['ticks']
+    assert abs(ticks[-1]['right'] - b['bar']['right']) <= 1, b['ticks']
+    assert all(a['right'] < z['x'] for a, z in zip(ticks, ticks[1:])), (b['ticks'], ticks)
+
+
 def q_the_bar_measures_each_search_s_work_in_its_unit():
     # Replicata: the same page, at 1280 px and at 390 px (a phone's).
     # Expectata: formtree's bar counts nodes: its caption reads "4,200,000 nodes checked (510.3 nodes/s) / ~22M–410M"
@@ -595,17 +603,48 @@ def q_the_bar_measures_each_search_s_work_in_its_unit():
         assert numbers(tree['caption']) == ['4,200,000', '510.3', '22M–410M'], tree['caption']
         assert 'nodes' not in tilt['caption'] and numbers(tilt['caption']) in (['1', '0', '0', '1–10'], ['1', '0', '0', '1.1–10']), tilt['caption']
         assert tree['ticks'][0] == '0' and tree['ticks'][1] == '100M' and tilt['ticks'][0] == '0' and text(tilt['ticks'][-1]).endswith(' h'), (tree['ticks'], tilt['ticks'])
-        value = lambda label: float(re.fullmatch(r'([0-9.]+)([KMBT]?)', label)[1]) * {'': 1, 'K': 1e3, 'M': 1e6, 'B': 1e9, 'T': 1e12}[re.fullmatch(r'([0-9.]+)([KMBT]?)', label)[2]]
+        def value(label):
+            number, unit = re.fullmatch(r'([0-9.]+)([KMBT]?)', label.replace(',', '')).groups()
+            return float(number) * {'': 1, 'K': 1e3, 'M': 1e6, 'B': 1e9, 'T': 1e12}[unit]
         hours = lambda label: float(text(label).removesuffix(' h')) * 3600
         for b, e, end in [(tree, TREE, value(tree['ticks'][-1])), (sym, SYM, value(sym['ticks'][-1])), (tilt, TILT, hours(tilt['ticks'][-1])),
                           (old, OLDTILT, hours(old['ticks'][-1]))]:
             work, x0, W = e['work'], b['bar']['x'], b['bar']['width']
-            at = lambda v: x0 + W * v / end
-            assert end >= 1.1 * work['total']['hi'] and abs(b['done']['x'] - x0) <= 1 and abs(b['done']['right'] - at(work['done'])) <= 1, (b['label'], b['done'], end)
+            # December 24: use the upper endpoint even for an interval of zero width.
+            hi = work['total']['hi']
+            assert round(end) == hi, (b['label'], b['ticks'], hi)
+            check_bar_labels(b)
+            at = lambda v: x0 + W * v / hi
+            assert abs(b['done']['x'] - x0) <= 1 and abs(b['done']['right'] - at(work['done'])) <= 1, (b['label'], b['done'], end)
             assert abs(b['band']['x'] - at(work['total']['lo'])) <= 1 and abs(b['band']['right'] - at(work['total']['hi'])) <= 1, (b['label'], b['band'])
             assert abs((b['median']['x'] + b['median']['right']) / 2 - at(work['total']['median'])) <= 1, (b['label'], b['median'])
         assert text(sym['caption']).startswith('145,427 nodes checked (35.5 nodes/s)') and sym['band']['width'] <= 1, (sym['caption'], sym['band'])
         assert r['width'] <= width, (width, r['width'])
+
+
+def q_work_bar_ends_at_the_actual_limit():
+    # The 480:13 bar used to end at 100K. Its 50,153 processed cases should fill
+    # 50,153 / 73,427 of the track. Also exercise a limit a single case past a
+    # round tick, a one-item queue, and the zero-second history in the live data.
+    runs = [TREE]
+    for name, n, done in [('pricewalk',73427,50153), ('near',60001,50000), ('one',1,0)]:
+        runs.append(dict(TREE, search=name, order=13, basis='proof-queue',
+                         work=dict(unit='cases', done=done, rate=1, total=band(n,n,n))))
+    runs.append(dict(OLDTILT, work=dict(unit='seconds', done=0, rate=1, total=band(0,0,0))))
+    for width in (390, 1280):
+        result = render(width, dict(SEARCHES, runs=runs))
+        boxes = {b['label']: b for b in result['boxes']}
+        for r in runs[1:4]:
+            b = boxes[r['search']]
+            bar, work = b['bar'], r['work']
+            total = work['total']['hi']
+            assert b['ticks'][-1] == f'{total:,}', b['ticks']
+            check_bar_labels(b)
+            assert abs(b['done']['width'] - bar['width'] * work['done'] / total) <= 1, (b['done'], bar)
+            assert b['band']['width'] == 0 and abs(b['median']['x'] + b['median']['width']/2 - bar['right']) <= 1, b['median']
+        zero = boxes['tilt']
+        assert zero['ticks'] == ['0'] and zero['done']['width'] == zero['band']['width'] == 0, zero['ticks']
+        assert result['width'] <= width, result['width']
 
 
 def q_each_box_s_words_follow_its_search_s_data():
@@ -841,8 +880,10 @@ def q_work_forecasts_name_their_endpoint_and_keep_the_witness_deadline_fixed():
         assert box['end'] and box['end'] == box['tipEnd'], (box['end'], box['tipEnd'])
         assert any(box['end'] in row for row in r['briefs']), (box['end'], r['briefs'])
         assert not box['scope'] and not box['tipScope'], (box['scope'], box['tipScope'])
-    for box, rate in ((masks,'0.0321'), (proof,'0.00987')):
-        assert numbers(box['caption']) == ['1,234', rate, '4,567'], box['caption']
+    # Dreeves, Dec 24. Only the mask count still includes a throughput.
+    assert numbers(masks['caption']) == ['1,234','0.0321','4,567'], masks['caption']
+    assert numbers(proof['caption']) == ['1,234','4,567'], proof['caption']
+    for box in (masks,proof):
         assert box['caption'] in r['briefs'], r['briefs']
 
 
@@ -861,7 +902,7 @@ def q_the_whole_queue_finish_uses_the_observation_time_in_both_boxes_and_the_gra
     assert numbers(box['toGo']) == ['1.73','1.65–1.81'], box['toGo']
     assert any(end in row and box['toGo'].replace(' ',' ') in row for row in r['briefs']), r['briefs']
     assert not box['scope'] and not box['tipScope'], box
-    assert numbers(box['caption']) == ['1,234','0.25','7,000'], box['caption']
+    assert numbers(box['caption']) == ['1,234','7,000'], box['caption']
 
 
 def q_only_a_fixed_deadline_hides_its_eta_graph_and_leaves_the_other_graphs_linked():

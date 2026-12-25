@@ -1,4 +1,4 @@
-"""Render the split between a forecast, measured throughput and actual exclusions."""
+"""Render processed cases, their verdicts and the separate time forecast."""
 import copy
 import unittest
 from unittest.mock import patch
@@ -34,8 +34,7 @@ def render(width):
     short['cpu'][-1][3:] = [.999,-.009,.010]
     marker = "        label: q('[data-program]').textContent,"
     read = r"""
-        facts: Object.fromEntries(['measured','minutes','certified','unresolved','unstarted',
-                  'work-rate','estimate-note','prior-note'].map(k =>
+        facts: Object.fromEntries(['bar-done','bar-range','certified','unresolved','prior-note'].map(k =>
                   [k, shown(q('[data-'+k+']')) ? q('[data-'+k+']').textContent.trim() : null])),
         hits: q('[data-attempt-count="found"]').textContent,
         cpuPercents: [...box.querySelectorAll('[data-cpu-share]')].map(e=>parseInt(e.textContent)),
@@ -50,23 +49,20 @@ class QueuePage(unittest.TestCase):
     def setUpClass(cls):
         cls.observations = [render(w) for w in (390,1280)]
 
-    def test_both_rates_and_the_verdict_breakdown_are_visible_in_the_brief_too(self):
+    def test_case_counts_and_verdicts_stand_alone_in_the_caption_and_brief(self):
+        # Dreeves, Dec 24. A positive, zero or missing sample used to insert
+        # a parenthetical with two rates between the processed count and total.
         for r in self.observations:
             proof,flat,short,other = r['boxes']
-            facts = proof['facts']
-            for k,value in [('measured','2.89'),('minutes','60'),('work-rate','0.546'),
-                            ('certified','584,253'),('unresolved','1,822'),('unstarted','121,044')]:
-                self.assertEqual(facts[k],value,k)
-            self.assertTrue(facts['estimate-note'])
-            self.assertTrue(all(any(x in line for line in r['briefs'])
-                                for x in ('2.89','0.546','584,253','1,822')))
-            self.assertEqual(flat['facts']['measured'],'0')
-            self.assertEqual(flat['facts']['unresolved'],'0')
-            self.assertEqual(short['facts']['measured'],'—')
-            self.assertEqual(short['facts']['work-rate'],'—')
+            for box,certified,unresolved in ((proof,'584,253','1,822'),(flat,'586,075','0'),(short,'584,253','1,822')):
+                fields = ['bar-done','bar-range','certified','unresolved']
+                counts = ['586,075','784,986',certified,unresolved]
+                self.assertEqual([box['facts'][k] for k in fields],counts)
+                self.assertEqual(page.numbers(box['caption']),counts)
+                self.assertNotIn('(',box['caption'])
+                self.assertIn(box['caption'],r['briefs'])
             self.assertEqual(short['now'],'1')
             self.assertIsNone(other['facts']['certified'])
-            self.assertIsNone(other['facts']['estimate-note'])
 
     def test_missing_reporting_and_unmodelled_odds_are_not_observed_zero_or_a_posterior(self):
         for r in self.observations:
@@ -114,28 +110,11 @@ class QueuePlots(unittest.TestCase):
     const mid = (attr(ahead, 'x1') + attr(ahead, 'x2')) / 2;
     result.mid = hover('.progress-eta', mid);
     result.plots = [...section.querySelectorAll('.progress-runs .progress-run')].map(b => ({
-      lines: Object.fromEntries([...b.querySelectorAll('line[data-pace]')].map(l =>
-        [l.dataset.pace, ['x1','y1','x2','y2'].map(a => attr(l,a))])),
       markers: [...b.querySelectorAll('.progress-eta .queue-pivot,.progress-pending .queue-pivot,.progress-cpu .queue-pivot')].map(l => attr(l,'x1')),
-      rates: [...b.querySelectorAll('[data-hourly]')].map(e => e.textContent),
-      axis: attr(b.querySelector('.progress-pending line.axis'), 'y1'),
-      tip: b.querySelector('.progress-eta [data-stamp]').dataset.time,
-      last: ['cx','cy'].map(a => attr(b.querySelector('.progress-pending circle.mark'),a))
+      tip: b.querySelector('.progress-eta [data-stamp]').dataset.time
     }));
     hover('.progress-eta', mid);
     result.midTime = +box.querySelector('.progress-eta [data-stamp]').dataset.time;
-    const projection = () => Object.fromEntries([...box.querySelectorAll('[data-projection]')]
-      .map(e => [e.dataset.projection, e.textContent]));
-    const pending = box.querySelector('.progress-pending svg'), bounds = pending.getBoundingClientRect();
-    result.before = projection();
-    for (const name of ['pending','eta']) {
-      const svg = box.querySelector('.progress-'+name+' svg');
-      svg.dispatchEvent(new MouseEvent('mousemove', {clientX: bounds.left+mid, bubbles: true}));
-      result[name+'Projection'] = projection();
-      result[name+'Time'] = +pending.querySelector('[data-stamp]').dataset.time;
-      svg.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
-    }
-    result.after = projection();
 """
         assert page.HARNESS.count(mark) == 1
         with patch.object(page,'HARNESS',page.HARNESS.replace(mark,extra+mark)):
@@ -153,32 +132,6 @@ class QueuePlots(unittest.TestCase):
             self.assertAlmostEqual(r['midTime'], page.MADE+30*86400, delta=18000)
             self.assertLessEqual(abs(r['mid']['cross']-(x+end)/2),1.1)
         self.assertLessEqual(self.observations[0]['width'], 390)
-
-    def test_hover_in_the_future_reads_both_scenarios_then_restores_the_observation(self):
-        for r in self.observations:
-            self.assertEqual(r['before'],r['after'])
-            self.assertFalse(any(r['after'].values()))
-            for name in ('pending','eta'):
-                self.assertAlmostEqual(r[name+'Time'],page.MADE+30*86400,delta=18000)
-                values = r[name+'Projection']
-                self.assertEqual(values['recent'],'0')
-                expected = 24000 * (1 - (r[name+'Time']-page.MADE)/(60*86400))
-                self.assertAlmostEqual(float(values['forecast'].replace(',','')),expected,delta=.51)
-
-    def test_projections_start_at_the_observation_and_stop_at_zero_or_the_horizon(self):
-        for r in self.observations:
-            fast,flat,short,slow = r['plots']
-            end = r['span']['axes']['eta'][1]
-            x,y = fast['last']
-            for p in r['plots']:
-                self.assertEqual(p['lines']['forecast'], [x,y,end,p['axis']])
-            self.assertEqual(fast['lines']['recent'][:2],[x,y])
-            self.assertAlmostEqual(fast['lines']['recent'][2], x+(end-x)/6, delta=.02)
-            self.assertEqual(fast['lines']['recent'][3],fast['axis'])
-            self.assertEqual(flat['lines']['recent'],[x,y,end,y])
-            self.assertNotIn('recent', short['lines'])
-            self.assertAlmostEqual(slow['lines']['recent'][3], y+.3*(slow['axis']-y), delta=.02)
-            self.assertCountEqual(fast['rates'],['100','16.7'])
 
 if __name__ == '__main__':
     unittest.main()
