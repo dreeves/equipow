@@ -415,11 +415,21 @@ def checked(record):
     return record
 
 
-def searches(runs=RUNS):
+def search_key(path):
+    """The (label, target) pair from the complete start line, published atomically by start()."""
+    with open(path, 'rb') as f: line = f.readline()
+    assert line.endswith(b'\n'), path
+    first = json.loads(line)
+    return first['search'], first['target']
+
+
+def searches(runs=RUNS, only=None):
     """The searches of the directory runs: {(label, target): its runs' records, in the order the runs started}, of
     every record there, by their start lines alone: whoever reads a search checks its records (checked), so that a
     record that does not hold to its form fails its own search and no other."""
-    records = sorted((lines(path) for path in glob.glob(os.path.join(runs, '*.jsonl'))), key=lambda r: (r[0]['time'], r[0]['name']))
+    paths = glob.iglob(os.path.join(runs, '*.jsonl'))
+    records = sorted((lines(p) for p in paths if only is None or search_key(p) == only),
+                     key=lambda r: (r[0]['time'], r[0]['name']))
     return {key: [r for r in records if (r[0]['search'], r[0]['target']) == key]
             for key in sorted({(r[0]['search'], r[0]['target']) for r in records})}
 
@@ -427,8 +437,8 @@ def searches(runs=RUNS):
 def search_of(path, now):
     """The search of the record at path, as an estimator reads it at time now: (its runs' records, by the records
     beside that one, and its passes then)."""
-    first, procs = lines(path)[0], processes()
-    runs = [checked(r) for r in searches(os.path.dirname(path))[first['search'], first['target']]]
+    key, procs = search_key(path), processes()
+    runs = [checked(r) for r in searches(os.path.dirname(path), only=key)[key]]
     return runs, passes([span(r, procs, now) for r in runs])
 
 
