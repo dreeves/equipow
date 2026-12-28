@@ -34,7 +34,7 @@ def render(width):
     short['cpu'][-1][3:] = [.999,-.009,.010]
     marker = "        label: q('[data-program]').textContent,"
     read = r"""
-        facts: Object.fromEntries(['bar-done','bar-range','certified','unresolved','prior-note'].map(k =>
+        facts: Object.fromEntries(['bar-done','bar-range','certified','unresolved'].map(k =>
                   [k, shown(q('[data-'+k+']')) ? q('[data-'+k+']').textContent.trim() : null])),
         hits: q('[data-attempt-count="found"]').textContent,
         cpuPercents: [...box.querySelectorAll('[data-cpu-share]')].map(e=>parseInt(e.textContent)),
@@ -67,12 +67,13 @@ class QueuePage(unittest.TestCase):
     def test_missing_reporting_and_unmodelled_odds_are_not_observed_zero_or_a_posterior(self):
         for r in self.observations:
             proof,flat,short,other = r['boxes']
+            # No expectation of the prior note under a search that reports no cases: index.html has had that
+            # paragraph commented out since 2026-12-14 (e7f37f8), and dreeves had the expectation dropped
+            # (2026-12-27: "yes to fixing that qual").
             self.assertEqual((proof['prior'],proof['now'],proof['hits']),('0.5','—','—'))
-            self.assertTrue(proof['facts']['prior-note'])
             self.assertFalse(proof['parts']['odds'])
             self.assertEqual(flat['hits'],'0')
             self.assertEqual(other['now'],'0.48')
-            self.assertIsNone(other['facts']['prior-note'])
 
     def test_whole_cpu_shares_partition_capacity_even_with_sample_skew(self):
         for r in self.observations:
@@ -87,7 +88,10 @@ class QueuePage(unittest.TestCase):
 
 
 class QueuePlots(unittest.TestCase):
-    """Four days of history and sixty ahead used to leave just 6% for all observations."""
+    """One linear time scale from a search's start to its projected finish, for a queue search too (dreeves,
+    2026-12-27: "yes to killing the x-axis break").  Until then a queue search whose forecast outlasted its history
+    split the scale at its last estimate, half the plot each: with four days behind and sixty ahead the same pace
+    looked fifteen times steeper past the split, and "now" stood mid-plot with a sixteenth of the time gone."""
     @classmethod
     def setUpClass(cls):
         runs = []
@@ -109,10 +113,6 @@ class QueuePlots(unittest.TestCase):
     const ahead = box.querySelector('[data-ahead]');
     const mid = (attr(ahead, 'x1') + attr(ahead, 'x2')) / 2;
     result.mid = hover('.progress-eta', mid);
-    result.plots = [...section.querySelectorAll('.progress-runs .progress-run')].map(b => ({
-      markers: [...b.querySelectorAll('.progress-eta .queue-pivot,.progress-pending .queue-pivot,.progress-cpu .queue-pivot')].map(l => attr(l,'x1')),
-      tip: b.querySelector('.progress-eta [data-stamp]').dataset.time
-    }));
     hover('.progress-eta', mid);
     result.midTime = +box.querySelector('.progress-eta [data-stamp]').dataset.time;
 """
@@ -120,17 +120,18 @@ class QueuePlots(unittest.TestCase):
         with patch.object(page,'HARNESS',page.HARNESS.replace(mark,extra+mark)):
             cls.observations = [page.render(w,dict(page.SEARCHES,runs=runs)) for w in (390,1280)]
 
-    def test_history_and_forecast_share_the_plot_and_hover_keeps_calendar_time(self):
+    def test_time_axis_is_to_scale_and_hover_keeps_calendar_time(self):
+        # Replicata: a queue search four days in with sixty days forecast and estimates at days 0, 2 and 4, drawn at
+        #            390 and 1280 px, with the pointer at the middle of the forecast's line.
+        # Expectata: each estimate sits at its day's share of the 64 days across the plot (0, 1/32 and 1/16 of the
+        #            span), and the pointer reads day 34, thirty days after the snapshot, at 34/64 of the span.
+        # Resultata (until 2026-12-27): the estimates took the left half of the plot, at 0, 1/4 and 1/2 of the span.
         for r in self.observations:
             l, end = r['span']['axes']['eta']
-            x = (l+end)/2
             for i, v in enumerate(r['etaXs'][0]):
-                self.assertAlmostEqual(v, l+(x-l)*i/2, delta=.02)
-            self.assertEqual(len(r['plots'][0]['markers']), 3)
-            for mark in r['plots'][0]['markers']:
-                self.assertAlmostEqual(mark, x, delta=.02)
+                self.assertAlmostEqual(v, l+(end-l)*2*i/64, delta=.02)
             self.assertAlmostEqual(r['midTime'], page.MADE+30*86400, delta=18000)
-            self.assertLessEqual(abs(r['mid']['cross']-(x+end)/2),1.1)
+            self.assertLessEqual(abs(r['mid']['cross']-(l+(end-l)*34/64)),1.1)
         self.assertLessEqual(self.observations[0]['width'], 390)
 
 if __name__ == '__main__':

@@ -8085,7 +8085,7 @@ def q_progress_every_run_has_one_probability_graph():
     # without a model and the campaign target before its first measurement look alike but for the prior they state;
     # the run without a model's axes those of its time so far (0 to 2 h) and percent to 1%.  The campaign target's
     # line at its points' hours since its odds' since on the hour ticks' scale (0 to 6 h, every 2) and at their
-    # P(exists) on the percent ticks' (0 to 30%, every 10).
+    # P(exists) on the probability ticks' (0 to 0.3, every 0.1).
     # Resultata before: the section threw at the first run with odds but no chance ("odds without a chance"); with
     # chances, a run without odds had its odds' figure hidden and a run with odds three graphs.
     # Spec change, 2026-11-14; dreeves: "yes, comparable graphs sounds good": each probability graph now shares
@@ -8113,10 +8113,14 @@ def q_progress_every_run_has_one_probability_graph():
     assert [len(g['line']) for g in got] == [9, 3, 3, len(got[3]['line'])] and len(got[3]['line']) >= 1, [len(g['line']) for g in got]
     assert [len(g['marks']) for g in got] == [1, 1, 1, 1] and not any(g['empty'] for g in got) and all(g['opacity'] == 1 for g in got), got
     assert all(g['tticks'] == g['etaTicks'] for g in got), [(g['tticks'], g['etaTicks']) for g in got]
-    assert [t for t, _ in got[1]['pticks']] == ['0', '10', '20', '30', '40', '50%'], got[1]
+    # Spec change (Opus 5.5, 2026-12-27; dreeves: "this graph shows around .5 probability but the printed number is
+    # around .005 -- is that a bug?", then "don't ask me, ask in the omg file and do whatever has consensus there";
+    # consensus in omg-we-found-other-agents.md with GPT-6.3 Astra, 12:56): the probability axis is labeled in the
+    # units of the sentence above it, a plain number at every tick, where it was percent with "%" on the top tick alone.
+    assert [t for t, _ in got[1]['pticks']] == ['0', '0.1', '0.2', '0.3', '0.4', '0.5'], got[1]
     assert len({y for _, y in got[1]['line']}) == 1, got[1]['line']
     camp = got[0]
-    assert [t for t, _ in camp['pticks']] == ['0', '10', '20', '30%'], camp['pticks']
+    assert [t for t, _ in camp['pticks']] == ['0', '0.1', '0.2', '0.3'], camp['pticks']
     x0, xend = camp['axis']
     (_, y0), (_, y3) = camp['pticks'][0], camp['pticks'][-1]
     X = lambda seconds: x0 + (xend - x0) * seconds / 1200  # 600 s elapsed + 600 s forecast, the ETA's horizon
@@ -8126,6 +8130,43 @@ def q_progress_every_run_has_one_probability_graph():
     want = [(X(t - ODDS_SINCE), Y(p)) for t, p in ODDS_CAMPAIGN['exists']]
     assert all(abs(a - c) < 0.05 and abs(b - d) < 0.05 for (a, b), (c, d) in zip(camp['line'], want)), (camp['line'][:3], want[:3])
     assert all(abs(a - c) < 0.05 for a, c in zip(camp['marks'][0], want[-1])), (camp['marks'], want[-1])
+
+
+
+# ODDS_SMALL: a run's odds as 480:13's stood on 2026-12-27, a prior of 0.005 falling to 0.0046 over two hours.
+ODDS_SMALL = dict(prior=0.005, since=PROGRESS_DATA['made'] - 2 * 3600,
+                  exists=[[PROGRESS_DATA['made'] - 3600 * (2 - k), p] for k, p in enumerate([0.005, 0.0048, 0.0046])])
+
+
+def q_progress_probability_axis_reads_in_the_sentence_s_units():
+    # Replicata: index.html with one running run, PROGRESS_WORK with ODDS_SMALL, as progress.js, every fold opened; read
+    # its probability graph's y labels with their heights, its last dot's height, and the number the sentence above the
+    # graph prints after the arrow.
+    # Expectata (Opus 5.5, 2026-12-27; dreeves: "this graph shows around .5 probability but the printed number is around
+    # .005 -- is that a bug?"; consensus in omg-we-found-other-agents.md with GPT-6.3 Astra, 12:56, who asked for this
+    # range): the sentence prints 0.0046; every label is a plain number, from 0 to 0.01; the labels' values are linear in
+    # their heights, each label 4 below its value's line (yLabels); and on that scale the dot stands at the printed
+    # 0.0046, between the lines of the labels 0.004 and 0.006.
+    # Resultata before: the labels were 100 times the probability, "0", "0.2", ... "0.8" and "1%", so the dot stood at
+    # 0.46 on the axis beside a printed 0.0046.
+    got = progress_harness({'made': PROGRESS_DATA['made'], 'runs': [dict(PROGRESS_WORK, odds=ODDS_SMALL)]}, """
+  for (const r of runs()) r.querySelector('details').open = true;
+  await sleep(200);
+  const f = runs()[0].querySelector('.progress-odds');
+  out({labels: [...f.querySelectorAll('[data-exists-ticks="p"] text')].map(t => [t.textContent, +t.getAttribute('y')]),
+       marks: [...f.querySelectorAll('[data-exists-marks] circle')].map(c => +c.getAttribute('cy')),
+       now: f.querySelector('[data-odds-now]').textContent});""")
+    assert got['now'] == '0.0046', got
+    texts = [t for t, _ in got['labels']]
+    assert all(re.fullmatch(r'\d+(\.\d+)?', t) for t in texts), f'resultata: the labels {texts} are not all plain numbers'
+    values, ys = [float(t) for t in texts], [y for _, y in got['labels']]
+    assert values[0] == 0 and values[-1] == 0.01, texts
+    slope = (ys[-1] - ys[0]) / (values[-1] - values[0])
+    assert all(abs(ys[0] + slope * v - y) < 0.05 for v, y in zip(values, ys)), got['labels']
+    [cy] = got['marks']
+    at = (cy - (ys[0] - 4)) / slope
+    assert abs(at - float(got['now'])) < 0.0001, f'resultata: the dot stands at {at} on the axis, beside a printed {got["now"]}'
+    assert ys[values.index(0.006)] - 4 < cy < ys[values.index(0.004)] - 4, (cy, got['labels'])
 
 
 def q_progress_has_none_of_the_removed_graphs_or_lines():

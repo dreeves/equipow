@@ -507,38 +507,18 @@
     const last = run.etas[run.etas.length - 1];
     return Math.max(run.so_far / 3600, 1 / 3600, ...(last ? [(last[1] + last[2]) / 3600] : []));
   }
+  // One linear time scale for every search, from its start to its projected finish (dreeves, 2026-12-27: "yes to
+  // killing the x-axis break").  From 2026-12-22 until then a queue search whose forecast outlasted its history split
+  // the scale at its last estimate, half the plot each, so that slopes could not be compared across "now".
   function etaX(run, W, L) {
     const xmax = etaMax(run);
-    // Keep at least half of a case queue's plot for observations. The two linear
-    // scales meet at the last estimate, including on charts with sparser samples.
-    const past = run.etas.at(-1)?.[1] / 3600, future = xmax - past;
-    if (run.work?.queue && past > 0 && past < future) {
-      const half = (W - L - ETA_R) / 2;
-      const X = x => L + half * (Math.min(x, past) / past + Math.max(0, x - past) / future);
-      X.pivot = X(past);
-      const xticks = [0, past / 2, past, past + future / 2, xmax];
-      const label = (hours, sign) => {
-        const [s, u] = unitOf(hours * 3600);
-        return [1, 0.5].map(f => sign + Number((hours * 3600 * f / s).toPrecision(2)) + '\u202f' + u);
-      };
-      return {xmax, xticks, xlabels: [...label(past, '−'), '0', ...label(future, '+').reverse()], X};
-    }
     const [xticks, xlabels] = axis(xmax);
     return {xmax, xticks, xlabels, X: x => L + (W - L - ETA_R) * x / xmax};
   }
   // A chart's hour labels along its foot, on the row y, each centered on its tick; its value labels in the margin left
   // of its y axis, each right-aligned 6 short of it, 4 below its value, so centered on its gridline (2026-11-12); and its
   // y axis's line, at the margin's edge, from y1 to y2 (every chart's since that day: the CPU and pending charts' had none)
-  function xLabels(ticks, labels, X, y) {
-    const marks = ticks.map((v, i) => make('text', {class: 'xtick', x: X(v), y, 'text-anchor': 'middle'}, labels[i]));
-    if (X.pivot != null) {
-      const x = X.pivot;
-      marks.at(-1).setAttribute('text-anchor', 'end');
-      marks.push(make('line', {class: 'queue-pivot', x1: x, x2: x, y1: 16, y2: y - 28}),
-        ...[-3, 3].map(d => make('line', {class: 'queue-break', x1: x+d-3, x2: x+d+3, y1: y-18, y2: y-26})));
-    }
-    return marks;
-  }
+  const xLabels = (ticks, labels, X, y) => ticks.map((v, i) => make('text', {class: 'xtick', x: X(v), y, 'text-anchor': 'middle'}, labels[i]));
   const yLabels = (ticks, labels, Y, L) => ticks.map((v, i) => make('text', {class: 'ytick', x: L - 6, y: Y(v) + 4, 'text-anchor': 'end'}, labels[i]));
   const yAxis = (y1, y2, L) => make('line', {class: 'yaxis', x1: L, y1, x2: L, y2});
 
@@ -565,7 +545,7 @@
   const oddsAxis = run => {
     const top = Math.max(0.01, ...run.odds.exists.map(([, , p]) => p), ...run.odds.finds.map(([, , p]) => p)), step = tickStep(top);
     const ticks = Array.from({length: Math.ceil(top / step - 1e-9) + 1}, (_, i) => i * step);
-    return {ticks, labels: ticks.map((v, i) => num(100 * v) + (i === ticks.length - 1 ? '%' : ''))};
+    return {ticks, labels: ticks.map(num)};
   };
 
   // The time under the pointer, floating on an aligned chart's x axis (the ETA, CPU and pending charts'), on the dashed
@@ -653,7 +633,7 @@
     const band = up => P(pts.map(p => [p[1], up(p) + p[4]]).concat(pts.slice().reverse().map(p => [p[1], up(p) + p[3]])));   // raised by up(p)
     set(q('[data-band-togo]'), {points: band(p => 0)});
     set(q('[data-band-total]'), {points: band(p => p[1])});
-    set(q('[data-spent]'), {points: P([[0, 0], ...(X.pivot == null ? [] : [[last[1], last[1]]]), [now, now]])});
+    set(q('[data-spent]'), {points: P([[0, 0], [now, now]])});
     set(q('[data-togo]'), {points: P(pts.map(p => [p[1], p[2]]))});
     set(q('[data-total]'), {points: P(pts.map(p => [p[1], p[1] + p[2]]))});
     q('[data-ticks]').replaceChildren(
@@ -725,7 +705,7 @@
   // no model or whatever"; until then, for a run with odds alone, two more graphs, P(found by t | exists) and the
   // chance of a find within 24 h, and a note on their basis), from its odds (watch.py's), {prior, since, exists, finds}:
   // the prior stated as the page writes numbers, and P(exists) at each [t, running seconds, p] of exists, a
-  // line over a wash down to 0, a dot on its last point, on round ticks of percent up to 1% at least and of hours up to
+  // line over a wash down to 0, a dot on its last point, on round ticks of probability up to 0.01 at least and of hours up to
   // the projected finish, on the same scale as every other chart.  Every search has a point at least: it shows from
   // its first estimate (until 2026-11-11 a run with no model of its search had none, and its graph was grayed axes).
   // The machine's CPU over the run's hours of running, under its ETA chart and on its x axis (etaX), so that a dip lines
