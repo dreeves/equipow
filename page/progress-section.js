@@ -198,11 +198,46 @@
     for (const [e, origin, read = hms] of live) e.textContent = read(Math.max(0, now - origin));
   }
 
+  // First estimate of the new view, 2026-12-28 22:14:28 PST. Keep it here because
+  // watch.py thins old estimates. The ledger and the forecast always cover the original queue.
+  const restart = {
+    time: 1798524868, elapsed: 1011962.5, certified: 52015, unresolved: 1, pending: 21411,
+    eta: [3219157.9, 2982069.1, 3525788.6], prior: 0.0043813377559449255,
+    dots: '20000000011111111222222221111111111111111112222222221211211112222222222333133333123',
+  };
+  function fresh(run) {
+    const {time, elapsed, certified, unresolved, pending, eta, prior, dots} = restart;
+    if (run.search !== 'pricewalk' || run.n !== 480 || run.order !== 13 || run.etas.at(-1)?.[0] < time) return run;
+    const {work, odds} = run, q = work.queue;
+    const total = Object.fromEntries(Object.entries(work.total).map(([k, v]) => [k, v - certified]));
+    assert(run.basis === 'proof-queue' && work.unit === 'cases' && q.certified >= certified &&
+           work.done === q.certified + q.unresolved && work.done + q.pending === work.total.median &&
+           Object.values(total).every(v => v === pending + unresolved), work);
+    const later = rows => rows.filter(([t]) => t > time).map(([t, x, ...v]) => [t, x - elapsed, ...v]);
+    const series = (values, rows) => [[time, 0, ...values], ...later(rows)];
+    const hours = elapsed / 3600;
+    const cpu = run.cpu.filter(([, end]) => end > hours)
+      .map(([a, b, ...v]) => [Math.max(0, a - hours), b - hours, ...v]);
+    // The nine active runs carry on. Dots are in start order, so later runs append to this list.
+    const [all] = run.groups;
+    assert(run.groups.length === 1 && all.length >= dots.length &&
+           [...dots].every((d, i) => d === '3' || d === all[i]), all);
+    const kept = [...all].filter((_, i) => i >= dots.length || dots[i] === '3').join('');
+    const counts = Object.fromEntries(run.statuses.map((s, i) => [s, kept.split(String(i)).length - 1]));
+    const runs = {...run.runs, runs: kept.length, ended: counts.settled, aborted: counts.open,
+                  paused: counts.pending - run.runs.frozen};
+    return {...run, so_far: run.so_far - elapsed, cpu, runs, counts, groups: [kept],
+      work: {...work, total, done: work.done - certified, queue: {...q, certified: q.certified - certified}},
+      etas: series(eta, run.etas), pending: series([pending], run.pending),
+      finished: series([unresolved], run.finished.map(([t, x, n]) => [t, x, n - certified])),
+      odds: {prior, since: time, exists: series([prior], odds.exists), finds: later(odds.finds)}};
+  }
+
   window.progressData = data => {
     missing.hidden = true;
     // Older snapshots counted work for one capped pass. Its elapsed clock and its other graphs still apply.
     const runs = data.runs.map(r => r.basis.startsWith('proof-pass-')
-      ? {...r, work: null, etas: [], to_go: null, pending: [], finished: []} : r);
+      ? {...r, work: null, etas: [], to_go: null, pending: [], finished: []} : fresh(r));
     answer((n, m) => {
       const here = runs.filter(r => BigInt(r.n) === n && r.order === m);
       return here.length ? here.flatMap(run => brief(run, data.made)) : ['—'];

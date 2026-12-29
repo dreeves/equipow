@@ -1307,7 +1307,18 @@ async function openAppendix() {
 const R = {errors: window.__errors, opts: OPTS};
 const go = async () => {
   try {
-    if (OPTS.appendix) { R.appendix = appendixReport(); R.appendixOpened = R.appendix && await openAppendix(); }
+    if (OPTS.appendix) {
+      R.appendix = appendixReport();
+      R.appendixOpened = R.appendix && await openAppendix();
+      // Exercise every deferred formula before the full-page math and anchor checks below.
+      const folds = [...document.querySelectorAll('details:not([open]):not(.progress details, .appendix details)')];
+      await Promise.all(folds.map(d => new Promise(done => {
+        d.addEventListener('toggle', done, {once: true});
+        d.open = true;
+      })));
+      for (const d of folds) d.open = false;
+      window.dispatchEvent(new Event('beforeprint'));
+    }
     if (OPTS.fragment) await fragment(R);
     else if (OPTS.panels) await panels(R);
     else if (OPTS.boxes) await boxes(R);

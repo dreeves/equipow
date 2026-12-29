@@ -14,5 +14,27 @@
 const MATH = {delimiters: [{left: '\\(', right: '\\)', display: false}], throwOnError: false,
               trust: ({command, url}) => command === '\\href' && /^#\d+:\d+$/.test(url)};
 function renderMath() {
-  renderMathInElement(document.body, {...MATH, ignoredClasses: ['entries']});
+  // Keep TeX in the document for find-in-page. Typeset summaries immediately and each
+  // closed section on its first opening. The appendix still handles its own entries.
+  const options = {...MATH, ignoredClasses: ['entries', 'katex', 'pow2-gaps'],
+    ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option', 'details']};
+  const draw = element => renderMathInElement(element, options);
+  draw(document.body);
+  for (const fold of document.querySelectorAll('details:not(.entries details)')) {
+    draw(fold.querySelector(':scope > summary'));
+    if (fold.open) draw(fold);
+    else fold.addEventListener('toggle', () => draw(fold), {once: true});
+  }
+  // Table 5 alone expands to 78,000 elements. Its TeX is already searchable.
+  const table = document.querySelector('[data-record-gaps]');
+  const typeset = () => {
+    observer.disconnect();
+    window.removeEventListener('beforeprint', typeset);
+    draw(table);
+  };
+  const observer = new IntersectionObserver(entries => {
+    if (entries.some(e => e.isIntersecting)) typeset();
+  }, {rootMargin: '100% 0px'});
+  observer.observe(table);
+  window.addEventListener('beforeprint', typeset);
 }

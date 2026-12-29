@@ -18,7 +18,7 @@ LABELS = ['0', '20', '40\u202fh', '8', '10\u202fd', '100%', '0', '200', '400', '
 CASES = [LABELS, ['0', '0.005', '0.01', '0.015\u202fh'], ['0', '0.0001', '0.0002', '0.0003\u202fh'],
          ['0', '10K', '100K', '1M'], ['0', '0.05', '0.1', '0.15%']]
 
-DRIVER = r"""
+START = r"""
 import {spawn} from 'node:child_process';
 import {existsSync,readFileSync} from 'node:fs';
 const C=JSON.parse(readFileSync(0,'utf8'));
@@ -52,7 +52,12 @@ try {
   ws.addEventListener('message',e=>{const d=JSON.parse(e.data);if(d.id){pending.get(d.id)(d);pending.delete(d.id);}});
   await send('Performance.enable');
   await send('Page.navigate',{url:C.url});
-  while(!(await evaluate('typeof window.margin === "function"')))await sleep(20);
+"""
+FINISH = r"""} finally {
+  clearTimeout(watchdog);ws?.close();await endGroup(chrome.pid);
+}
+"""
+DRIVER = START + r"""  while(!(await evaluate('typeof window.margin === "function"')))await sleep(20);
   await evaluate('document.fonts.ready.then(()=>document.body.offsetWidth)');
   const results=[];
   for(const family of ['serif','monospace']){
@@ -81,10 +86,7 @@ try {
                   scriptSeconds:after.ScriptDuration-before.ScriptDuration});
   }
   process.stdout.write(JSON.stringify({repeats:C.repeats,labelCount:C.labels.length,results})+'\n');
-} finally {
-  clearTimeout(watchdog);ws?.close();await endGroup(chrome.pid);
-}
-"""
+""" + FINISH
 
 
 def measured():
