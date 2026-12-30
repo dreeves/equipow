@@ -137,6 +137,30 @@ def q_groups_are_the_tracked_runs_not_ended():
         shutil.rmtree(d)
 
 
+def q_groups_release_old_estimates():
+    # Replicata: a live run with a long record, a reused pid in another, and a partial end.
+    # Expectata: compare the pid with the last whole line, keeping less than half the payload in memory.
+    import tempfile, json, tracemalloc
+    from unittest.mock import patch
+    c = cpu()
+    with tempfile.TemporaryDirectory() as d:
+        os.mkdir(os.path.join(d, 'runs'))
+        for name, pid in [('a', 7), ('b', 8)]:
+            with open(os.path.join(d, 'runs', name+'.jsonl'), 'w') as f:
+                print(json.dumps(dict(event='start', name=name, pid=pid, time=1)), file=f)
+                for t in range(2, 258):
+                    print(json.dumps(dict(event='estimate', time=t, basis='a'*4096)), file=f)
+                f.write('{"event":"end"}')
+        with patch.object(c.track, 'processes', return_value={7: ('S', 257), 8: ('S', 258)}):
+            tracemalloc.start()
+            try:
+                assert c.groups(d) == {'a': 7}
+                peak = tracemalloc.get_traced_memory()[1]
+                assert peak < 256*4096, peak
+            finally:
+                tracemalloc.stop()
+
+
 def q_the_sampler_appends_intervals_and_survives_a_failure():
     # Replicata: cpu.watch of a made-up root with cpu.sample made up (two samples, a failure, two more) and time.sleep
     # stopping it at its fifth call.  Expectata: the file holds the first two samples' interval and the last two's, none

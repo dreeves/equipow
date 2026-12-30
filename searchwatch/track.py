@@ -423,13 +423,27 @@ def search_key(path):
     return first['search'], first['target']
 
 
+def run_records(runs, only):
+    paths = glob.iglob(os.path.join(runs, '*.jsonl'))
+    return (lines(p) for p in paths if only is None or search_key(p) == only)
+
+
+def start_order(first):
+    return first['time'], first['name']
+
+
+def running_starts(path):
+    """Running starts in search order, checking and releasing one history at a time."""
+    records = run_records(os.path.dirname(path), search_key(path))
+    procs = processes()
+    return sorted((r[0] for r in records if state(checked(r), procs) == 'running'), key=start_order)
+
+
 def searches(runs=RUNS, only=None):
     """The searches of the directory runs: {(label, target): its runs' records, in the order the runs started}, of
     every record there, by their start lines alone: whoever reads a search checks its records (checked), so that a
     record that does not hold to its form fails its own search and no other."""
-    paths = glob.iglob(os.path.join(runs, '*.jsonl'))
-    records = sorted((lines(p) for p in paths if only is None or search_key(p) == only),
-                     key=lambda r: (r[0]['time'], r[0]['name']))
+    records = sorted(run_records(runs, only), key=lambda r: start_order(r[0]))
     return {key: [r for r in records if (r[0]['search'], r[0]['target']) == key]
             for key in sorted({(r[0]['search'], r[0]['target']) for r in records})}
 

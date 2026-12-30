@@ -329,6 +329,25 @@ def q_a_search_s_cpu_is_its_runs_shares_on_its_running_time():
     assert len(got) == 3 and all(near(g, w) for g, w in zip(got, want)), got
 
 
+def q_a_snapshot_releases_histories_between_searches():
+    # Replicata: 24 independent searches with 48 estimates each, created in reverse order.
+    # Expectata: sorted entries with their entire charts, retaining less than half the input text at once.
+    import watch, tracemalloc
+    names = [f's{i:02}' for i in range(24)]
+    with tempfile.TemporaryDirectory() as d:
+        for name in reversed(names):
+            series = [estimate(100+i, i, 48, 48-i, basis=name*2048) for i in range(1,49)]
+            write(d, name, [start(name, name, '480:13', 100, 9), *series, end(150)])
+        tracemalloc.start()
+        try:
+            a = watch.snapshot(os.path.join(d, 'runs'), os.path.join(d, 'cpu'), {}, 151, {})
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        assert [(e['search'], len(e['etas']), e['basis']) for e in a] == [(n, 48, n*2048) for n in names]
+        assert peak < len(names)*48*len(series[0]['basis'])//2, peak
+
+
 def q_a_snapshot_lists_each_search_that_has_an_estimate():
     # Replicata: a temporary directory's runs/: of the search tilt at 16:4, an ended run with an estimate; of tree at
     # 16:4, an ended run with an estimate; of tilt at 32:5, a run with no end, a live process (this qual's own) and an

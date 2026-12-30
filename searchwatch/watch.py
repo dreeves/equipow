@@ -184,13 +184,20 @@ def snapshot(runs, intervals, procs, now, kept):
     does not hold to its form; a running search's estimate too old) is reported and leaves the others theirs: it keeps
     its last good entry from kept, {key: ([entry], the time of its snapshot)}, marked stale with that time, or is
     left out with none; kept takes each entry made."""
-    searches, rows, out = track.searches(runs), cpu.read(intervals), []
-    owner = {r[0]['name']: key for key, records in searches.items() for r in records}
+    paths, owner, out = collections.defaultdict(list), {}, []
+    for path in glob.iglob(os.path.join(runs, '*.jsonl')):
+        with open(path, 'rb') as f: line = f.readline()
+        assert line.endswith(b'\n'), path
+        first = json.loads(line)
+        key = first['search'], first['target']
+        owner[first['name']] = key
+        paths[key].append((track.start_order(first), path))
     mine = collections.defaultdict(list)                 # each search's intervals, by its runs' names
-    for row in rows:
+    for row in cpu.read(intervals):
         for key in {owner[name] for name in row[3] if name in owner}: mine[key].append(row)
-    shown = {key: records for key, records in searches.items() if any(x['event'] == 'estimate' for r in records for x in r)}
-    for key, records in shown.items():
+    searches = ((key, [track.lines(path) for _, path in sorted(paths[key])]) for key in sorted(paths))
+    for key, records in searches:
+        if not any(x['event'] == 'estimate' for r in records for x in r): continue
         try:
             kept[key] = ([entry(key, records, procs, now, mine[key])], int(now))
             out += kept[key][0]

@@ -18,6 +18,8 @@ Vocabulary:
             write; one at a time (a lock beside FILE).  Kept apart from the watcher, whose snapshots take from seconds to
             minutes, so that the samples keep a steady minute."""
 import ctypes, ctypes.util, fcntl, glob, json, os, re, subprocess, sys, time, traceback
+from collections import deque
+from itertools import islice
 import track
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repository's root, above searchwatch/ (this file was at the root until 2026-11-10, dreeves's README [REF])
@@ -95,12 +97,18 @@ def read(path):
     return rows
 
 
+def endpoints(path):
+    """Only the start and the latest whole line matter to pid ownership."""
+    with open(path, encoding='utf-8') as f:
+        rows = (json.loads(line) for line in f if line.endswith('\n'))
+        return list(islice(rows, 1)) + list(deque(rows, maxlen=1))
+
+
 def groups(root):
     """The tracked runs (root's runs/*.jsonl, track.py's records, whole lines only) with no end line, {name: pid}, but
     those whose pid a later process has (track.reused; Opus 5.5, 2026-12-04: from 08:06 that day the sampler had counted
     the group of the process that macOS had given pid 81962 as t14-1104-w280-f5-x0's CPU)."""
-    records = [[json.loads(line) for line in open(path, encoding='utf-8') if line.endswith('\n')]
-               for path in sorted(glob.glob(os.path.join(root, 'runs', '*.jsonl')))]
+    records = [endpoints(path) for path in sorted(glob.glob(os.path.join(root, 'runs', '*.jsonl')))]
     procs = track.processes()
     return {r[0]['name']: r[0]['pid'] for r in records if r and r[-1]['event'] != 'end' and not track.reused(r, procs, r[0]['pid'])}
 

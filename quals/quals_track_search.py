@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import weakref
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'searchwatch'))
@@ -65,6 +66,46 @@ class Search(unittest.TestCase):
         self.assertEqual(spans, [[2, 5], [10, 17]])
         self.assertEqual(track.state(runs[1], self.procs), 'running')
         self.assertEqual(track.state(runs[1], {}), 'paused')
+
+    def test_running_starts(self):
+        # The walk needs running commands in start order, including ties and a pause still in progress.
+        a = self.record('a.jsonl', 'z', tail=b'{"event":"pause","time":11}\n{"event"')
+        self.record('b.jsonl', 'a')
+        self.record('c.jsonl', 'r', 9)
+        self.record('d.jsonl', 'closed', tail=b'{"event":"end","time":13,"status":0}\n')
+        self.record('e.jsonl', 'other', label='b', tail=b'{\n')
+        for procs in ({23: ('R', 9)}, {23: ('T', 9)}, {24: ('R', 10)}, {23: ('R', 11)}, {}):
+            self.procs.clear()
+            self.procs.update(procs)
+            runs, _ = track.search_of(a, 16)
+            expected = [r[0] for r in runs if track.state(r, procs) == 'running']
+            self.assertEqual(track.running_starts(a), expected)
+
+    def test_running_starts_checks_even_closed_runs(self):
+        a = self.record('a.jsonl', 'a')
+        self.record('b.jsonl', 'b', tail=b'{"event":"estimate"}\n{"event":"end","time":12,"status":0}\n')
+        with self.assertRaises(AssertionError):
+            track.running_starts(a)
+
+    def test_release_histories(self):
+        # Retaining every checked record in each simultaneous forecast multiplies the peak by run count.
+        class Record(list):
+            pass
+        seen = weakref.WeakValueDictionary()
+        sizes = []
+        read = track.lines
+        def observe(path):
+            r = Record(read(path))
+            seen[path] = r
+            sizes.append(len(seen))
+            return r
+
+        for i in range(12):
+            a = self.record(f'{i}.jsonl', f'r{i}')
+        with patch.object(track, 'lines', observe):
+            self.assertEqual(len(track.running_starts(a)), 12)
+        self.assertEqual(len(sizes), 12)
+        self.assertLessEqual(max(sizes), 2)
 
 
 if __name__ == '__main__':
