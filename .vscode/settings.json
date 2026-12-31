@@ -5,6 +5,7 @@
         "**/*.log", "**/*.err", "**/*.jsonl", "**/*.tmp", "pagedata/progress.js", ".progress_cache.json",
         "scratch/**", ".lattice288_work/**", "**/__pycache__/**", "**/*.py", "AGENTS.md", "AGENTS-history.md"
     ],
+    "python.languageServer": "None",
     "python.analysis.exclude": ["scratch/**", "**/node_modules", "**/__pycache__", "**/.*"],
     "diffEditor.experimental.showMoves": true
 }

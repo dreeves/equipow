@@ -6,6 +6,9 @@ LittlewoodPolynomialsReprint.pdf is the published version of the paper this is e
 ---
 
 Potential tasks: 
+
+- [EXT] (Adapted from my golemetry project) Feature request: On the Pending cases vs time graph, extrapolate the current trend with a dotted line to see when we'll hit zero cases if we kept resolving them at the current rate. But what does "current" mean? Oh, I bet this could be done elegantly (spoiler: it can) by clicking on the graph! As soon as you click, the dotted line appears, using the extrapolation from the x-value you clicked on through the most recent point on the graph. A click to the right of "now" on the graph would remove the dotted line. Ok, wait, but if we do that for Pending cases vs time
+
 * [MAI] Let's get more things as expandable sections of the main equipow page instead of linking to separate pages. Proofs currently in txt files for starters.
 * [REO] See the notes in the index.html comments tagged [REO]. Better organization / less redundancy.
 * [POL] Can all the polynomial algebra be streamlined or improved or clarified?
