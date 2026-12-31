@@ -648,6 +648,7 @@ footer {
 .progress .stamp text { fill: var(--muted); stroke: none; font-variant-numeric: tabular-nums lining-nums; }
 .progress .stamp rect { fill: var(--paper); stroke: none; }
 .progress-odds polyline, .progress-pending polyline, .progress-rates polyline { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.progress-pending polyline.trend { stroke-dasharray: 4 4; }
 .progress-odds .wash, .progress-pending .wash, .progress-rates .wash { fill: color-mix(in oklab, var(--progress-pending) 45%, var(--paper)); stroke: none; mix-blend-mode: multiply; }
 .progress-odds .axis, .progress-odds .grid, .progress-pending .axis, .progress-pending .grid, .progress-rates .axis, .progress-rates .grid { stroke: var(--progress-hair); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .progress-odds .yaxis, .progress-cpu .yaxis, .progress-pending .yaxis, .progress-rates .yaxis { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }

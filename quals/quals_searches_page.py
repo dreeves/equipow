@@ -132,6 +132,7 @@ HARNESS = r"""<script>
     const none = await new Promise(done => window.progressView.want(7n, 3, nodes => done(nodes)));
     result.none = none.map(e => typeof e === 'string' ? e : e.textContent);
     result.etaXs = window.progressView.layouts.map(L => L.etaXs);
+    result.pendingXs = window.progressView.layouts.map(L => L.pendingXs);
     result.rateXs = window.progressView.layouts.map(L => L.rateXs);
     result.oddsXs = window.progressView.layouts.map(L => L.oddsXs);
     // each graph's span (2026-11-12): its axis line's ends, its y labels' places, the ETA chart's purple guide, and the column
@@ -188,6 +189,8 @@ HARNESS = r"""<script>
                     cpu: box.querySelector('.progress-cpu-key').innerText.replace(/\s+/g, ' ').trim(),
                     now: box.querySelector('[data-odds-now]')?.textContent ?? null, finds: box.querySelector('[data-finds-now]').textContent,
                     counts: ['pending', 'rates'].map(k => box.querySelector(`.progress-${k} [data-count-now]`)?.textContent ?? null),
+                    stamps: [...box.querySelectorAll('.progress-eta svg, .progress-cpu svg, .progress-pending svg, .progress-rates svg, .progress-odds svg')].map(s =>
+                      s.querySelector('[data-stamp] text').textContent),
                     otherVisible: [...section.querySelectorAll('.progress-run')].filter(b => b !== box).reduce((n,b) => n + b.querySelectorAll('svg line.cross[visibility="visible"]').length, 0),
                     linked: [...box.querySelectorAll('.progress-eta svg, .progress-cpu svg, .progress-pending svg, .progress-rates svg, .progress-odds svg')].map(s => {
                       const c = s.querySelector('line.cross'); return [c.getAttribute('visibility'), +c.getAttribute('x1')]; })};
@@ -200,8 +203,40 @@ HARNESS = r"""<script>
     result.hovers = box && {eta: shown(box.querySelector('.progress-eta')) && hover('.progress-eta', L.etaXs[1]), cpu: hover('.progress-cpu', (L.etaXs[0] + L.etaXs[1]) / 2),
                             pending: hover('.progress-pending', L.pendingXs[1]), rates: hover('.progress-rates', L.rateXs[1]),
                             odds: hover('.progress-odds', L.oddsXs[1])};   // none on a page with no box
+    const future = box && box.querySelector('.progress-pending svg'), futureBox = future && future.getBoundingClientRect();
+    if (future) {
+      const axis = box.querySelector('.progress-pending line.axis');
+      const x = (+axis.getAttribute('x1') + 3 * +axis.getAttribute('x2')) / 4;
+      future.dispatchEvent(new MouseEvent('mousemove', {
+        clientX: futureBox.left + x * futureBox.width / future.viewBox.baseVal.width,
+        clientY: futureBox.top + futureBox.height / 2, bubbles: true}));
+      result.futureHover = {x, stamps: [...box.querySelectorAll('.progress-eta svg, .progress-cpu svg, .progress-pending svg, .progress-rates svg, .progress-odds svg')]
+        .map(svg => svg.querySelector('[data-stamp] text').textContent),
+        crosses: [...box.querySelectorAll('svg line.cross[visibility="visible"]')].map(c => +c.getAttribute('x1'))};
+      future.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
+    }
     result.oddsFirst = box && hover('.progress-odds', L.oddsXs[0]);   // the probability graph's first point, for its readout
     result.leftOfPlot = box && hover('.progress-eta', 0);
+    const pending = box && box.querySelector('.progress-pending svg'), pendingBox = pending && pending.getBoundingClientRect();
+    if (pending && L.pendingXs.length > 1) {
+      const line = pending.querySelector('[data-count-trend]');
+      const axis = box.querySelector('.progress-pending line.axis');
+      const read = () => ({points: (line.getAttribute('points') || '').trim().split(' ').filter(Boolean).map(p => p.split(',').map(Number)),
+                          strokeDasharray: getComputedStyle(line).strokeDasharray});
+      const click = x => pending.dispatchEvent(new MouseEvent('click', {
+        clientX: pendingBox.left + x * pendingBox.width / pending.viewBox.baseVal.width,
+        clientY: pendingBox.top + pendingBox.height / 2, bubbles: true}));
+      click(L.pendingXs[0]);
+      const atPoint = read();
+      click(L.pendingXs.at(-1));
+      const atLatest = read();
+      click((L.pendingXs.at(-1) + L.etaXs.at(-1)) / 2);
+      const afterLatest = read();
+      click((L.pendingXs[0] + L.pendingXs[1]) / 2);
+      const shown = read();
+      click((+axis.getAttribute('x2') + L.pendingXs.at(-1)) / 2);
+      result.trend = {atPoint, atLatest, afterLatest, shown, removed: read()};
+    }
     result.width = document.documentElement.scrollWidth;
   } catch (e) { result.error = String(e.stack || e); }
   parent.postMessage(JSON.stringify(result), '*');
@@ -322,6 +357,40 @@ def q_each_box_graphs_its_nodes_per_second():
             assert not b['parts']['rates'] and b['rates']['line'] == [], (width, b['label'], b['rates'])
 
 
+def q_pending_click_extrapolates_its_trend_and_future_click_removes_it():
+    # Replicata: a running search with pending counts 900, 600 and 300 at equally spaced active times.
+    # Click the pending graph halfway from its first sample to its second, then click after "now".
+    # Expectata: a dotted line starts at the interpolated value 750 there, passes through the latest 300,
+    # and reaches zero one sample interval after the latest point; the future click removes it.
+    data = copy.deepcopy(SEARCHES)
+    first, last = data['runs'][1]['pending'][0], data['runs'][1]['pending'][-1]
+    data['runs'][1]['pending'] = [[first[0] + (last[0] - first[0]) * i / 200,
+                                  first[1] + (last[1] - first[1] - 3600) * i / 200,
+                                  900 - 600 * i / 200] for i in range(201)]
+    r = render(1280, data)
+    at_point, at_latest, after_latest, shown, removed = (
+        r['trend'][key] for key in ('atPoint', 'atLatest', 'afterLatest', 'shown', 'removed'))
+    assert len(at_point['points']) == 2 and abs(at_point['points'][0][0] - r['pendingXs'][0][0]) < 1.1, at_point
+    assert len(at_latest['points']) == 2 and abs(at_latest['points'][0][0] - r['pendingXs'][0][-1]) < 1.1, at_latest
+    assert len(after_latest['points']) == 2 and after_latest['points'][0][0] > r['pendingXs'][0][-1], after_latest
+    assert len(shown['points']) == 2 and shown['strokeDasharray'] != 'none', shown
+    click_x = sum(r['pendingXs'][0][:2]) / 2
+    last_x = r['pendingXs'][0][-1]
+    [[x0, y0], [x1, y1]] = shown['points']
+    axis = r['boxes'][0]['pending']['axis']
+    ticks = r['boxes'][0]['pending']['ticks']
+    label, ytop = min(ticks, key=lambda tick: tick[1])
+    compact_value = lambda value: float(value[:-1]) * 10 ** (3 * 'KMBT'.index(value[-1]) + 3) if value[-1] in 'KMBT' else float(value.replace(',', ''))
+    top = compact_value(label)
+    first_value, second_value = 900, 897
+    value = first_value - (first_value - second_value) * (x0 - r['pendingXs'][0][0]) / (r['pendingXs'][0][1] - r['pendingXs'][0][0])
+    expected_zero_x = x0 + value * (last_x - x0) / (value - 300)
+    latest_y = axis - 300 * (axis - ytop) / top
+    assert abs(x0 - click_x) < 1.1 and abs(x1 - expected_zero_x) < .05, (shown, click_x, expected_zero_x)
+    assert abs(y1 - axis) < .05
+    assert abs(y0 + (y1 - y0) * (last_x - x0) / (x1 - x0) - latest_y) < 1.3, (shown, r['pendingXs'][0], latest_y, ytop, top)
+    assert removed['points'] == [], removed
+
 
 def q_all_graphs_use_the_same_clock_across_a_pause():
     # Replicata: TREE's estimates at their original active times, with a two-hour pause before the second.
@@ -350,9 +419,12 @@ def q_hovering_any_graph_reads_all_graphs_together():
         for name, h in r['hovers'].items():
             assert all(shown == 'visible' and abs(x-h['cross']) < .01 for shown,x in h['linked']), (width, name, h)
             assert h['otherVisible'] == 0, (width, name, h)
+            assert len(set(h['stamps'])) == 1, (width, name, h['stamps'])
             assert h['after']['visible'] == 0 and h['after']['counts'] == ['760', '510.3'], (width, name, h)
         assert r['hovers']['rates']['counts'] == ['740', '780.8'], r['hovers']['rates']
         assert r['hovers']['rates']['now'] == '0.48', r['hovers']['rates']
+        assert len(set(r['futureHover']['stamps'])) == 1 and len(set(r['futureHover']['crosses'])) == 1
+        assert abs(r['futureHover']['crosses'][0] - r['futureHover']['x']) < 1, r['futureHover']
 
 
 def q_linked_hover_keeps_empty_sources_within_the_plot():

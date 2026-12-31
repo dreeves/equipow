@@ -37,7 +37,7 @@
   const wall = window.PROGRESS_CLOCK || (() => Date.now() / 1000);   // the clock, in seconds: Date's, or the quals' (as POLL)
   const KEPT = 'progress-open';                // localStorage: "1" while this browser last left the section open
   const FOLD = 'progress-fold ';               // localStorage: "1" under this, a run's program, n and order while its fold is open
-  const view = window.progressView = {loads: 0, renders: 0, data: null, layouts: []};
+  const view = window.progressView = {loads: 0, renders: 0, data: null, layouts: [], pendingTrends: new Map()};
   let poll = null, ticker = null, made = null, resizing = null, clips = 0;   // clips: the charts' clip paths made, for their ids
   // each status line's running form's time so far, as [its element, the clock time it counts from], which tick writes
   // each second as the clock goes on (statusLine; dreeves, 2026-11-07: "make it update second by second")
@@ -301,7 +301,7 @@
     layout.rateXs = countChart(box.querySelector('.progress-rates'), run, run.rates, L, axes.rates);
     box.querySelector('[data-lindy]').hidden = run.basis !== 'lindy';
     layout.oddsXs = oddsChart(box.querySelector('.progress-odds'), run, L, axes.odds);
-    linkCharts(box, L);
+    linkCharts(box, L, run);
     return {box, layout};
   }
 
@@ -822,7 +822,52 @@
     const values = ['—', ...rows.map(r => r[2].toLocaleString('en-US', {maximumFractionDigits: 1}))], say = k => { q('[data-count-now]').textContent = values[k + 1]; };
     say(rows.length - 1);
     hoverPoints(fig, xs, rows.map(r => r[0]), T, H - B, H - 8, say);
+    pendingTrend(fig, run, rows, L, W, X, Y, q('[data-count-trend]'));
     return xs;
+  }
+
+  // A click on a pending-count graph chooses the slope from that active time to the latest sample. The line continues
+  // to zero when that slope is downward, or to the plot's edge or top otherwise; a click after "now" clears it.
+  function pendingTrend(fig, run, rows, L, W, X, Y, trend) {
+    if (!trend) return;
+    const svg = fig.querySelector('svg'), key = `${run.search} ${run.n} ${run.order}`;
+    const {xmax} = etaX(run, W, L), points = rows.map(([, x, y]) => [x / 3600, y]);
+    const draw = chosen => {
+      if (chosen === undefined) { trend.removeAttribute('points'); return; }
+      const nearest = points.reduce((near, point) =>
+        Math.abs(X(point[0]) - X(chosen)) < Math.abs(X(near[0]) - X(chosen)) ? point : near);
+      const start = Math.abs(X(nearest[0]) - X(chosen)) < 1 ? nearest[0] : chosen;
+      const before = points.filter(([x]) => x <= start).at(-1);
+      let after = points.find(([x]) => x >= start);
+      const latest = points.at(-1);
+      if (before && after && before[0] === after[0]) after = points.find(([x]) => x > start);
+      const previous = points.at(-2);
+      const pair = after ? [before, after] : (previous && [previous, latest]);
+      if (!pair || pair[0][0] >= pair[1][0] || start > run.so_far / 3600) {
+        trend.removeAttribute('points');
+        return;
+      }
+      const [a, b] = pair;
+      const value = a[1] + (b[1] - a[1]) * (start - a[0]) / (b[0] - a[0]);
+      const slope = start < latest[0] ? (latest[1] - value) / (latest[0] - start)
+        : (b[1] - a[1]) / (b[0] - a[0]);
+      if (!Number.isFinite(slope)) {
+        trend.removeAttribute('points');
+        return;
+      }
+      const top = Math.max(1, ...points.map(([, y]) => y));
+      let end = slope < 0 ? Math.min(xmax, latest[0] + latest[1] / -slope) : xmax;
+      const atEnd = value + slope * (end - start);
+      if (atEnd > top) end = start + (top - value) / slope;
+      set(trend, {points: xy([[X(start), Y(value)], [X(end), Y(value + slope * (end - start))]])});
+    };
+    draw(view.pendingTrends.get(key));
+    svg.onclick = ev => {
+      const x = (svgX(svg, ev) - L) * xmax / (W - L - ETA_R);
+      if (x > run.so_far / 3600) view.pendingTrends.delete(key);
+      else view.pendingTrends.set(key, x);
+      draw(view.pendingTrends.get(key));
+    };
   }
 
   // The hover of a chart of points over time (the nodes pending, the probability graph; dreeves, 2026-11-12: "should we
@@ -849,24 +894,32 @@
   // The source selects its recorded point, or the ETA's projected minute, as before. Each other chart reads its
   // nearest recorded sample; timestamps still name those samples, so sparse CPU readings are not interpolated.
   // Every visible crosshair shares the selected x. Leaving any graph restores every readout to its latest value.
-  function linkCharts(box, L) {
+  function linkCharts(box, L, run) {
     const charts = [...box.querySelectorAll('svg:has(line.cross)')]
       .filter(svg => !svg.closest('[hidden]'))
       .map(svg => ({svg, move: svg.onmousemove, leave: svg.onmouseleave}));
+    const eta = charts.find(c => c.svg.closest('.progress-eta'));
+    const W = chartWidth(), now = etaX(run, W, L).X(run.so_far / 3600);
     for (const source of charts) {
       source.svg.onmousemove = ev => {
         source.move(ev);
         // An empty source has no selected sample; its pointer still selects an instant in the other charts.
         const selected = [...source.svg.querySelectorAll('line.cross[visibility="visible"]')].map(c => +c.getAttribute('x1'));
-        const x = Math.max(L, Math.min(source.svg.viewBox.baseVal.width - ETA_R, [...selected, svgX(source.svg, ev)][0]));
+        const raw = Math.max(L, Math.min(source.svg.viewBox.baseVal.width - ETA_R, svgX(source.svg, ev)));
+        const x = raw > now ? raw : [...selected, raw][0];
+        if (eta && raw > now) {
+          const b = eta.svg.getBoundingClientRect();
+          eta.move({clientX: b.left + x * b.width / eta.svg.viewBox.baseVal.width});
+        }
         for (const c of charts.filter(c => c !== source)) {
           const b = c.svg.getBoundingClientRect();
           c.move({clientX: b.left + x * b.width / c.svg.viewBox.baseVal.width});
         }
+        const time = +(eta && raw > now ? eta.svg : source.svg).querySelector('[data-stamp]').dataset.time;
         for (const cross of box.querySelectorAll('svg line.cross[visibility="visible"]')) {
           set(cross, {x1: x, x2: x});
           const g = cross.ownerSVGElement.querySelector('[data-stamp]');
-          stampAt(g, x, +g.querySelector('text').getAttribute('y'), +g.dataset.time);
+          stampAt(g, x, +g.querySelector('text').getAttribute('y'), time);
         }
       };
       source.svg.onmouseleave = () => { for (const c of charts) c.leave(); };
