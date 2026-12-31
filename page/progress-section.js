@@ -833,21 +833,18 @@
     const svg = fig.querySelector('svg'), key = `${run.search} ${run.n} ${run.order}`;
     const {xmax} = etaX(run, W, L), points = rows.map(([, x, y]) => [x / 3600, y]);
     const draw = chosen => {
-      if (chosen === undefined) { trend.removeAttribute('points'); return; }
+      if (!Number.isFinite(chosen) || points.length < 2) { trend.removeAttribute('points'); return; }
       const nearest = points.reduce((near, point) =>
         Math.abs(X(point[0]) - X(chosen)) < Math.abs(X(near[0]) - X(chosen)) ? point : near);
-      const start = Math.abs(X(nearest[0]) - X(chosen)) < 1 ? nearest[0] : chosen;
+      const start = Math.max(points[0][0], Math.abs(X(nearest[0]) - X(chosen)) < 1 ? nearest[0] : chosen);
       const before = points.filter(([x]) => x <= start).at(-1);
-      let after = points.find(([x]) => x >= start);
+      const after = points.find(([x]) => x > start);
       const latest = points.at(-1);
-      if (before && after && before[0] === after[0]) after = points.find(([x]) => x > start);
-      const previous = points.at(-2);
-      const pair = after ? [before, after] : (previous && [previous, latest]);
-      if (!pair || pair[0][0] >= pair[1][0] || start > run.so_far / 3600) {
+      const [a, b] = after ? [before, after] : points.slice(-2);
+      if (a[0] >= b[0] || start > run.so_far / 3600) {
         trend.removeAttribute('points');
         return;
       }
-      const [a, b] = pair;
       const value = a[1] + (b[1] - a[1]) * (start - a[0]) / (b[0] - a[0]);
       const slope = start < latest[0] ? (latest[1] - value) / (latest[0] - start)
         : (b[1] - a[1]) / (b[0] - a[0]);

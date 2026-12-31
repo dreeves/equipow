@@ -52,7 +52,8 @@ SEARCHES = dict(made=MADE, runs=[SYM, TREE, OLDTILT, TILT])           # as the w
 
 HARNESS = r"""<script>
 (async () => {
-  const result = {}, sleep = ms => new Promise(r => setTimeout(r, ms));
+  const result = {}, errs = [], sleep = ms => new Promise(r => setTimeout(r, ms));
+  addEventListener('error', e => errs.push(String(e.message || e.error)));
   try {
     const section = document.querySelector('section.progress');
     section.querySelector('details').open = true;
@@ -226,6 +227,10 @@ HARNESS = r"""<script>
       const click = x => pending.dispatchEvent(new MouseEvent('click', {
         clientX: pendingBox.left + x * pendingBox.width / pending.viewBox.baseVal.width,
         clientY: pendingBox.top + pendingBox.height / 2, bubbles: true}));
+      click(0);
+      const atLeftMargin = read();
+      click((+axis.getAttribute('x1') + L.pendingXs[0]) / 2);
+      const beforeFirst = read();
       click(L.pendingXs[0]);
       const atPoint = read();
       click(L.pendingXs.at(-1));
@@ -235,10 +240,23 @@ HARNESS = r"""<script>
       click((L.pendingXs[0] + L.pendingXs[1]) / 2);
       const shown = read();
       click((+axis.getAttribute('x2') + L.pendingXs.at(-1)) / 2);
-      result.trend = {atPoint, atLatest, afterLatest, shown, removed: read()};
+      result.trend = {atLeftMargin, beforeFirst, atPoint, atLatest, afterLatest, shown, removed: read()};
+    } else if (pending && L.pendingXs.length === 1) {
+      const line = pending.querySelector('[data-count-trend]');
+      const read = () => ({points: (line.getAttribute('points') || '').trim().split(' ').filter(Boolean).map(p => p.split(',').map(Number)),
+                          strokeDasharray: getComputedStyle(line).strokeDasharray});
+      const click = x => pending.dispatchEvent(new MouseEvent('click', {
+        clientX: pendingBox.left + x * pendingBox.width / pending.viewBox.baseVal.width,
+        clientY: pendingBox.top + pendingBox.height / 2, bubbles: true}));
+      click(0);
+      const atLeftMargin = read();
+      click(L.pendingXs[0]);
+      const atPoint = read();
+      result.singlePointTrend = {atLeftMargin, atPoint};
     }
     result.width = document.documentElement.scrollWidth;
   } catch (e) { result.error = String(e.stack || e); }
+  result.errs = errs;
   parent.postMessage(JSON.stringify(result), '*');
 })();
 </script>"""
@@ -261,6 +279,7 @@ def render(width, searches=SEARCHES):
         assert found, dom[-2000:]
         result = json.loads(html.unescape(found[1]))
         assert 'error' not in result, result['error']
+        assert not result.get('errs'), result['errs']
         return result
 
 
@@ -390,6 +409,26 @@ def q_pending_click_extrapolates_its_trend_and_future_click_removes_it():
     assert abs(y1 - axis) < .05
     assert abs(y0 + (y1 - y0) * (last_x - x0) / (x1 - x0) - latest_y) < 1.3, (shown, r['pendingXs'][0], latest_y, ytop, top)
     assert removed['points'] == [], removed
+
+
+def q_pending_click_left_of_first_sample_and_single_point_do_not_error():
+    # Replicata: (1) TREE at 1280 px, whose first pending sample starts after hour 0: click in the left y-axis margin
+    # (x = 0) and halfway from the y axis to the first pending sample.  (2) A copy of SEARCHES where TREE has a single
+    # pending sample: click in the left y-axis margin and on that sample.
+    # Expectata: zero uncaught errors; clicking left of the first sample clamps to the first sample and draws the same
+    # dotted trend line as clicking that sample; a single-point series leaves no trend line.
+    # Resultata before: TypeError: Cannot read properties of undefined (reading '0') at progress-section.js:846.
+    r = report(1280)
+    assert r['errs'] == [], r['errs']
+    at_left, before_first, at_point = (r['trend'][key] for key in ('atLeftMargin', 'beforeFirst', 'atPoint'))
+    assert len(at_left['points']) == 2 and at_left['strokeDasharray'] != 'none', at_left
+    assert at_left['points'] == before_first['points'] == at_point['points'], (at_left, before_first, at_point)
+    data = copy.deepcopy(SEARCHES)
+    data['runs'][1]['pending'] = [data['runs'][1]['pending'][-1]]
+    r1 = render(1280, data)
+    assert r1['errs'] == [], r1['errs']
+    assert r1['singlePointTrend']['atLeftMargin']['points'] == [], r1['singlePointTrend']
+    assert r1['singlePointTrend']['atPoint']['points'] == [], r1['singlePointTrend']
 
 
 def q_all_graphs_use_the_same_clock_across_a_pause():
