@@ -66,19 +66,30 @@
   // in a principled way on the amount of uncertainty", e.g. "15.6h - 3.1d" as "16h - 3d" and "Sun 11:39am - Tue 10:17pm"
   // as "Sun 12pm - Tue 10pm"): u, the uncertainty, half the width of an estimate's interval (spread), the one to go,
   // which the time in all and the finish times share; a duration in its unit (unitOf) to the place of the first
-  // significant digit of u, but no coarser than a whole unit (places); a clock time to the largest of the hour, ten
-  // minutes and the minute (STEPS) that u reaches, the hour with no minutes, "12pm".  Nothing here is known to better
-  // than a second (u at least 1 s), nor a clock time to better than its minute.
-  const spread = g => (g.hi - g.lo) / 2;
+  // significant digit of u, but no coarser than a whole unit (places), and a day's fraction in hours, "12d 0h" (dayhour); a
+  // clock time to the largest of the hour, ten minutes and the minute (STEPS) that u reaches, the hour with no minutes,
+  // "12pm".  Nothing here is known to better than a second (u at least 1 s), nor a clock time to better than its minute.
+  // Nor is any estimate of the time to go taken as known to better than a twentieth of it (Opus 5.6, 2027-01-01; dreeves, of
+  // the D5 replay's, one number for its low end, median and high end: "note the "26.83524–26.83524 d to go". can that be
+  // fixed in an anti-magic way, no new if-statements?"): that one reads "27 d".  Of the 108,995 ranges recorded by then, 18
+  // lose a digit by it, "2.51–2.70 h" now "2.5–2.7 h".
+  const spread = g => Math.max((g.hi - g.lo) / 2, g.lo / 20);
   // A duration's unit (dreeves, 2026-10-23: "more helpful as days or years when over like 48 or maybe 72h"): hours below
-  // 72 h, days below a year of 365.25 d, years from there; each [seconds, symbol, the bound below which it serves].
-  const UNITS = [[3600, 'h', 72], [86400, 'd', 365.25], [31557600, 'y', Infinity]];
-  const unitOf = sec => UNITS.find(([s, , top]) => sec / s < top);
+  // 72 h, days below a year of 365.25 d, years from there.  Hours and years have decimals, days never (dreeves, 2027-01-01: "i
+  // don't ever want to see like "12.0d". instead of fractional days it should show hours, right? so "12d 0h" if we wanted to
+  // convey "exactly 12 days""): they are whole where u reaches a day, and else days and hours, the first two parts of
+  // HMSFORMAT.  Each [seconds, symbol, the bound below which it serves, the uncertainty from which it serves, its text];
+  // with no uncertainty given, an axis's or the work bar's unit, the whole one.
   const places = (u, s) => Math.max(0, -Math.floor(Math.log10(Math.max(u, 1) / s)));   // decimals, in a unit of s seconds
-  const figure = (sec, u) => (sec / unitOf(sec)[0]).toFixed(places(u, unitOf(sec)[0]));
-  const about = (sec, u) => `${figure(sec, u)}\u202f${unitOf(sec)[1]}`;   // the figure, a narrow no-break space, the unit
-  // a range of durations, its unit once when both ends share it: "1–3 h", "16 h–3 d"
-  const range = (lo, hi, u) => unitOf(lo) === unitOf(hi) ? `${figure(lo, u)}–${about(hi, u)}` : `${about(lo, u)}–${about(hi, u)}`;
+  const decimal = (sec, u, s, symbol) => `${(sec / s).toFixed(places(u, s))}\u202f${symbol}`;   // a narrow no-break space before the unit
+  const dayhour = sec => hms(sec + 1800).split('\u202f', 2).join('\u202f');                  // to the nearest hour
+  const UNITS = [[3600, 'h', 72, 0, decimal], [86400, 'd', 365.25, 86400, decimal], [86400, 'd', 365.25, 0, dayhour], [31557600, 'y', Infinity, 0, decimal]];
+  const unitOf = (sec, u = Infinity) => UNITS.find(([s, , top, least]) => sec / s < top && u >= least);
+  const about = (sec, u) => { const [s, symbol, , , text] = unitOf(sec, u); return text(sec, u, s, symbol); };
+  const ends = (a, b, dash) => [...new Set([a, b])].join(dash);       // a range's ends as they read, once if they read the same
+  // a range of durations, a single unit once when both ends share it: "1–3 h", "16 h–3 d", "4d 5h–4d 7h"; or the range of a
+  // work bar's total, each end written by text, its unit's function in WORK
+  const range = (lo, hi, u, text = about) => ends(text(lo, u), text(hi, u), '–').replace(/\u202f(\w)(?=–.*\u202f\1$)/, '');
   const ranged = g => g ? range(g.lo, g.hi, spread(g)) : '—';         // an estimate's range ({lo, hi}), or — with none
   const hrs = h => h < 10 ? h.toFixed(1) : h.toFixed(0);             // progress.py's hrs: a tenth below 10, whole from 10
   const STEPS = [3600, 600, 60];                                      // a clock time's, in seconds: the hour, ten minutes, the minute
@@ -95,11 +106,12 @@
   // date, as "2027-03-15" (dreeves, 2026-10-23: "the parenthetical needs disambiguation when >1week").
   const moment = (t, t1, u) => t1 - t < WEEK ? `${day(rounded(t1, stepOf(u)))} ${ampm(rounded(t1, stepOf(u)), stepOf(u))}` : local(t1).slice(0, 10);
   // The finish times of a snapshot at t, local, as "Mon 6:27am – 10:58pm", to their uncertainty u: the first a moment,
-  // the second's weekday only when its date differs, and an end a week or more after t as its date.
+  // the second's weekday only when its date differs, and an end a week or more after t as its date; ends that read the
+  // same, once.
   const finish = (t, t1, t2, u) => {
     const step = stepOf(u), a = rounded(t1, step), b = rounded(t2, step);
-    const second = t2 - t < WEEK ? `${a.toDateString() === b.toDateString() ? '' : day(b) + ' '}${ampm(b, step)}` : local(t2).slice(0, 10);
-    return `${moment(t, t1, u)} – ${second}`;
+    return t2 - t < WEEK && a.toDateString() === b.toDateString() ? `${day(a)} ${ends(ampm(a, step), ampm(b, step), ' – ')}`
+                                                                  : ends(moment(t, t1, u), moment(t, t2, u), ' – ');
   };
   // A snapshot's line (template.progress-line), into el's fields: the snapshot's time t, its seconds of running so far
   // x and its estimate g of the seconds to go ({lo, hi}; null: none), as the frozen, paused, completed and aborted forms
@@ -342,30 +354,25 @@
   // purple part its unit's (template.progress-unit), with the work done, exact, and its rate, then the total's range.
   // How a unit's numbers read: nodes as counts, the ticks and the range compact (500M, 1B); seconds
   // as times, the work done as the time so far is written (hms) and the ticks and the range as the ETA chart's.
+  // A total above zero reads the same in the caption and at the track's end (Opus 5.6, 2027-01-01; dreeves: "sure", to "Should the label
+  // at the right end of a work bar be rounded like its caption, "46 h" instead of "45.8381 h" and "15 y" instead of
+  // "14.56799385 y"?"): nodes compact, cases and masks exact, a time to the uncertainty of the time to go, as the time in all
+  // in the status line (about), and a fixed allocation, known to the second, as the time so far is (hms).
   // Keep a full step free for the right-aligned endpoint, even when it nearly coincides with a round tick.
-  const barTicks = (end, step, label, last) => [
-    ...Array.from({length: Math.floor(end / step)}, (_, i) => [i * step, label(i * step)]),
-    [end, last]
-  ];
-  const counted = {ticks: end => barTicks(end, countStep(end), compact.format, counted.done(end)),
-                   done: v => v.toLocaleString('en-US')};
-  const queue = {...counted, range: t => counted.done(t.median),
-                 rate: v => v.toLocaleString('en-US', {maximumSignificantDigits: 3})};
-  const seconds = {ticks: end => {
-                     const [s, u] = unitOf(end);
-                     return barTicks(end, s * tickStep(end / s), v => num(v / s), `${Number(figure(end, 1))}\u202f${u}`);
-                   },
-                   done: hms, range: t => range(t.lo, t.hi, spread(t))};
-  const WORK = {nodes: {...counted, range: t => `${compact.format(t.lo)}–${compact.format(t.hi)}`}, seconds,
-                masks: queue, cases: queue, deadline: {...seconds, range: t => hms(t.median)}};
+  const barTicks = (end, step, label) => Array.from({length: Math.floor(end / step)}, (_, i) => [i * step, label(i * step)]);
+  const counted = {ticks: end => barTicks(end, countStep(end), compact.format), done: v => v.toLocaleString('en-US')};
+  const queue = {...counted, total: counted.done, rate: v => v.toLocaleString('en-US', {maximumSignificantDigits: 3})};
+  const timed = {ticks: end => { const [s] = unitOf(end); return barTicks(end, s * tickStep(end / s), v => num(v / s)); }, done: hms};
+  const WORK = {nodes: {...counted, total: compact.format}, seconds: {...timed, total: about},
+                masks: queue, cases: queue, deadline: {...timed, total: hms}};
   function workBar(box, work, basis) {
     const {done, rate, total} = work, unit = basis === 'deadline' ? 'deadline' : work.unit, form = WORK[unit];
     assert(form && [done, rate, total.lo, total.median, total.hi].every(Number.isFinite) && 0 <= done && done <= total.lo &&
            total.lo <= total.median && total.median <= total.hi, work);
     for (const [part, key] of [['spent', work.unit], ['total', unit]])
       box.querySelector(`.progress-bar-caption .${part}`).replaceChildren(section.querySelector(`template.progress-unit[data-unit~="${key}"][data-part="${part}"]`).content.cloneNode(true));
-    const end = total.hi, position = v => pct(end && v / end);
-    const ticks = end ? form.ticks(end) : [[0, '0']];
+    const end = total.hi, position = v => pct(end && v / end), u = spread({lo: total.lo - done, hi: total.hi - done});   // the uncertainty of what is left
+    const ticks = end ? [...form.ticks(end), [end, form.total(end, u)]] : [[0, '0']];
     const part = name => box.querySelector(`[data-bar="${name}"]`);
     part('done').style.width = position(done);
     part('band').style.left = position(total.lo);
@@ -379,7 +386,7 @@
     }));
     fill(box, 'bar-done', form.done(done));
     fill(box, 'work-rate', form.rate?.(rate) ?? rate.toLocaleString('en-US', {maximumFractionDigits: 1}));
-    fill(box, 'bar-range', form.range(total));
+    fill(box, 'bar-range', range(total.lo, total.hi, u, form.total));
     const q = work.queue;
     if (q) {
       for (const t of section.querySelectorAll('template[data-queue-verdicts]'))

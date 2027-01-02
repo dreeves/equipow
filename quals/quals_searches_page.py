@@ -96,7 +96,7 @@ HARNESS = r"""<script>
         end: q('[data-state="running"] [data-done]').textContent,
         toGo: q('[data-state="running"] [data-to-go]').textContent,
         tipEnd: q('[data-tip] [data-done]').textContent,
-        caption: q('.progress-bar-caption').textContent.replace(/\s+/g, ' ').trim(),
+        caption: q('.progress-bar-caption').textContent.replace(/\s+/g, ' ').trim(), total: q('.progress-bar-caption [data-bar-range]')?.textContent ?? null,
         bar: rect(q('.progress-bar')), done: rect(part('done')), band: rect(part('band')), median: rect(part('median')),
         ticks: [...q('[data-bar="ticks"]').children].map(e => e.textContent),
         tickRects: [...part('ticks').children].map(rect),
@@ -703,9 +703,13 @@ def q_the_bar_measures_each_search_s_work_in_its_unit():
     # (0, 100M, ...); tilt's counts its time, the only work a search that knows nothing but its age can count: "1h 0m
     # 0s time spent / ~" and its total's band as durations, with no word of nodes, its ticks in hours from 0, the last
     # with its unit.  In each, to a CSS px: the blue part runs from the track's left end to done / end of the track
-    # (end the last tick's value), the band from the total's lo to its hi, the median's tick at its median; the
+    # (end the total's upper end), the band from the total's lo to its hi, the median's tick at its median; the
     # completed formtree-sym's bar is blue to its total, 145,427 nodes, where the band has no width.  No sideways
     # scroll at either width.
+    # Spec change (Opus 5.6, 2027-01-01; dreeves's "sure" to "Should the label at the right end of a work bar be rounded like
+    # its caption, "46 h" instead of "45.8381 h" and "15 y" instead of "14.56799385 y"?"): the last tick is at the total's
+    # upper end, as before, and its label is that end as the caption says it: 410M, 145K, 10 h, 4 h.  Until then the label
+    # was that end to the node and the second: 410,000,000, 145,427, 10 h, 4.1667 h.
     for width in (1280, 390):
         r = report(width)
         tree, tilt, sym, old = r['boxes']
@@ -714,16 +718,11 @@ def q_the_bar_measures_each_search_s_work_in_its_unit():
         assert numbers(tree['caption']) == ['4,200,000', '510.3', '22M–410M'], tree['caption']
         assert 'nodes' not in tilt['caption'] and numbers(tilt['caption']) in (['1', '0', '0', '1–10'], ['1', '0', '0', '1.1–10']), tilt['caption']
         assert tree['ticks'][0] == '0' and tree['ticks'][1] == '100M' and tilt['ticks'][0] == '0' and text(tilt['ticks'][-1]).endswith(' h'), (tree['ticks'], tilt['ticks'])
-        def value(label):
-            number, unit = re.fullmatch(r'([0-9.]+)([KMBT]?)', label.replace(',', '')).groups()
-            return float(number) * {'': 1, 'K': 1e3, 'M': 1e6, 'B': 1e9, 'T': 1e12}[unit]
-        hours = lambda label: float(text(label).removesuffix(' h')) * 3600
-        for b, e, end in [(tree, TREE, value(tree['ticks'][-1])), (sym, SYM, value(sym['ticks'][-1])), (tilt, TILT, hours(tilt['ticks'][-1])),
-                          (old, OLDTILT, hours(old['ticks'][-1]))]:
+        for b, e, end in [(tree, TREE, '410M'), (sym, SYM, '145K'), (tilt, TILT, '10 h'), (old, OLDTILT, '4 h')]:
             work, x0, W = e['work'], b['bar']['x'], b['bar']['width']
             # December 24: use the upper endpoint even for an interval of zero width.
             hi = work['total']['hi']
-            assert round(end) == hi, (b['label'], b['ticks'], hi)
+            assert text(b['ticks'][-1]) == end == text(b['total']).split('–')[-1], (b['label'], b['ticks'], b['total'])
             check_bar_labels(b)
             at = lambda v: x0 + W * v / hi
             assert abs(b['done']['x'] - x0) <= 1 and abs(b['done']['right'] - at(work['done'])) <= 1, (b['label'], b['done'], end)
@@ -756,6 +755,40 @@ def q_work_bar_ends_at_the_actual_limit():
         zero = boxes['tilt']
         assert zero['ticks'] == ['0'] and zero['done']['width'] == zero['band']['width'] == 0, zero['ticks']
         assert result['width'] <= width, result['width']
+
+
+def q_a_bar_ends_as_its_caption_s_total_does():
+    # Replicata: the page at 390 and 1280 px with one search for each way a total reads: a range of nodes (TREE) and nodes
+    # known exactly (SYM); a queue of 73,427 cases; 4,567 sign masks; and, with the numbers on the page that day, two ranges
+    # of time, tilted's at 7232:15 and focus.py's at 480:14, and the two fixed allocations, lattice's and masked-completion's.
+    # Expectata (dreeves, 2027-01-01: "sure", to "Should the label at the right end of a work bar be rounded like its caption,
+    # "46 h" instead of "45.8381 h" and "15 y" instead of "14.56799385 y"?"): in every unit, the track's last label is the upper
+    # end of the caption's total, character for character; a total that is one number is said once (dreeves, the same day:
+    # "note the "26.83524–26.83524 d to go""); no two labels touch; and each round label between the first and the
+    # last stands, to a CSS px, where the number it reads falls on the track, in hours for the times but years for focus.py's.
+    # Resultata before: 410,000,000; 145,427, and 145K–145K in the caption; 45.8381 h; 14.56799385 y; 24 h; 12.0001 h.
+    N = '\u202f'
+    count = lambda name, unit, n: dict(TREE, search=name, basis=name, work=dict(unit=unit, done=1234, rate=0.25, total=band(n, n, n)))
+    timed = lambda name, done, lo, median, hi: dict(OLDTILT, search=name, work=dict(unit='seconds', done=done, rate=1, total=band(median, lo, hi)))
+    fixed = lambda name, s: dict(timed(name, s, s, s, s), basis='deadline', to_go=band(0, 0, 0), etas=[[t, x, 0, 0, 0] for t, x, *_ in OLDTILT['etas']])
+    runs = [TREE, SYM, count('proof-queue', 'cases', 73427), count('masks', 'masks', 4567),
+            timed('tilted', 16501.72330904007, 18335.248121155633, 33003.44661808014, 165017.23309040072),
+            timed('focus.py', 224874.0671467781, 24474473.66714678, 56998218.16714678, 459730922.6671468),
+            fixed('lattice', 86400.02133989334), fixed('masked-completion', 43200.242366075516)]
+    want = {'formtree': ('22M–410M', '410M'), 'formtree-sym': ('145K', '145K'), 'proof-queue': ('73,427', '73,427'), 'masks': ('4,567', '4,567'),
+            'tilted': ('5–46 h', '46 h'), 'focus.py': ('283 d–15 y', '15 y'), 'lattice': ('1d 0h 0m 0s', '1d 0h 0m 0s'),
+            'masked-completion': ('12h 0m 0s', '12h 0m 0s')}
+    unit, hi = {'tilted': 3600, 'lattice': 3600, 'masked-completion': 3600, 'focus.py': 31557600}, {e['search']: e['work']['total']['hi'] for e in runs}
+    for width in (390, 1280):
+        r = render(width, dict(SEARCHES, runs=runs))
+        got = {b['label']: (b['total'], b['ticks'][-1]) for b in r['boxes']}
+        assert got == {k: tuple(s.replace(' ', N) for s in v) for k, v in want.items()}, (width, got)
+        for b in r['boxes']:
+            check_bar_labels(b)
+            for label, at in [*zip(b['ticks'], b['tickRects'])][1:-1]:
+                v = float(label.replace('K', 'e3').replace('M', 'e6')) * unit.get(b['label'], 1)
+                assert abs(at['x'] + at['width'] / 2 - b['bar']['x'] - b['bar']['width'] * v / hi[b['label']]) <= 1, (width, b['label'], label, at)
+        assert r['width'] <= width, (width, r['width'])
 
 
 def q_each_box_s_words_follow_its_search_s_data():

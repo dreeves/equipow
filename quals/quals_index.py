@@ -7429,8 +7429,11 @@ def q_progress_writes_days_and_years_past_72_h_and_dates_past_a_week():
     # Spec change (Opus 5.5, 2026-11-12; dreeves: "what if we showed the timestamp more subtly and showed it floating on
     # the x-axis matched up with the dashed vertical line on the graph marking the timestamp in question that we're
     # hovering over?"): the lines have no time of their own before them.
+    # Spec change (Opus 5.6, 2027-01-01; dreeves: "in general i don't ever want to see like "12.0d". instead of fractional days
+    # it should show hours, right? so "12d 0h" if we wanted to convey "exactly 12 days""): the second's time in all in days
+    # and hours, 4d 5h–4d 7h; 4.19–4.29 d until then.
     want = [f'{hms(14.2 * HOURS)} + 150{d}–6{y} to go = 150{d}–6{y} ({date(made + a["lo"])} – {date(made + a["hi"])})',
-            f'{hms(100 * HOURS)} + 1–3{h} to go = 4.19–4.29{d} ({finish(made, made + b["lo"], made + b["hi"], 1.25 * HOURS)})']
+            f'{hms(100 * HOURS)} + 1–3{h} to go = 4d{NNBSP}5h–4d{NNBSP}7h ({finish(made, made + b["lo"], made + b["hi"], 1.25 * HOURS)})']
     assert [figures(s) for s in R['state']] == [figures(w) for w in want], (R['state'], want)
     parts = SvgParts()
     parts.feed(R['etaSvg'])
@@ -7518,6 +7521,146 @@ def q_progress_rounds_figures_to_their_uncertainty():
         f'3d{N}4h{N}48m{N}0s + 16{N}h–3{N}d to go = 4–6{N}d (Sun 12pm – Tue 10pm)',
         f'2h{N}0m{N}0s + 2.3–2.6{N}h to go = 4.3–4.6{N}h (Sat 10:21pm – 10:39pm)',
         f'2h{N}0m{N}0s + 0.7–1.7{N}h to go = 2.7–3.7{N}h (Sat 8:40pm – 9:40pm)')], got
+
+
+# Estimates as [time so far, low end, median, high end], in seconds (Opus 5.6, 2027-01-01; dreeves, of the D5 replay's
+# box: "bug report. note the "26.83524–26.83524 d to go". can that be fixed in an anti-magic way, no new
+# if-statements?"; then "in general i don't ever want to see like "12.0d". instead of fractional days it should show hours,
+# right? so "12d 0h" if we wanted to convey "exactly 12 days". i'm not sure if we ever do want to convey that in equipow.").
+# POINTS: each a point, its ends and its median one number, as that replay's estimator writes its own (480:13, d5rerun,
+# its numbers of that afternoon), from 40 s to 3 years to go, one of them 12 days in all, and none to go.  RANGED: two
+# ends on one date more than a week out; the two narrowest ranges, for their low ends, of the 108,995 recorded by that
+# day (fanout.py's 432:12, its half width 1.5% of its low end, and the sweep's 528:12, 3.3%); a run 100 days along with 1
+# to 3 h to go; one 100 h along with the sweep's 23 to 24 min; one whose low end is 24 min short of 12 days; and one whose
+# ends are on either side of 72 h.
+POINTS = {name: [x, m, m, m] for name, x, m in (
+    ('d5rerun', 335061.4, 2318564.5), ('seconds', 2 * HOURS, 40.0), ('minutes', 2 * HOURS, 3000.0), ('hours', 100 * HOURS, 3 * HOURS),
+    ('twelve', 48 * HOURS, 240 * HOURS), ('days', 10 * HOURS, 300 * 86400.0), ('years', 10 * HOURS, 3 * 31557600.0), ('none', 2 * HOURS, 0.0))}
+RANGED = {'date': [3 * HOURS, 235 * HOURS, 240 * HOURS, 245 * HOURS], 'fanout': [321321.3, 964898.1, 978801.4, 993454.5],
+          'sweep': [2 * HOURS, 1376.2, 1420.5, 1466.6], 'nearly': [100 * 86400.0, 1 * HOURS, 2 * HOURS, 3 * HOURS],
+          'late': [100 * HOURS, 1376.2, 1420.5, 1466.6], 'carry': [2 * HOURS, 287.6 * HOURS, 290 * HOURS, 293 * HOURS],
+          'across': [2 * HOURS, 70 * HOURS, 72 * HOURS, 75 * HOURS]}
+
+
+def progress_points():
+    """What the page says of the runs of POINTS and RANGED, all running, in one progress.js made at 3:05pm on Friday
+    2027-01-01, local time, each fold open: a run's status line (line) and its fields, its ETA chart's tip's fields with the
+    pointer over its one record and 2 units right of it, and its work bar's total (caption) and its ticks.  Loaded once per
+    process."""
+    if 'points' not in PROGRESS_RUNS:
+        made, base = time.mktime((2027, 1, 1, 15, 5, 0, 0, 0, -1)), PROGRESS_DATA['runs'][0]
+        run = lambda name, x, lo, m, hi: dict(base, program=name, so_far=x, to_go=dict(median=m, lo=lo, hi=hi), etas=[[made, x, m, lo, hi]])
+        PROGRESS_RUNS['points'] = progress_harness({'made': made, 'runs': [run(k, *v) for k, v in {**POINTS, **RANGED}.items()]}, """
+  for (const r of runs()) r.querySelector('details').open = true;
+  await sleep(200);
+  const fields = e => Object.fromEntries(['so-far', 'to-go', 'sum', 'done'].map(f => [f, e.querySelector(`[data-${f}]`).textContent]));
+  out(Object.fromEntries(runs().map((r, i) => {
+    const svg = r.querySelector('.progress-eta svg'), b = svg.getBoundingClientRect(), last = window.progressView.layouts[i].etaXs.at(-1);
+    const tip = r.querySelector('[data-tip]'), status = r.querySelector('.progress-status [data-state="running"]');
+    const over = x => {
+      svg.dispatchEvent(new MouseEvent('mousemove', {clientX: b.left + x * b.width / svg.viewBox.baseVal.width, clientY: b.top + b.height / 2, bubbles: true}));
+      return fields(tip);
+    };
+    return [r.querySelector('[data-program]').textContent, {line: status.innerText.replace(/[ \\t\\n\\r]+/g, ' ').trim(), status: fields(status),
+            record: over(last), ahead: over(last + 2), caption: r.querySelector('.progress-bar-caption [data-bar-range]').textContent,
+            ticks: [...r.querySelector('[data-bar="ticks"]').children].map(e => e.textContent)}];
+  })));""")
+    return PROGRESS_RUNS['points']
+
+
+def q_progress_says_a_point_estimate_once():
+    # Replicata: progress_points: the runs of POINTS, whose estimates are points.
+    # Expectata (dreeves, 2027-01-01, above POINTS): an estimate with one number reads as one: no range in the time to go,
+    # the time in all or the finish time, in the status line, in the tip over the record and in the tip right of it.  The D5
+    # replay's line: 3d 21h 4m 21s + 27 d to go = 31 d (2027-01-28).
+    # Resultata before: 3d 21h 4m 21s + 26.83524–26.83524 d to go = 30.71326–30.71326 d (2027-01-28 – 2027-01-28).
+    R, N = progress_points(), NNBSP
+    assert figures(R['d5rerun']['line']) == figures(f'3d{N}21h{N}4m{N}21s + 27{N}d to go = 31{N}d (2027-01-28)'), R['d5rerun']['line']
+    assert {k: R['d5rerun']['ahead'][k] for k in ('to-go', 'sum', 'done')} == {'to-go': f'27{N}d', 'sum': f'31{N}d', 'done': '2027-01-28'}, R['d5rerun']
+    for name in POINTS:
+        for part in ('status', 'record', 'ahead'):
+            said = [R[name][part][k] for k in ('to-go', 'sum', 'done')]
+            assert all(said) and not any('–' in s for s in said), (name, part, said)
+
+
+def q_progress_rounds_a_point_estimate_as_if_known_to_a_twentieth():
+    # Replicata: progress_points: the runs of POINTS, whose estimates claim to be exact.
+    # Expectata (dreeves, 2026-11-07: "sane number of sigfigs for everything else based in a principled way on the amount of
+    # uncertainty"): no estimate of the time to go counts as known to better than a twentieth of itself, and each of these,
+    # and the time in all after it, is rounded to that: 27 d, whose twentieth is over a day; 10d 0h, whose twentieth is half a
+    # day; 3.0 h, 0.83 h and 0.0111 h; 300 d and 3.0 y.
+    # Resultata before: as if known to the second: 26.83524 d, 10.00000 d, 300.00000 d, 3.00000000 y.
+    R, N = progress_points(), NNBSP
+    want = {'d5rerun': ('27 d', '31 d'), 'seconds': ('0.0111 h', '2.0111 h'), 'minutes': ('0.83 h', '2.83 h'), 'hours': ('3.0 h', '4d 7h'),
+            'twelve': ('10d 0h', '12d 0h'), 'days': ('300 d', '300 d'), 'years': ('3.0 y', '3.0 y')}
+    got = {k: (R[k]['status']['to-go'], R[k]['status']['sum']) for k in want}
+    assert got == {k: tuple(s.replace(' ', N) for s in v) for k, v in want.items()}, got
+
+
+def q_progress_never_says_a_fraction_of_a_day():
+    # Replicata: progress_points: every run of it, its times to go from 40 s to 3 years, its times in all from 2 h to 3 years.
+    # Expectata (dreeves, 2027-01-01: "in general i don't ever want to see like "12.0d". instead of fractional days it should
+    # show hours, right? so "12d 0h" if we wanted to convey "exactly 12 days""): every figure in days, in the status line,
+    # the tip, the work bar's caption and its ticks, is a whole number of days, or days and hours with a narrow no-break space
+    # between them, as in an elapsed time, and never 24 hours: a low end 24 min short of 12 days is 12d 0h; ends that are the
+    # same to the hour are said once, 4d 4h for 100 h and 23 to 24 min; and an end below 72 h keeps its own unit, 70 h–3d 3h.
+    # Resultata before: 9.8–10.2 d, 4.1826–4.1836 d.
+    R, N = progress_points(), NNBSP
+    for name, r in R.items():
+        said = [r[part][k] for part in ('status', 'record', 'ahead') for k in ('to-go', 'sum')] + [r['caption'], *r['ticks']]
+        for s in said:
+            assert not re.search(rf'\.\d+{N}?d', s), (name, s)
+            assert all(int(h) < 24 for h in re.findall(rf'd{N}(\d+)h', s)), (name, s)
+    want = {('twelve', 'sum'): '12d 0h', ('carry', 'to-go'): '12d 0h–12d 5h', ('late', 'sum'): '4d 4h', ('across', 'to-go'): '70 h–3d 3h', ('across', 'sum'): '3d 0h–3d 5h'}
+    got = {(k, f): R[k]['status'][f] for k, f in want}
+    assert got == {k: v.replace(' ', N) for k, v in want.items()}, got
+
+
+def q_progress_bar_ends_as_its_time_in_all_reads():
+    # Replicata: progress_points: every run of it counts its work in seconds, so its bar's track ends at the upper end of its
+    # time in all.
+    # Expectata (dreeves, 2027-01-01: "sure", to "Should the label at the right end of a work bar be rounded like its caption,
+    # "46 h" instead of "45.8381 h" and "15 y" instead of "14.56799385 y"?"): the track's last label reads as that end does in
+    # the caption and in the status line, in each unit and form of a duration: 2.83 h, 31 d, 300 d and 3.0 y for points; 2.41 h,
+    # 10d 8h and 100d 3h for ranges; the labels before it round numbers of its unit.
+    # Resultata before: 2.8333 h, 30.71326 d, 300.41667 d, 3.00114077 y; 2.4074 h, 10.33333 d, 100.125 d.
+    R, N = progress_points(), NNBSP
+    want = {'minutes': '2.83 h', 'd5rerun': '31 d', 'days': '300 d', 'years': '3.0 y', 'sweep': '2.41 h', 'date': '10d 8h', 'nearly': '100d 3h'}
+    got = {k: R[k]['ticks'][-1] for k in want}
+    assert got == {k: v.replace(' ', N) for k, v in want.items()}, got
+    last = {k: [s.split('–')[-1] for s in (r['ticks'][-1], r['caption'], r['status']['sum'])] for k, r in R.items()}
+    assert all(len(set(v)) == 1 for v in last.values()), last
+    assert R['nearly']['ticks'][:-1] == ['0', '50'] and R['days']['ticks'][:-1] == ['0', '100', '200'], (R['nearly'], R['days'])
+
+
+def q_progress_says_a_date_both_ends_share_once():
+    # Replicata: progress_points: the run whose range is 235 to 245 h to go, from 10:05am to 8:05pm on Monday 2027-01-11.
+    # Expectata: a finish time a week or more out is its date (dreeves, 2026-10-23: "the parenthetical needs disambiguation
+    # when >1week"), and both ends' date is said once, in the status line and in the tip, beside both ends of the durations.
+    # Resultata before: (2027-01-11 – 2027-01-11).
+    R, N = progress_points(), NNBSP
+    want = {'so-far': hms(3 * HOURS), 'to-go': f'9d{N}19h–10d{N}5h', 'sum': f'9d{N}22h–10d{N}8h', 'done': '2027-01-11'}
+    assert R['date']['status'] == R['date']['record'] == want, (R['date'], want)
+
+
+def q_progress_keeps_both_ends_of_the_narrowest_ranges_recorded():
+    # Replicata: progress_points: the two runs with the narrowest ranges on record (above POINTS).
+    # Expectata: a range that an estimate does state still reads as half its width alone rounds it, both its ends shown, in
+    # the time to go, the time in all and the finish times: to the hour for 8 h of 11 days, to a hundredth of an hour for 90 s
+    # of 24 min.  (Red for a least uncertainty of a tenth of the estimate in place of a twentieth: 11 d to go.)
+    R, N = progress_points(), NNBSP
+    assert R['fanout']['status'] == {'so-far': hms(321321.3), 'to-go': f'11d{N}4h–11d{N}12h', 'sum': f'14d{N}21h–15d{N}5h', 'done': '2027-01-12 – 2027-01-13'}, R['fanout']
+    assert R['sweep']['status'] == {'so-far': hms(2 * HOURS), 'to-go': f'0.38–0.41{N}h', 'sum': f'2.38–2.41{N}h', 'done': 'Fri 3:28pm – 3:29pm'}, R['sweep']
+
+
+def q_progress_bar_and_status_line_agree_on_the_time_in_all():
+    # Replicata: progress_points: every run of it counts its work in seconds, so its work bar's total is its time in all.
+    # Expectata: the bar's caption gives that total as the status line gives the time in all, to the uncertainty of the time
+    # to go (dreeves's rounding of 2026-11-07), points and ranges alike: 100 days along with 1 to 3 h to go is 100d 1h–100d 3h
+    # in both, though a twentieth of 100 days is 5 days.
+    R, N = progress_points(), NNBSP
+    assert R['nearly']['status']['sum'] == f'100d{N}1h–100d{N}3h', R['nearly']
+    assert {k: v['caption'] for k, v in R.items()} == {k: v['status']['sum'] for k, v in R.items()}, R
 
 
 def q_progress_draws_cpu_aligned_with_the_eta_chart():
